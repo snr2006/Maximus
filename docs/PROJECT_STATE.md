@@ -7,14 +7,19 @@
 
 ## Current Status
 
-**Private GitHub source upload prepared (2026-10-06).** User selected GitHub account
-`snr2006` and private visibility. Initialized local Git on `main` and added `.gitignore`
+**Private GitHub source upload completed (2026-10-06).** Repository:
+[snr2006/Maximus](https://github.com/snr2006/Maximus). User selected GitHub account
+`snr2006` and private visibility; GitHub metadata confirms both. Initialized local Git
+on `main`, pushed the reviewed source, configured `origin/main`, and added `.gitignore`
 to exclude local conversation/fact databases/backups, logs, environments/caches,
 credentials, generated Dock apps/LaunchAgents, editor settings, and chat screenshots.
 Source, tests, UI assets, requirements, README, and this save state remain included.
-The connected GitHub identity is `snr2006`; the Mac's existing CLI account is
-`Pracheth123`, so a separate secure CLI sign-in is in progress. No files have yet been
-uploaded to either account. Existing runtime data and services remain untouched/silent.
+The GitHub CLI is now authenticated as `snr2006`; the existing `Pracheth123` account
+remains stored but inactive. The initial uploaded source commit is `1e946ca`;
+GitHub's `main` SHA matches the local commit. Sixty source files (577,322 bytes)
+were reviewed, with no known secret-pattern findings and no private runtime files
+staged. README includes repository/clone/update commands. Existing runtime data and
+services remain untouched/silent; no application code, dependencies, or schema changed.
 
 **Backend YouTube video-ID extraction and direct-video launching implemented
 (2026-10-06).** Music/video intent on both `open_url` and compatibility `smart_open`
@@ -901,9 +906,11 @@ Known caveats:
 
 ## Architecture Changes
 
-### Private GitHub source backup preparation (2026-10-06)
+### Private GitHub source backup (2026-10-06)
 
 - Initialized `.git` with default branch `main`; no existing Git history was replaced.
+- Private remote `origin`: `https://github.com/snr2006/Maximus.git`; local `main`
+  tracks `origin/main`. Ownership, visibility, and initial remote commit were verified.
 - `.gitignore`: private runtime data, secrets, generated files, local screenshots,
   environments/caches and unused scratch entry point are excluded from source uploads.
 - README describes included/excluded files and recreating environments, memory,
@@ -1658,11 +1665,6 @@ Phase 2 (SQLite memory):
 
 ## Next Immediate Step
 
-**Complete the user-authorized private upload to `snr2006`** once CLI GitHub sign-in
-finishes. Create a new `Maximus` repository if available, push reviewed `main`, verify
-the owner/privacy/remote commit, and record its URL here and in README. Do not upload
-local memories, credentials, logs, generated apps, or conversation screenshots.
-
 **Build configurable retention for saved sessions** with an explicit user-controlled
 policy, plus separate controls for durable personal facts. Keep the completed balanced
 UI/theme controls, the enforced 800px column, three-tier Chrome intent routing, safe
@@ -1670,6 +1672,8 @@ backend YouTube video-ID extraction/direct watch links, direct-site resolution, 
 current-turn action verification; preserve RAM-only Incognito,
 rotating service logs, IPv4/socket recovery, the Chrome lock, creator identity, and silence.
 Update README and this save state when complete.
+Commit reviewed source changes and push to private `origin/main`; continue excluding
+local memories, credentials, logs, generated apps, and conversation screenshots.
 
 Manual voice latency/pacing benchmarks and the native
 Dock notification desktop acceptance check remain optional voice-mode work; they must
@@ -1760,9 +1764,10 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
-- 2026-10-06 — Prepared private GitHub source backup for user-selected `snr2006`:
-  initialized Git `main`, excluded private/runtime/generated files, and documented
-  clone/setup behavior. CLI sign-in is pending before any remote repository creation.
+- 2026-10-06 — Uploaded reviewed source to private `snr2006/Maximus`, verified owner,
+  private visibility and matching initial remote commit, and configured `main` tracking.
+  Added source-only exclusions and documented GitHub clone/setup/update commands.
+  Local memories, credentials, logs, generated apps and screenshots were not uploaded.
 - 2026-10-06 — Replaced YouTube DOM-click autoplay with bounded Python HTML/regex
   video-ID extraction followed by a direct Chrome watch link. Added embedded-result
   fallback, checked AppleScript with Chrome-only LaunchServices fallback, resource/error

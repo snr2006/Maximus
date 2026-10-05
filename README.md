@@ -69,6 +69,14 @@ The standalone text CLI needs no Python packages. The web UI uses the smaller
 
 ## GitHub source backup
 
+Private repository: [snr2006/Maximus](https://github.com/snr2006/Maximus).
+The local `main` branch tracks `origin/main`.
+
+```bash
+gh repo clone snr2006/Maximus
+cd Maximus
+```
+
 The Git repository contains source code, tests, UI assets, requirements, and project
 documentation. `.gitignore` keeps conversation/fact databases and backups (`data/`),
 logs, virtual environments, secret files, generated LaunchAgents/Dock apps, editor
@@ -83,6 +91,13 @@ Maximus creates fresh local memory databases on first startup.
 
 For later source updates, review `git status`, commit the intended changes, and
 push to the private repository. Keep personal databases and credentials excluded.
+
+```bash
+git status
+git add <intended source files>
+git commit -m "Describe the source changes"
+git push origin main
+```
 
 ## Run
 
