@@ -1,0 +1,167 @@
+'use strict';
+const el = id => document.getElementById(id);
+const token = document.querySelector('meta[name="maximus-token"]').content;
+const mobileLayout = window.matchMedia('(max-width: 650px)');
+let sessions = [], activeId = localStorage.getItem('maximus.activeSession'), busy = false, viewVersion = 0;
+let incognito = false, privateId = null, privateMessages = [];
+el('incognito-toggle').checked = false;
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {...options, headers: {'Content-Type': 'application/json', 'X-Maximus-Token': token}});
+  if (!response.ok) {
+    let detail = 'Maximus could not complete the request.';
+    if (response.status === 403) detail = 'The service restarted. Refresh this page to reconnect.';
+    else { try { const data = await response.json(); if (typeof data.detail === 'string') detail = data.detail; } catch (_) {} }
+    throw new Error(detail);
+  }
+  return response.status === 204 ? null : response.json();
+}
+function showError(error) { el('error').textContent = error.message || String(error); el('error').hidden = false; }
+function updateMenuAccess() { el('sidebar').inert = mobileLayout.matches && !el('sidebar').classList.contains('open'); }
+function closeMenu() {
+  const restoreFocus = mobileLayout.matches && el('sidebar').contains(document.activeElement);
+  el('sidebar').classList.remove('open'); el('scrim').hidden = true; el('menu').setAttribute('aria-expanded', 'false');
+  updateMenuAccess(); if (restoreFocus) el('menu').focus();
+}
+function drawSessions() {
+  el('sessions').replaceChildren();
+  for (const session of sessions) {
+    const row = document.createElement('div'); row.className = 'session-row' + (!incognito && session.session_id === activeId ? ' active' : '');
+    const select = document.createElement('button'); select.className = 'session-select'; select.textContent = session.title; select.title = session.title;
+    select.disabled = busy;
+    select.setAttribute('aria-current', !incognito && session.session_id === activeId ? 'true' : 'false');
+    select.onclick = () => selectSession(session.session_id).catch(showError);
+    const remove = document.createElement('button'); remove.className = 'session-delete'; remove.textContent = '×'; remove.disabled = busy;
+    remove.setAttribute('aria-label', `Delete ${session.title}`);
+    remove.onclick = async () => {
+      if (!confirm(`Delete “${session.title}” and its messages?`)) return;
+      try {
+        await api(`/api/sessions/${encodeURIComponent(session.session_id)}`, {method: 'DELETE'});
+        if (activeId === session.session_id) activeId = null;
+        await refreshSessions();
+        if (!activeId) await selectSession(sessions[0]?.session_id || null); else drawSessions();
+      } catch (error) { showError(error); }
+    };
+    row.append(select, remove); el('sessions').append(row);
+  }
+  el('chat-title').textContent = incognito ? 'Incognito chat' : sessions.find(s => s.session_id === activeId)?.title || 'New chat';
+}
+async function refreshSessions() { sessions = await api('/api/sessions'); drawSessions(); }
+function appendMessage(message, animate = true) {
+  const row = document.createElement('article'); row.className = `message ${message.role === 'user' ? 'user' : 'assistant'}${animate ? ' entering' : ''}`;
+  const avatar = document.createElement('div'); avatar.className = 'avatar'; avatar.textContent = message.role === 'user' ? 'You' : 'M';
+  const body = document.createElement('div'); body.className = 'message-body';
+  const meta = document.createElement('div'); meta.className = 'message-meta'; meta.textContent = message.role === 'user' ? 'You' : 'Maximus';
+  if (message.modality === 'voice') { const badge = document.createElement('span'); badge.textContent = 'VOICE'; meta.append(badge); }
+  const content = document.createElement('div'); content.className = 'message-content';
+  if (message.role === 'user' || !message.rendered_content) content.textContent = message.content;
+  else content.innerHTML = message.rendered_content; // Server-rendered markdown with raw HTML disabled.
+  content.querySelectorAll('a').forEach(link => { link.rel = 'noopener noreferrer'; link.target = '_blank'; });
+  body.append(meta, content); row.append(avatar, body); el('messages').append(row);
+}
+async function selectSession(id, animateLatest = false) {
+  if (incognito) { el('input').value = ''; el('input').style.height = 'auto'; }
+  incognito = false; privateId = null; privateMessages = []; updateMode();
+  activeId = id; const version = ++viewVersion;
+  if (id) localStorage.setItem('maximus.activeSession', id); else localStorage.removeItem('maximus.activeSession');
+  drawSessions(); closeMenu(); el('messages').replaceChildren(); el('welcome').hidden = false;
+  if (!id) return;
+  const history = await api(`/api/sessions/${encodeURIComponent(id)}/messages`);
+  if (version !== viewVersion) return;
+  el('welcome').hidden = history.length > 0;
+  history.forEach((message, index) => appendMessage(message, animateLatest && index === history.length - 1));
+  el('conversation').scrollTop = el('conversation').scrollHeight;
+}
+async function newChat() {
+  if (incognito) { startPrivateChat(); el('input').focus(); return; }
+  const session = await api('/api/sessions', {method: 'POST', body: JSON.stringify({title: 'New chat'})});
+  await refreshSessions(); await selectSession(session.session_id); el('input').focus();
+}
+function setBusy(value) {
+  busy = value; el('send').disabled = busy; el('input').disabled = busy;
+  el('new-chat').disabled = busy; el('incognito-toggle').disabled = busy;
+  el('compose-status').textContent = busy ? 'Working on your request…' : incognito ? 'Temporary chat · not saved' : 'Ready when you are'; drawSessions();
+}
+function updateMode() {
+  el('incognito-toggle').checked = incognito;
+  el('mode-badge').textContent = incognito ? 'INCOGNITO · SILENT' : 'LOCAL · SILENT';
+  el('privacy-status').textContent = incognito ? 'Messages and personal memories are not saved' : 'Stored on this Mac · No voice output';
+  el('welcome-note').textContent = incognito ? 'This chat stays in memory only. Leaving Incognito Mode, refreshing, or closing this page clears it.' : 'Think it through, get things done, or start something new. Your conversations stay right here on your Mac.';
+  el('compose-status').textContent = incognito ? 'Temporary chat · not saved' : 'Ready when you are';
+  drawSessions();
+}
+function startPrivateChat() {
+  incognito = true; privateId = 'incognito-' + crypto.randomUUID(); privateMessages = [];
+  ++viewVersion; el('messages').replaceChildren(); el('welcome').hidden = false;
+  el('error').hidden = true; el('input').value = ''; el('input').style.height = 'auto';
+  updateMode(); closeMenu();
+}
+function privateContext() {
+  const context = []; let remaining = 12000;
+  for (const message of privateMessages.slice(-6).reverse()) {
+    if (!remaining) break;
+    const content = message.content.slice(-remaining);
+    context.unshift({role: message.role, content}); remaining -= content.length;
+  }
+  return context;
+}
+el('incognito-toggle').onchange = async () => {
+  if (busy) return;
+  if (el('incognito-toggle').checked) startPrivateChat();
+  else {
+    el('input').value = ''; el('input').style.height = 'auto';
+    try { await selectSession(activeId); } catch (error) { showError(error); }
+  }
+  el('input').focus();
+};
+el('composer').onsubmit = async event => {
+  event.preventDefault(); const command = el('input').value.trim(); if (!command || busy) return;
+  el('error').hidden = true; setBusy(true); let submittedId, receivedReply = false;
+  try {
+    if (!incognito && !activeId) { const session = await api('/api/sessions', {method: 'POST', body: JSON.stringify({})}); activeId = session.session_id; }
+    submittedId = incognito ? privateId : activeId;
+    const payload = incognito ? {command, incognito: true, history: privateContext()} : {command, incognito: false};
+    const userMessage = {role: 'user', content: command};
+    el('welcome').hidden = true; appendMessage(userMessage);
+    if (incognito) privateMessages.push(userMessage);
+    el('input').value = ''; el('input').style.height = 'auto';
+    const thinking = document.createElement('p'); thinking.className = 'thinking'; thinking.textContent = 'Maximus is thinking'; el('messages').append(thinking);
+    el('conversation').scrollTop = el('conversation').scrollHeight;
+    const response = await api(`/api/sessions/${encodeURIComponent(submittedId)}/messages`, {method: 'POST', body: JSON.stringify(payload)});
+    receivedReply = true;
+    if (incognito) {
+      thinking.remove();
+      const message = {role: 'assistant', content: response.response, rendered_content: response.rendered_content};
+      privateMessages.push(message); appendMessage(message);
+      el('conversation').scrollTop = el('conversation').scrollHeight;
+    }
+  } catch (error) { showError(error); }
+  finally {
+    setBusy(false);
+    if (incognito) el('messages').querySelector('.thinking')?.remove();
+    else { try { await refreshSessions(); await selectSession(activeId, receivedReply); } catch (error) { showError(error); } }
+    el('input').focus();
+  }
+};
+el('input').onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); el('composer').requestSubmit(); } };
+el('input').oninput = () => { el('input').style.height = 'auto'; el('input').style.height = Math.min(el('input').scrollHeight, 180) + 'px'; };
+el('new-chat').onclick = () => newChat().catch(showError);
+document.addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); if (!busy) newChat().catch(showError); } if (event.key === 'Escape') closeMenu(); });
+el('menu').onclick = () => {
+  const open = el('sidebar').classList.toggle('open'); el('scrim').hidden = !open; el('menu').setAttribute('aria-expanded', String(open));
+  updateMenuAccess(); if (open) el('new-chat').focus();
+};
+mobileLayout.addEventListener('change', closeMenu);
+updateMenuAccess();
+el('scrim').onclick = closeMenu;
+document.querySelectorAll('[data-prompt]').forEach(button => { button.onclick = () => { if (!busy) { el('input').value = button.dataset.prompt; el('input').focus(); el('input').oninput(); } }; });
+el('messages').addEventListener('click', async event => {
+  const button = event.target.closest('.copy-code'); if (!button) return;
+  try { await navigator.clipboard.writeText(button.closest('.code-block').querySelector('code').textContent); button.textContent = 'Copied'; setTimeout(() => { button.textContent = 'Copy code'; }, 1600); }
+  catch (_) { showError(new Error('Clipboard access was denied. Select the code to copy it.')); }
+});
+window.addEventListener('pagehide', () => {
+  if (incognito) { privateId = null; privateMessages = []; el('messages').replaceChildren(); el('input').value = ''; }
+});
+window.addEventListener('pageshow', () => { if (incognito && !privateId) startPrivateChat(); });
+(async () => { try { await refreshSessions(); if (!sessions.some(s => s.session_id === activeId)) activeId = sessions[0]?.session_id || null; await selectSession(activeId); } catch (error) { showError(error); } })();

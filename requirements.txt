@@ -1,0 +1,11 @@
+# Voice recognition (Phase 6). Fuzzy trigger matching uses the standard library
+# (difflib), so it needs nothing from this file.
+#
+#   python3 -m venv .venv
+#   .venv/bin/pip install -r requirements.txt
+#
+# pyaudio needs the portaudio C library first: brew install portaudio
+mlx-whisper
+pyaudio
+numpy
+scipy

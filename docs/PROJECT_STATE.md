@@ -1,0 +1,1883 @@
+# MAXIMUS — Project State
+
+> Project save state. Read this first at the start of every session; update it at the end
+> of every completed task (see `AGENTS.md` and `.cursor/rules/context-preservation.mdc`).
+
+**Last updated:** 2026-10-06
+
+## Current Status
+
+**Private GitHub source upload prepared (2026-10-06).** User selected GitHub account
+`snr2006` and private visibility. Initialized local Git on `main` and added `.gitignore`
+to exclude local conversation/fact databases/backups, logs, environments/caches,
+credentials, generated Dock apps/LaunchAgents, editor settings, and chat screenshots.
+Source, tests, UI assets, requirements, README, and this save state remain included.
+The connected GitHub identity is `snr2006`; the Mac's existing CLI account is
+`Pracheth123`, so a separate secure CLI sign-in is in progress. No files have yet been
+uploaded to either account. Existing runtime data and services remain untouched/silent.
+
+**Backend YouTube video-ID extraction and direct-video launching implemented
+(2026-10-06).** Music/video intent on both `open_url` and compatibility `smart_open`
+now delegates to `play_youtube_media(query)`. Python fetches encoded YouTube search HTML
+using `urllib.request`, extracts IDs with the requested `re.findall(r"watch\?v=(\S{11})", html)`
+method, validates the 11-character YouTube ID alphabet, and uses embedded
+`videoRenderer` IDs when watch links are absent. The first valid ID becomes a direct
+`https://www.youtube.com/watch?v=<ID>` URL before any browser is opened.
+
+Chrome activate/open-location AppleScript uses `check=True` and a bounded timeout.
+If daemon Automation restrictions prevent it, the same resolved video is opened using
+`/usr/bin/open -a "Google Chrome"`. `_try_youtube_autoplay`, DOM/JavaScript injection,
+search-result clicking, and the two-second delay are removed. The feature no longer
+requires Chrome's JavaScript-from-Apple-Events permission. HTTP reads have a 12-second
+timeout and 5 MiB cap; response/error resources are closed. No results, blocked/failed
+fetches, parsing errors, and failed launches return truthful concise errors without
+crashing the daemon, recording prompt/URL diagnostics, or falling back to another browser.
+
+The prompt and existing 14-tool registry route named songs/videos through this backend.
+Shared runtime routing corrects missing/website-labelled intent on named-media opener
+calls across text and optional voice. Existing current-player controls and the three-tier
+policy remain in place. Only the approved YouTube media lookup uses backend HTTP;
+research/site reading still uses Chrome. Direct-watch acceptance is reported as a
+playback request, not a claim that audio has started. This removes DOM timing fragility;
+**100% reliability is not guaranteed** because network/HTML changes, consent gates,
+video availability, and browser autoplay policies remain outside Maximus's control.
+
+**Verification:** all 101 discovered regression tests pass, including 51 focused
+media/router/tier/Chrome tests. Python compilation passes. A read-only live YouTube
+lookup resolved valid ID `4Tr0otuiQuU` without any browser or media launch. All launch,
+network-error, no-result, and text/voice execution regressions use mocked browser/audio
+operations. Live Ollama selected `open_url` with music intent; execution was withheld
+to keep verification silent. The exact requested daemon `launchctl kickstart -k`
+completed. Assistant, web, and watcher are running with silent/TTS/duck values **1/0/0**;
+both IPv4 HTTP endpoints return **200**, and an offline Incognito identity query
+succeeded with SQLite counts unchanged at **7 sessions / 439 messages**. Zero audio/TTS
+was emitted. Actual audible playback was not tested. No new dependencies, UI changes,
+DB migrations, or changes to system/shell/media-control tools.
+
+**Historical status below:** the backend extractor supersedes the earlier safe DOM-click
+autoplay handler; the completed three-tier policy and direct-site mapping remain current.
+
+**Three-Tier Intent Router, Direct Site Resolution, and Safe Autoplay implemented
+(2026-10-06).** The system prompt and per-turn runtime gates now separate local
+knowledge/coding/stable facts/advice (Tier 1, no browser tools), explicit website or
+named-media launches (Tier 2, `open_url`), and heavy research/live data/site reading
+(Tier 3, `search_web` / `fetch_web_info`). Explicit launches take priority over live-news
+keywords; compound launch-and-read requests use Tier 3. Coding tutorials/searching a
+list stay local, file searches keep native tools, and bare/current-player play/resume/
+pause/next/previous retain `control_media`. Browser schemas are filtered and forbidden
+browser calls are blocked even if the model invents an unadvertised tool call. Native
+system/shell/media/app/file/closing/install/memory implementations are preserved.
+
+`open_url(url, intent="website")` remains backwards compatible. Known brands open
+mapped sites (`nykaa` → `https://www.nykaa.com`, `steam` →
+`https://store.steampowered.com`); syntactic domains/TLDs open directly with HTTPS.
+Ambiguous names/portals and malformed HTTP addresses fall back to encoded Google
+searches. Unsupported schemes, local-path misuse, embedded credentials, and control
+characters remain rejected. Reader URL validation remains unchanged. Domain validation
+does not prove a site's existence. All launches remain explicit Google Chrome calls.
+
+Both music and video now open YouTube results and attempt a top-result click using
+Chrome AppleScript after a two-second delay. Exact tab/JS URL checks prevent a click
+on an unrelated tab. Automation denial, slow loads, absent selectors, subprocess
+timeouts/nonzero results, and unexpected scripting exceptions are caught without
+crashing the daemon or undoing an accepted opening. The fallback is a success receipt
+for the opened results and manual-selection guidance. A successful click is a playback
+request, never proof that media is playing. JavaScript-from-Apple-Events and macOS
+Automation permissions are not changed automatically.
+
+Current-turn action verification now requires receipts matching the request category:
+research needs a reading/search result, named media needs its launch tool, and unrelated
+shell/system/app results cannot confirm these actions. Existing truthful failures,
+one bounded no-tool retry, buffered text/optional-voice delivery, creator identity,
+Incognito isolation, volume prohibition, IPv4/socket recovery, log rotation, and the
+800px UI/viewport/theme controls remain in place. No new dependencies or DB migrations.
+
+**Verification:** all 95 discovered regression tests and all 45 focused
+tier/autoplay/router/Chrome tests pass. Existing mocked macOS automation and voice-loop
+checks, isolated memory-bank and text-IPC checks, and Python compilation pass. The exact
+requested assistant `launchctl kickstart -k` command completed. Assistant, web, and
+watcher are running with `MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`;
+Web UI and Ollama IPv4 endpoints return HTTP 200. Live Incognito web requests returned
+the correct Snehith Reddy creator identity and a local binary-search explanation;
+SQLite counts stayed at **7 sessions / 433 messages**. Development checks produce zero
+audio/TTS; autoplay is tested only with mocked Chrome/AppleScript calls, so real playback
+is not asserted. No native media or volume controls were exercised live.
+
+**Historical status below:** the latest three-tier routing and YouTube autoplay behavior
+supersede the previous universal-router music/search-only behavior.
+
+**Universal intent router, action verification, and enforced UI width implemented
+(2026-10-05).** `smart_open(query, intent)` accepts raw text and uses `quote(..., safe="")`
+for music (YouTube Music search), video (YouTube search), or website (direct HTTPS
+domain/URL, otherwise Google search). `nykaa` and `exams mlrit` now search rather than
+inventing a hostname. Domain/TLD checks validate syntax, not domain existence. Explicit
+local HTTP URLs are preserved. `open_url` delegates to website intent. The latest
+requested opener **strictly uses `/usr/bin/open -a "Google Chrome" <target>`**, with
+`check=False`, bounded timeout, and explicit return-code handling; this supersedes the
+earlier AppleScript-first URL opener below. Native page reading retains Chrome HTML
+snapshots. No new dependencies or database/schema changes.
+
+**Tool enforcement:** the system prompt contains the exact critical tool-use directive,
+requires fresh executions for repeated requests, prohibits invented outcomes, and uses
+music/video/website defaults without asking for browser/platform/profile. The registry
+adds `smart_open` with required query and enum intent. The shared assistant buffers
+LLM output before text or optional voice delivery. Explicit action requests/recognized
+completion claims without current-turn action results receive one tool-invocation retry,
+then a truthful unconfirmed-action reply. Clarifying missing targets remains allowed.
+Historical replies and unrelated system-status tools are not execution evidence.
+Open-only replies use actual tool receipts; failed tools cannot be rewritten as success,
+and music/video search results cannot become a playback claim. A completed opening
+still returns its receipt if final generation disconnects. This runtime check supplements
+the prompt; it is not a general factual-verification system for all model prose.
+
+**UI width:** main, conversation, message list, composer wrapper, and input form all
+use `max-width:800px !important; margin:0 auto !important; width:100% !important`.
+The exact locked viewport meta and 16px input/body text remain in place. Browser manual
+and accessibility zoom remain browser-controlled. README documents these behaviors,
+including the changed optional-voice buffering and the search-versus-playback distinction.
+
+**Verification:** the 55-test Chrome/router/identity/responsiveness/session/Incognito/
+volume suite passes. After adding post-action disconnect recovery, all 9 focused
+smart-router/verification checks pass again; existing macOS automation checks and Python
+compilation pass. All browser launches and voice callbacks in regression tests are mocked.
+The exact assistant `launchctl kickstart -k` command completed. A real Incognito Web UI
+request, **“Open exams mlrit website”**, returned **“Success: Opened Google search results
+in Google Chrome.”** The daemon logged an accepted website-intent launch at 23:38:28
+Asia/Kolkata. This confirms tool execution and OS launch acceptance; native Chrome's
+foreground position was not visually inspected because computer-use permission remains
+unavailable.
+
+Browser measurements confirm 800px main/history/composer wrappers at 1440px, with a
+760px input form. At 390px, body/main/history/composer widths stay 390px, the form is
+366px, and document scroll width is 390px. Both use 16px inputs and the exact requested
+viewport meta. Browser warning/error logs are empty. SQLite contains zero Incognito
+sessions/messages. Screenshots: `docs/smart-router-desktop.png` and
+`docs/smart-router-mobile.png`. Temporary test tabs are closed and viewport overrides
+reset. Assistant, web, and watcher are running with silent/TTS/duck flags **1/0/0**;
+the web endpoint returns 200. No audio or TTS was produced. Refresh **http://127.0.0.1:8000**.
+
+**URL normalization, Chrome foreground opening, and viewport/layout lock implemented
+(2026-10-05; historical opener superseded by smart_open above).** `_web_url` converts `youtube` to `https://www.youtube.com`, adds HTTPS
+to domains, retains paths/queries, handles surrounding quotes and Unicode hostnames,
+and safely encodes spaces/quotes while preserving valid percent escapes. Unsupported
+schemes, malformed hosts/ports, control characters, and embedded credentials are rejected
+before execution. `open_target` sends bare domains and known-site paths straight to
+the URL opener while preserving existing local file and native app routing.
+
+`open_url` now primarily runs an escaped AppleScript block that **activates Google Chrome,
+opens the location, and activates Chrome again**. It no longer relies on a successful
+`open -a` followed by a separate foreground verification step. If macOS blocks the Apple
+event, an explicit Chrome-only LaunchServices request is the secondary route. Only an
+accepted request returns `Success: Opened … in Google Chrome.` Accepted execution routes
+and low-level failure codes go to rotating service logs without URLs/prompts; total failure stays a short truthful
+failure rather than a false success. System-default/Safari fallbacks remain prohibited.
+
+**Viewport lock:** the exact requested viewport tag now uses `initial-scale=1.0`,
+`maximum-scale=1.0`, `user-scalable=no`. Body has zero margin/padding, 100vw/100vh,
+hidden overflow, and flex layout (capped by dynamic mobile viewport height). The main
+column uses **max-width:800px; width:100%; margin:0 auto; display:flex;
+flex-direction:column; height:100%**, with min-size guards. Conversation/composer limits
+also use 800px, superseding the earlier 850px layout below. Body/input/textarea fonts
+are explicitly 16px, and automatic text resizing is disabled. Themes, soft glass/depth,
+message motion, and private chat behavior remain intact. Browser/manual/accessibility
+zoom overrides are controlled by the browser, not by the viewport meta tag.
+
+**Verification of the URL/viewport fix:** 36 Chrome, Incognito, responsiveness, and
+volume-lock regression tests pass, plus the existing macOS automation checks and Python
+compilation. The final Chrome-only rerun passes all 17 tests, including AppleScript
+denial/timeout fallback and truthful total-failure handling. The exact requested daemon
+kickstart succeeded. A fresh RAM-only daemon request to open the bare name `example`
+returned an opening reply; its service log confirms **“Chrome open request accepted
+through AppleScript”** at 22:49:29 Asia/Kolkata. Native desktop inspection is unavailable
+because computer-use permission is not granted, so Chrome's actual foreground position
+was not visually verified; the accepted AppleScript includes both activation calls.
+
+At 1440×900 the main/history/composer wrappers measure **800px**, the input form is
+760px, and body/input fonts are 16px. At 390×844 the main/body remain exactly 390px wide,
+with no horizontal overflow before or after input focus. The viewport meta matches the
+requested string. A private UI chat received the creator reply after reconnecting to
+the restarted backend; browser warning/error logs are empty. SQLite integrity is OK,
+with zero private session/message rows (saved-data snapshot: 7 sessions / 403 messages).
+Screenshots: `docs/viewport-url-fix-desktop.png` and `docs/viewport-url-fix-mobile.png`.
+Temporary tabs were closed and viewport overrides reset. The assistant, web, and watcher
+are running with `MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`; no audio/TTS was
+produced. Refresh the existing browser tab at **http://127.0.0.1:8000** to load the update.
+
+**Earlier balanced UI overhaul (2026-10-05; 850px limit superseded above).** Conversation/history and composer
+wrappers now share a centered **850px maximum**; chat and input use an explicit **16px**
+base and the native system/macOS sans-serif stack. The sidebar, header, and composer
+use understated translucent surfaces with **12px backdrop blur**. Message bubbles and
+the composer have soft depth, buttons lift 1px on hover and press gently, and new messages
+enter over 0.2 seconds with a 4px upward fade. Historical messages do not replay the
+entrance animation. Reduced-motion preferences disable animation/transitions.
+
+**Saved light/dark theme:** an accessible sidebar switch selects a deep dark or airy
+light palette. Backgrounds, borders, text, shadows, switches, and all Pygments token
+colors use CSS variables. `ui/static/theme.js` runs synchronously in the HTML head
+before stylesheets to apply the saved `maximus.theme` preference before paint, without
+weakening the existing CSP. Dark is the fallback; unavailable storage leaves the toggle
+functional. Theme changes synchronize across tabs, independently of Incognito/chat
+state. Frontend files are served from disk: **refresh the browser tab to see updates**.
+No daemon or web restart is needed or performed for this UI task. Silent operation
+and the RAM-only Incognito pipeline remain intact.
+
+**UI verification:** JavaScript syntax checks pass. Real desktop measurements at
+1440px confirmed 850px conversation/composer wrappers, a contained 810px input form,
+16px body/input fonts, and 12px blur on all three glass surfaces. Dark/light code
+rendering and the Copy code action work. Saved Light survived refresh with the blocking
+theme script first in the head; all server Pygments classes have variable-based color
+overrides. At 390px, page width remained 390px with no horizontal overflow. The mobile
+sidebar exposes the Theme switch when open, stays out of the tab order when closed,
+and Escape returns keyboard focus to its menu button. Default Dark was restored after
+verification. Screenshots: `docs/ui-polish-dark.png`, `docs/ui-polish-light.png`, and
+mobile previews. Verification used a temporary Incognito conversation and zero audio/TTS.
+Cross-tab Light/Dark synchronization passed in two temporary tabs; browser warnings/errors
+were empty. A read-only SQLite check found zero private sessions and zero saved copies
+of the UI verification prompt. Temporary tabs were closed and viewport overrides reset;
+the user's original tab remains available to refresh.
+
+**Network/socket resiliency, Phase 12 log rotation, and Incognito Mode implemented
+(2026-10-05).** Open the updated UI at **http://127.0.0.1:8000**. Local inference uses
+`127.0.0.1:11434` through an opener that bypasses system proxies. Network disconnects,
+HTTP stream failures, and premature EOF become recoverable Ollama errors; generation
+state is released for subsequent requests. The Unix socket removes owned dead files,
+retries binding, and reopens after unexpected accept failures. A user-owned flock
+prevents duplicate daemons from unlinking a live socket. No command is automatically
+replayed, because a tool could already have run.
+
+**Phase 12:** all three services use `RotatingFileHandler` with **10,485,760 bytes**
+and **three backups** for `maximus_daemon.log`, `com.maximus.web.err.log`, and
+`com.maximus.dev-watch.err.log`. Python prints/tracebacks share these handlers.
+The shell append redirect was removed and LaunchAgent stdout/stderr now use `/dev/null`,
+preventing an inherited descriptor from defeating rotation. Old output logs are retained
+as historical files. Installed silent agents were regenerated and started.
+
+**Incognito Mode:** the sidebar switch creates a separate temporary `incognito-<UUID>`
+chat. Requests explicitly carry `incognito: true` plus bounded browser RAM history.
+The assistant and memory helper bypass SQLite entirely for private messages; no private
+session metadata, title, timestamp, prompt, or response is saved. Private IDs/history are
+never put in localStorage. Leaving the mode, selecting a saved session, refreshing,
+closing the page, or starting another private chat clears its history. Context contains
+up to six messages, with at most 12,000 characters of prior history. An assistant restart
+preserves the open page's context because each request supplies it; a web restart requires
+a page refresh and clears it. Durable personal-fact recall/saving is disabled in this
+mode. Explicit file/browser tool actions still have their normal effects.
+
+**Verification:** all **58** regression tests pass, including real temporary log rollover,
+stale-socket binding/recovery, local HTTP under changed proxy settings, interrupted
+generation, private HTTP→IPC→assistant isolation, identity, Chrome lock, and silent text.
+Existing memory-bank, macOS-automation, and text IPC checks also pass. No physical Mac
+sleep or interface switch was triggered; network/socket interruptions were simulated.
+All services retain `MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`; zero audio/TTS.
+Live browser generation and a follow-up both returned the temporary verification
+codeword. SQLite stayed at **7 sessions / 399 messages**, with **zero** private rows;
+integrity and foreign-key checks pass. Ollama was found stopped during the first live
+check; the existing Homebrew service was started, and local generation then succeeded.
+The final **13** Incognito/recovery/rotation tests pass after shutdown synchronization
+and rollover-permission refinements; Python compilation and wrapper shell syntax pass.
+Browser refresh cleared private history and reset the switch; the restarted daemon
+returned the correct creator reply in a fresh private chat, with no console errors.
+Screenshot: `docs/phase12-incognito.png`. The exact requested assistant kickstart and
+a watcher kickstart completed. At **21:29:05 Asia/Kolkata**, assistant **2447**, web
+**2423**, watcher **2455**, and Ollama **2381** were running; both IPv4 HTTP endpoints
+returned **200**, and a private socket `time` request succeeded with database counts
+still **7 / 399**, zero private rows. All three Maximus agents expose silent/TTS/duck
+values **1/0/0**. These PIDs are verification snapshots, not permanent identifiers.
+
+**Creator identity fixed (2026-10-05): Snehith Reddy created Maximus.** The old prompt
+named only Maximus and allowed the local model's generic identity guesses and older
+Anthropic replies to influence answers. `core/identity.py` now defines the authoritative
+application name/creator independently of editable personal memory and session history.
+Every `SYSTEM_PROMPT` starts with that identity and distinguishes this application from
+its configured `qwen2.5:14b` / Ollama backend. It explicitly corrects the old attribution.
+Recalled personal facts are labelled editable data that cannot override core identity.
+
+Direct creator/identity questions are local built-in commands shared by web chat,
+terminal, and optional voice. **“who created you”** now returns **“I was created by
+Snehith Reddy. I'm your local Maximus assistant.”** The screenshot's **“no i created
+you snehith reddy ?”** is recognized and acknowledged. These answers bypass LLM guessing
+and work with Ollama offline. Historical messages stay intact; future replies follow the
+correct identity. No creator fact is stored only in the personal fact bank, so deleting
+personal memories/chats or restarting the assistant cannot erase it. The pasted memory
+proposal was used as context for this separation; its broader memory lifecycle is not
+implemented by this creator-identity fix.
+
+**Verification:** six isolated identity regressions pass, including contradictory
+history/facts, fresh chats, empty personal memory and recreated assistants, shared
+text/voice behavior, silent text callbacks, and unrelated creator/model/file questions
+continuing to reach the LLM. Existing session, responsiveness, Chrome-lock, and volume
+regressions pass (38 tests total). Python compilation passes. Real silent daemon queries
+returned the corrected creator and screenshot-correction replies. Deployment remains
+`MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`; no audio/TTS was produced.
+A real `qwen2.5:14b` reply in a temporary chat containing the false Anthropic history
+identified Snehith Reddy as Maximus's creator and separated the local model from the
+application. The temporary verification chat was removed afterward. Daemon kickstart
+applied the fix; the final restart and a subsequent creator query were verified silently.
+
+**Google Chrome is permanently locked as Maximus's exclusive browser (2026-10-05).**
+Every website, Google search, and online-information tool path uses Chrome across web
+chat, terminal text, and optional voice mode. `open_url` explicitly runs
+`/usr/bin/open -a "Google Chrome" <url>` and activates/verifies Chrome. Browser app names,
+old `open_new_tab("Safari")` calls, browser-bundle paths, web shortcuts, and local HTML
+cannot select the macOS default browser. Chrome failures return errors with no Safari,
+default-browser, or generic URL-open fallback. Closing existing tabs in other browsers
+remains supported. The Mac's system default-browser preference is unchanged.
+
+`models/llm.py` contains the exact mandatory Chrome instruction; clarification no longer
+offers Safari. The shared registry in `utils/tools.py` (there is no `tools/` directory)
+describes Chrome explicitly and adds `search_web` / `fetch_web_info`. Information fetching
+and the installer's bounded web-package check now use Chrome's native **save as only HTML**
+command on their own identified tabs. Temporary HTML is parsed locally, bounded to 6,000
+text characters/eight source links, and removed. Main content is preferred; scripts,
+styles, and explicitly hidden elements are ignored. No JavaScript-from-Apple-Events
+setting changes are needed. HTML-only snapshots can omit dynamic content or non-HTML
+documents. Local Ollama HTTP and explicitly requested package-manager operations retain
+their native protocols.
+
+**Live Chrome checks:** explicit URL opening brought **Google Chrome** to the foreground.
+Native Chrome page fetching returned Example Domain text; Google search returned Python
+documentation results. Chrome's JavaScript-from-Apple-Events setting is disabled, so
+native HTML saving was selected and verified with that setting unchanged. All service
+restarts retain `MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`; no audio/TTS was used.
+The requested `launchctl kickstart -k gui/$(id -u)/com.maximus.assistant` was executed
+immediately after application saves. Final verification details are recorded below.
+
+**Chrome-lock verification complete:** all **13** Chrome regressions plus **14** existing
+responsiveness/master-volume tests pass (**27/27**); existing macOS automation checks
+also pass. Python compilation and source audit pass: no generic URL opener or external
+urllib information-fetch path remains. A real request to the restarted silent daemon,
+`Open https://example.com/ in Google Chrome.`, returned **“Sire, I have opened
+https://example.com/ in Google Chrome.”** The native Chrome Google search reader returned
+useful `docs.python.org`/`python.org` source links. Assistant, web UI, and watcher are
+running; launchctl confirms silent/TTS/duck values **1/0/0**. Earlier service PIDs below
+are historical and must not be used to identify the current process.
+
+**Phases 16 and 17 are implemented and deployed (2026-10-05).** The local
+ChatGPT-style UI is live at **http://127.0.0.1:8000**, with dark responsive layout,
+New Chat, persisted session selection, activity-sorted history, thread deletion,
+markdown, highlighted fenced code, and code-copy buttons. FastAPI/Jinja2 serves only
+local assets. The web backend forwards `{command, modality:"text", session_id}` to
+`/tmp/maximus.sock`; generation and persistence remain in the assistant daemon.
+LLM context now contains only the selected session's six most recent messages.
+
+**Strictly silent deployment:** all three installed LaunchAgents explicitly set
+`MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, and `MAXIMUS_DUCK=0`. The daemon starts without
+microphone capture or Whisper, suppresses announcements and idle alerts, and refuses
+microphone enable in this mode. Text requests discard speech callbacks at the assistant
+boundary as well as bypassing TTS in the daemon. The existing optional manual voice
+mode and master-volume lock remain available. No real audio/TTS was used in this task.
+
+**Database upgrade completed:** all **297** historical conversation rows, in original
+order with unchanged timestamps/content/roles, were imported once into
+`legacy-conversations` / **Previous conversations**. Legacy rows lack modality metadata
+and are labelled text. `conversations` is replaced by `sessions` and `messages`, with
+foreign keys/cascade deletion, checked roles/modalities, indexes, WAL, and a 30-second
+busy timeout. Backup: `data/backups/maximus_memory-before-sessions-20261005T085850Z.db`.
+Integrity and foreign-key checks pass. Terminal/unscoped voice commands use a separate
+**Terminal & voice** session; `scripts/text_mode.py --session ID` can target a web chat.
+The durable `data/memory_bank.db` fact store stays shared and unchanged.
+
+**Daemon reload verified:** watchdog monitors project Python saves, including atomic
+renames, with a 0.8-second debounce. It excludes virtualenv/Git/cache/data/log directories
+and skips changed files with invalid syntax. It kickstarts `com.maximus.assistant` and
+also reloads `com.maximus.web` for app/utils/memory changes. The watcher is a separate
+LaunchAgent and survives assistant restarts. Silent startup no longer waits for Ollama;
+this fixes a live-check discovery that hot reload otherwise stalled for up to 60 seconds.
+
+**Installed and running:** `com.maximus.assistant` PID **2317**, `com.maximus.web` PID
+**2026**, and `com.maximus.dev-watch` PID **2037** at the final launchctl check.
+A real Python-save touch changed daemon PID **2277 → 2302** and returned a silent socket
+reply; the explicitly requested final kickstart then returned another reply at
+**14:35:12 Asia/Kolkata**, on PID 2317. No voice-mode daemon or speech subprocess was
+running. LaunchAgent plist copies are under `config/launchagents/`; the installed copies
+are in `~/Library/LaunchAgents/` and start at login.
+
+**Verification:** 26/26 focused tests (sessions, web UI, watcher, responsiveness, volume
+lock), 5/5 existing Dock worker tests, existing text IPC checks, and all 8 voice-loop
+groups pass. Tests use isolated databases/sockets and mocked or fake speech executables.
+Shell syntax and Python compilation pass. The browser sent `time` and displayed the
+reply in its active chat, with no console errors; the mobile layout has a collapsible
+sidebar. Ollama was unavailable during initial live checks (offline fallback returned
+correctly); started the existing `sh.brew.ollama` service with Homebrew and verified
+`qwen2.5:14b` generation through session IPC. A follow-up referenced the previous code
+correctly, rendered a highlighted Python block in the browser, and the copy button
+reported **Copied**. Session selection and history load from SQLite after page refresh.
+The UI is left open for the user; screenshot: `docs/phase16-web-ui.jpg`.
+
+Earlier status entries below are historical; the current silent service configuration
+supersedes previous voice deployments. The Phase 16/17 PIDs above are historical snapshots.
+
+**Master-volume alteration is hard-stripped across the application, ducking defaults
+off, and the daemon has been hard-killed/restarted (2026-10-04).** This includes
+explicit volume commands: `volume_up` / `volume_down` are removed from the tool schema
+and stale calls return a disabled response without executing AppleScript. All application
+AppleScript that reads/writes master volume is gone; the LLM is instructed never to
+attempt volume changes or workarounds. The user controls master volume manually.
+
+`MAXIMUS_DUCK=0` is now the default in `utils/tts.py`, `app/main.py`, and
+`scripts/start_background.sh`, and is explicitly set in the generated/installed
+LaunchAgent. Only the exact value `1` enables optional Spotify/Music pause/resume.
+Both duck/restore helpers remain no-ops for system volume even when opted in.
+Every `say` invocation now uses the shared builder: voice/device options only, `--`
+before text, and no embedded speech-control directives such as `[[volm ...]]`.
+
+**Cause of the continuing bug:** the old daemon (PID **77941**) started at **23:06:54**,
+before the previous TTS fix was written at **23:10:06**. It still had the earlier code
+loaded. Sent `launchctl kill SIGKILL gui/501/com.maximus.assistant`, then regenerated
+and reloaded the LaunchAgent. The final replacement is PID **78980**, started at
+**23:24:12** (Asia/Kolkata). `launchctl` confirms `MAXIMUS_DUCK => 0`; the new startup
+log confirms **master-volume changes disabled; media pause/resume off**. Both the text
+socket and Whisper listener are ready, and only the replacement voice daemon remains.
+
+**Verified:** 14/14 unit tests (`tests.test_volume_lock` + `tests.test_responsiveness`),
+all automation checks, all 8 voice-loop groups, and shell syntax checks pass. Source
+audit finds no volume AppleScript in application modules/scripts. A live check using
+the updated Speaker sampled volume read-only: **31% before, during (26 samples), and
+after normal playback**, and **31% before, during, and after interruption**. The check
+never changed volume. The preference is now active in the running daemon.
+
+**Earlier media-only TTS fix (superseded by the hard lock above, 2026-10-04).**
+The MacBook master volume must stay exactly where the user set it.
+`duck_background_audio()` never captures or lowers system volume, and
+`restore_background_audio()` never restores or writes a volume level. It only resumes
+a supported media player that was paused for speech; obsolete `action="volume"` states
+are ignored. With `MAXIMUS_DUCK=1` (the default at that time), TTS may pause/resume actively
+playing Spotify or Apple Music. Inactive players and failed media-control operations
+never fall back to a volume change. `MAXIMUS_DUCK=0` disables media pause/resume as well.
+This permanently supersedes Phase 11's original system-volume fallback, independent
+of environment configuration. Explicit volume tools still existed at that stage;
+the hard lock above removes them as well.
+
+Verified (2026-10-04): `python3 -m tests.test_mac_automation` passes, including 8 media
+scenarios with assertions that no volume AppleScript is issued. These cover absent,
+paused, stopped, and playing players, state-query errors, failed pause/resume, normal
+TTS completion, and interruption using the real default Speaker hooks. No-op/obsolete
+restore states and disabled media pause also issue no commands. All 8 groups in
+`python3 -m tests.test_voice_loop` pass. No real audio or volume controls were used.
+That earlier change was not loaded into the daemon until the hard restart recorded above.
+
+**Phase 14 is implemented: Responsiveness & TTS Pacing Optimization (2026-10-04).**
+Speech endpoint detection now waits **0.48 seconds** (16 × 30 ms audio frames), down
+from 0.8 seconds. Speech resuming inside that window resets the silence counter.
+`SentenceStream` holds one completed clause until the following text is substantial,
+merging fragments shorter than **12 characters or 3 words** with that clause. This
+keeps "Sire.", "Boss.", and other tiny tails out of isolated `say` invocations, even
+across token boundaries. A leading honorific joins its following clause, standalone
+short replies are preserved, and longer replies still stream before completion.
+
+The LLM receives at most **6 saved conversation messages**, plus the system prompt,
+retrieved facts, and the intact live tool-call/result chain. SQLite retention is unchanged.
+Every chat generation uses **`num_ctx: 4096`, `temperature: 0.1`**, including the final
+tools-disabled round. The persona places honorifics at the **start** of sentences;
+the clarification example now follows that instruction too.
+
+Verified (2026-10-04): **10/10** tests in `python3 -m unittest tests.test_responsiveness`;
+all **8 voice-loop groups** in `python3 -m tests.test_voice_loop`; **168/168** trigger
+cases in `python3 -m tests.test_triggers`. Tests cover synthetic audio with a 450 ms
+internal pause followed by resumed speech, token-split short tails/numbers, early
+streaming, cancellation, request options, and all tool rounds with limited DB history.
+No real microphone, TTS, tools, or LLM were invoked. The running daemon was not restarted;
+live time-to-first-audio/LLM-token measurements remain to be taken after restart.
+
+**Phase 13 is implemented: Native macOS UI & Dock Integration (2026-10-04).**
+`scripts/build_ui_app.sh` builds `MaximusUI.app` at the project root with native
+`osacompile`. The user can drag the app onto the Dock and send text commands through
+the native “How can I assist you, Sire?” dialog without opening a terminal. The
+existing `scripts/text_mode.py` executes asynchronously, and the app posts its final
+stdout as a native notification titled **Maximus**. The daemon must already be running;
+text commands remain available when the microphone is muted.
+
+Cancel and blank input submit nothing. Commands and paths are shell-quoted as data;
+multiline input is rejected because IPC accepts one line per request. Client failures
+surface their stderr in a notification. Requests use private temporary files, cleaned
+after collection or app quit. The app waits for one request at a time and exits after
+posting the result; another Dock click starts a new command.
+
+Verified (2026-10-04): native app compilation and local ad-hoc signing succeeded.
+`python3 -m unittest tests.test_ui_app` passes **5 tests**: bundle identity/signature and
+rebuild, asynchronous real-client IPC with special-character paths/input, missing daemon,
+empty response, and blank input. These use an isolated socket and never contact the live
+daemon. **Visual verification remains manual:** Computer Use reported that permission
+was not granted, so the dialog and actual notification delivery were not observed.
+
+**Documentation-maintenance policy established (2026-10-04).** Every completed change
+now requires a concurrent `README.md` update when it affects user-facing behavior,
+setup, configuration, commands, architecture, or the roadmap. The rule is enforced in
+`AGENTS.md` and stated in the README. **Architecture changes:** none. **Next immediate
+step:** implement daemon-log rotation, then document it in both this file and README.
+
+**Autonomous fallback chains are complete (2026-10-04).** OPEN now completes its own
+three-stage recovery inside `utils/mac_automation.py`: LaunchServices (`open -a`), exact
+Spotlight (`mdfind`) application-bundle lookup, then either a known web-app URL or a
+Google search in the default browser. INSTALL now exhausts Homebrew cask discovery and
+installation, Mac App Store (`mas`) search and installation, and a bounded web query for
+macOS DMG/PKG availability before returning its one final automated-install diagnostic.
+The LLM tool prompt explicitly requires system-and-web fallback completion before it can
+report failure. `tests/test_mac_automation.py` covers every new branch without operating
+the desktop.
+
+**Phase 11 is complete: media pause/resume and output routing.** Before Maximus speaks,
+`Speaker` may pause Spotify or Apple Music when actually playing. When the TTS queue
+drains — and immediately on `tts.stop()` / barge-in — the paused player is resumed.
+The original system-volume fallback has been permanently removed per user preference;
+speech never reads, lowers, or restores master volume.
+`say` now accepts an optional device via `MAXIMUS_AUDIO_DEVICE` (`say -a <id>`).
+Media pause/resume now defaults off (`MAXIMUS_DUCK=0`); `1` explicitly opts in.
+Banner is **v0.10**.
+
+Verified (2026-10-04): `python3 -m tests.test_mac_automation` covers media-only
+pause/resume and volume preservation without touching the desktop.
+`python3 -m tests.test_voice_loop` checks `say -a`, a single pre-speech duck for
+two queued clauses, immediate restore on `stop()`, and restore after the queue
+goes idle.
+
+**Phase 10 is complete: transcription accuracy is upgraded.** The default MLX-Whisper
+checkpoint is now `mlx-community/whisper-small.en-mlx`. Audio capture is still 16 kHz
+mono, utterances are still passed as a float32 numpy array (no ffmpeg), and
+`MATCH_THRESHOLD` remains **0.65** with the precision gate. The repo can be A/B tested
+with `MAXIMUS_WHISPER_REPO` or `--whisper-repo` / `--model` without editing code.
+
+Verified (2026-10-04): `python3 -m tests.test_triggers` is **168/168** at 0.65
+(threshold, 16 kHz, default repo, and both override paths included).
+`python3 -m tests.test_voice_loop` passes, including CLI `--whisper-repo` /
+`--model` parsing. On this 16 GB Mac, `mlx_whisper.transcribe(numpy_array)` against
+`whisper-small.en-mlx` loaded the weights from Hugging Face, then ran cached 0.8 s
+utterances in **0.70 s / 0.22 s / 0.16 s** (mean 0.36 s) — inside the 0.8 s silence
+hangover. ffmpeg was not invoked.
+
+**Phases 7.2, 8, and 9 are complete: sleep cues are spoken, Maximus has a persistent
+fact bank, and the daemon accepts silent text commands over local IPC.**
+
+**GUI activation update (2026-10-03).** `utils/mac_automation.py` no longer treats a
+successful `open -a` exit code as confirmation that an app is usable from the background
+daemon. `open_app()` and `open_new_tab()` now explicitly run `tell application "…" to
+activate`, poll macOS for the frontmost app, and retry the full `open → activate` sequence
+once if focus fails. AppleScript, Automation, Accessibility, and foreground-verification
+failures return an `Error:` result to the LLM instead of a false success. This is covered
+by `tests/test_mac_automation.py` without launching real GUI apps.
+
+**Universal Target Opener + Aqua binding (2026-10-03).** `open_target(target)` handles
+explicit `http(s)` URLs, existing files/folders (including `~` paths), and installed app
+names through one LLM tool. App names retain the verified foreground-activation path;
+files, folders, and URLs use `/usr/bin/open` safely as argument lists. The regenerated
+and loaded `com.maximus.assistant` LaunchAgent now has
+`LimitLoadToSessionType = Aqua`, confirmed by `plutil`, so background daemon commands run
+inside the active macOS GUI session.
+
+**Phase 9 — Hybrid Text/Voice Daemon.** `utils/ipc.py` provides a user-only Unix domain
+socket at `/tmp/maximus.sock`; the voice daemon starts it even when Whisper cannot load.
+`scripts/text_mode.py` sends one command and prints its reply (or opens an interactive
+client). IPC requests flow through the existing assistant/tool loop with `source="text"`,
+which guarantees no `utils/tts.py` callback is created. Hard mute now speaks
+**"Microphone completely disabled, Boss."**, unloads the LLM, and stops only the
+microphone listener; the daemon and text socket remain available. Sending the text-only
+command **`enable microphone`** restarts the stopped listener in `STANDBY`.
+
+Verified (2026-10-03): `python3 -m tests.test_text_ipc` validates a socket request,
+response, permissions, and cleanup; `tests/test_voice_loop.py` checks that IPC-style text
+does not invoke TTS and that hard mute stops the listener without exiting.
+
+**Phase 8 — Persistent Memory Bank.** `memory/memory_manager.py` owns a separate
+SQLite fact store at `data/memory_bank.db`; it does not mingle durable preferences with
+the rolling conversation log in `data/maximus_memory.db`. Facts are unique by
+`(category, key)`, so a new value updates the old one. The LLM has `remember_fact` and
+`recall_facts` tools in `utils/tools.py`, receives a small lexical retrieval result as
+system context for each request, and is explicitly directed in `models/llm.py` to retain
+stable, useful facts proactively. It must not retain secrets such as passwords or access
+tokens unless the Boss explicitly directs it to. `tests/test_memory_bank.py` verifies
+database creation, upsert behavior, retrieval, and empty-bank behavior.
+
+Verified (2026-10-03): `python3 -m tests.test_memory_bank` passes. The existing Phase
+7.2 checks remain in `tests/test_triggers.py` and `tests/test_voice_loop.py`.
+
+**Phase 7.2 is complete: hard mute is now microphone-only, sleep cues are spoken, and
+the sleep/mute keyword lists are expanded.**
+
+Hard mute is no longer an exception to the Phase 6.6 immortal daemon. It stops audio
+capture while preserving the daemon for text control. Ordinary sleep still only drops
+to `STANDBY`.
+
+**1. Hard mute (`MUTE_PHRASES` → `hard_mute()`).** Fuzzy list: `mute microphone`,
+`stop listening completely`, `kill microphone`, `maximus mute`, `go deaf maximus`,
+`cut the mic`, `disable audio`, `shut down listening`, `total silence maximus`,
+`terminate audio`, `turn off microphone`, `maximus go deaf`, `kill audio`.
+Works from `ACTIVE` or `STANDBY`, including mid-speech (after echo-first).
+Speaks **"Microphone completely disabled, Boss."**, waits for `say` to finish,
+unloads the model, and calls `VoiceListener.stop()`. The Python daemon and its text IPC
+socket stay alive; type `enable microphone` through the text client to restart capture.
+
+**2. Sleep confirmation + expanded sleep list.** New phrases added to
+`DEACTIVATION_PHRASES` (existing ones kept): `go to sleep maximus`,
+`take a break maximus`, `rest now maximus`, `enter standby mode`,
+`pause operations`, `maximus standby`, `hibernate maximus`,
+`take five maximus`, `stand down now`. The spoken cue is now
+**"Entering background standby, Boss."** before unload + `STANDBY`. The
+wake-word listener stays up. Log line is `[Maximus: standby. … wake-word
+listener still active.]`.
+
+**3. Phrase anchors expanded.** `cut the cake` scored 0.78 against `cut the mic`
+(both unanchored 3-word lines). `PHRASE_ANCHORS` is now
+`maximus|microphone|mic|audio|deaf|listening` — any of those in a trigger
+must be heard back. Whisper's `mike` is treated as `mic`.
+
+Verified (2026-10-03):
+- `python3 -m tests.test_triggers`: **163/163** (was 110).
+- `python3 -m tests.test_voice_loop`: chunker, echo, decide_heard (mute from
+  standby and mid-speech), Speaker interrupt, silent text response, and `hard_mute()`
+  — spoke the mute cue, unloaded, and stopped its listener without ending the process.
+- mypy clean on 18 source files.
+
+### Phase 7.1 — echo loop, barge-in, clause TTS, relaxed persona
+
+Phase 7 shipped speaking replies. Four field bugs showed up as soon as the daemon
+actually talked.
+
+**1. Acoustic echo loop.** The Phase 7 filter compared transcripts only against
+*queued* text, required a 0.80 window ratio, and **skipped the filter for anything
+that looked like a trigger**. Whisper almost never repeats Daniel's line verbatim —
+the live log already showed `'GIF stitch strokes Silence'` style hallucinations
+from speaker audio. Those share almost no words with the source, so they went to
+the LLM, he answered them, the answer came back through the speakers, and the
+loop ran away.
+
+Fix: `tts.currently_speaking()` exposes the exact string `say` is reading right
+now. `is_echo()` checks that string first (containment, 0.62 window ratio, 40%
+word overlap). Echo is applied **before** trigger matching, so a trigger-shaped
+pickup of the current line is dropped. And while the mouth is open, leftover
+non-echo transcripts are treated as echo too — content cannot tell a hallucination
+from a new question, and sending either to the LLM is what caused the loop.
+
+**2. True barge-in.** Genuine user speech that is *not* an echo — `"stop"`,
+`"hold on"`, `"that's enough"`, plus the existing sleep phrases — calls
+`interrupt_speech()` on the listener thread: `cancel_generation_flag.set()` and
+`tts.stop()` in the same breath. `stop()` SIGKILLs the `say` process group
+(`os.killpg` then `process.kill()`) and flushes the queue. The worker also polls
+the cancel flag every 50 ms, so a forgotten `tts.stop()` still cuts audio.
+`"stop"` cancels and stays `ACTIVE`; `"cease operations"` / `"halt maximus"` still
+deep-sleep.
+
+**3. TTS buffering.** `SentenceStream` now splits on `,` `:` `;` and newlines as
+well as `.` `?` `!`. Long sentences no longer sit in the buffer waiting for a
+full stop. Comma-split requires a following letter, so `1,000` and `21.22%` stay
+intact.
+
+**4. Relaxed persona.** `PERSONA_PROMPT` no longer demands a title in every
+reply. Titles are now `'Boss'`, `'Sire'`, or `'Bro'`, used sparingly.
+
+Verified (2026-10-03):
+- `python3 -m tests.test_voice_loop`: chunker, echo (including trigger-shaped
+  current-line echoes), decide_heard (hallucination-while-speaking → echo, `stop`
+  → barge-in, `cease operations` → deactivate), and Speaker interrupt (queued
+  clause never reaches `say` after SIGKILL). `currently_speaking()` returns the
+  live string.
+- `python3 -m tests.test_triggers`: still **110/110**.
+- mypy clean on all **18** source files.
+
+### Phase 7 — Local TTS, privacy, sensitivity, clarification
+
+**1. Local text-to-speech (`utils/tts.py`).** Replies are spoken by the macOS `say`
+command with the British `Daniel` voice, on a queue-fed worker thread. `query_ollama`
+gained an `on_text` callback, so `SentenceStream` buffers streamed fragments and releases
+them one **sentence** at a time — Maximus starts talking while the rest is still being
+generated. Measured: first sentence at **+17.8 s**, generation finished at **+24.5 s**, so
+he began speaking **6.6 s before the reply existed**, in 3 sentences.
+
+**2. Interruption override.** `deep_sleep()` calls `tts.stop()`, which empties the queue
+and kills the running `say` process. Measured at **0.004 s**, and `on_deactivate()`
+returned in **0.09 s** mid-reply. Queued-but-unspoken sentences are discarded via a
+generation counter, so an abandoned reply never finishes talking after the
+acknowledgement. `_ReplyVoice.feed()` also re-checks `cancel_generation_flag`.
+
+**3. Privacy log patch.** Nothing the user says is printed in either mode. Under launchd
+stdout is appended to `logs/maximus_daemon.log`, so a transcript there would be a
+permanent record of the room. Removed `print(f"You (voice) > {text}")` and the
+`[heard: …]`/`[typed: …]` echoes; near-miss diagnostics now report a score only
+(`(standby, no wake phrase; best score 0.50)`). `LOG_CONVERSATION = not DAEMON_MODE`
+additionally withholds *reply* text in daemon mode, where Maximus speaks it instead.
+**Caveat kept on purpose:** `data/maximus_memory.db` still stores both sides — that is the
+Phase 2 memory layer, and conversational recall depends on it.
+
+**4. Wake-word threshold 0.72 → 0.65**, with a new precision gate so nothing regressed.
+
+**5. Clarification prompt (`CLARIFICATION_PROMPT` in `models/llm.py`).** Verified live:
+"Play Bohemian Rhapsody." → *"Would you like me to play that on Spotify, YouTube, or
+YouTube Music, Sire?"*; "Open my email." → asks which client; while "What is my CPU and
+RAM usage?" and "Open a new tab in Safari." were acted on immediately without nagging.
+
+### Two findings worth recording
+
+**The threshold was never the reason secondary wake phrases felt unreliable.** Measured
+before changing anything: `wake up maximus`, `listen in maximus`, `arouse maximus`,
+`eyes open maximus`, `maximus to my side`, `maximus report for duty` and
+`at attention maximus` all already scored **1.000** — identical to `maximus online`. What
+actually loses them in the field is Whisper mangling the audio (the field log held
+`'Silent Nath knowledge'` and `'GIF stitch strokes Silence'`, which no threshold would
+rescue). The real lever is a larger Whisper model; see Next Immediate Step.
+
+**Lowering the threshold alone would have introduced a false positive.** A sweep over the
+110-case corpus: clean down to 0.68, but at 0.65 and below `"what does maximus mean in
+latin"` falsely **activated** by matching `listen in maximus` (it covers two of three
+phrase words). Fixed properly rather than by backing off: `_precision()` +
+`MIN_PRECISION_GATE = 0.5` demotes a partly-present phrase that accounts for little of
+what was actually said. Coverage asks "how much of the trigger is here?"; precision asks
+"how much of what was said is the trigger?" A command is mostly trigger
+(`down maximus` → precision 1.0); a sentence that merely mentions Maximus is mostly other
+words (precision 0.33). Corpus is **110/110 at both 0.65 and 0.60**.
+
+### Echo suppression — needed, and a deliberate trade-off
+
+TTS created a new failure mode the spec didn't cover: the microphone hears the speakers,
+so a reply like *"Shall I shut down, Maximus?"* would fuzzy-match a deactivation phrase and
+put him to sleep — made likelier by the lower threshold. Muting the microphone while
+speaking was rejected because it would also block spoken interruptions, which Phase 7
+explicitly requires. Instead `tts.recently_spoken()` keeps a 20 s memory of what he said
+and `is_echo()` compares transcripts against same-length word windows of it (reusing
+`_best_window_ratio`), so partial pickups are caught too.
+
+**Echo suppression never applies to a trigger phrase.** Testing showed the honest
+ambiguity: when he says "shut down Maximus" and the mic hears "shut down maximus", content
+alone cannot tell his voice from the user talking over him. Suppressing it would swallow
+genuine interruptions *and* the user's retries for as long as the echo is remembered,
+leaving no spoken way to stop him. An unwanted nap costs one wake phrase, so triggers
+always win. Verified: his own sentence and a partial pickup are both discarded, while
+`shut down maximus` and `halt maximus` still deactivate. Also verified the fixed
+announcements ("At your service, Sire.", "Going into deep sleep, Boss.") are not
+themselves triggers, so he cannot wake or sleep himself with them.
+
+Verified (2026-10-03):
+- mypy clean on all **17** source files; trigger corpus **110/110** at the new threshold.
+- `Speaker` plumbing against a fake `say`: queue order correct, `stop()` killed the child
+  in 0.004 s and dropped 2 queued sentences unspoken, speech resumed afterwards, and a
+  disabled speaker stays silent.
+- `SentenceStream` released whole sentences from deliberately awkward fragments
+  (`'Right '`, `'away'`, `', Sire'`, `'. The CPU '`) and flushed unterminated trailing text.
+- `speakable()` strips markdown, emoji, and code ticks; pure punctuation becomes `''`.
+- **Daemon-mode privacy proof:** drove a session with the string "my bank password is
+  hunter2 and I live at 14 Elm Street" as the transcript and grepped the entire daemon
+  stdout — no user speech and no reply text present.
+- Daemon restarted (`launchctl kickstart -k`, run 4, PID 14963) and is live on v0.8 with
+  `[Voice output on (Daniel).]` and `[Quiet logs: …]`.
+
+**Audible output under launchd: confirmed in the field, not by a test.** Rather than play
+audio at 94% volume at 3 a.m., this was left open — and the live daemon (run 4, PID 14963)
+settled it minutes later. Its log contains `[voice] (ignoring own voice from the
+speakers)` twice. That line can only appear if the microphone transcribed text closely
+matching something `speak()` was called with, which means sound physically left the
+speakers and came back in. So `say` does reach an audio device under launchd, and the echo
+filter is doing its job in production.
+
+The same session also shows the interruption path working live: a user row at 03:04:18
+with **no assistant row after it**, followed by `[Maximus: deep sleep. Model unloaded…]` —
+a reply cancelled mid-generation by a spoken quit phrase, with the partial answer
+correctly discarded rather than saved.
+
+### Phase 6.6 — immortal daemon + `open_new_tab`
+
+Two targeted fixes on top of Phase 6.5.
+
+**1. Immortal daemon — no voice command can end the process.** A quit phrase now triggers
+`deep_sleep()` in `app/main.py`: it cancels any in-flight generation, drains the queued
+speech, prints **"Going into deep sleep, Boss."**, unloads the ~9 GB model, and returns to
+`STANDBY`. The process survives, so `launchd` keeps listening for a wake phrase. The only
+surviving `os._exit(0)` is in `shut_down()`, reachable **only** from the interactive idle
+timer (Phase 5.5 behaviour, deliberately preserved); in daemon mode `MAXIMUS_DAEMON=1`
+routes the idle timer to `idle_release()` instead. `voice/stt.py` never contained an
+`os._exit`, so no change was needed there.
+
+**2. `open_new_tab(browser="Google Chrome")`** in `utils/mac_automation.py`, registered in
+`utils/tools.py` (now **8 tools**). It scripts the browser natively (`make new tab`),
+falls back to `make new window`, and only then to activate + Command-T.
+
+Verified (2026-10-03):
+- mypy clean on all 16 source files; trigger corpus still **110/110**.
+- Full deep-sleep cycle with `os._exit` stubbed to record calls: wake → ask (model loads)
+  → quit phrase → **`os._exit` calls `[]`**, `state=standby`, `ollama ps` empty, process
+  alive → wake again → ask **succeeded** (proving the cancel flag is cleared) → quit
+  phrase mid-generation → `GenerationCancelled`, unloaded, still alive → woke a third
+  time and replied. No exit at any point.
+- Daemon-mode idle watcher with compressed timers: **zero** calls to `shut_down` or
+  `os._exit`; unloaded and went to standby.
+- Text mode: `halt maximus` deep-slept, the next two lines were answered with the wake
+  reminder, `initialize maximus` woke him, and only `exit` ended the REPL.
+- `open_new_tab` over 7 cases: default and explicit Chrome both opened tabs (5 → 8, then
+  cleaned back to 5); Safari verified both not-running (launched) and running (2 tabs);
+  unsupported browser, AppleScript-injection attempt, wrong argument type, and invalid
+  JSON all returned clean error strings; empty string fell back to the default.
+- **Why native-first:** an exit-code test showed Accessibility is now granted and
+  Command-T returned 0 — but opened a tab in the *editor*, not Chrome, because the
+  keystroke goes to the frontmost app. Hence scripting the browser directly.
+
+**Field evidence from the live daemon.** `data/maximus_memory.db` shows the user actually
+used it by voice: "Wake up Maximus." activated it and "Open Google Chrome." worked. It
+also recorded `Open a new tab in Google Chrome.` → *"I cannot directly control browser
+actions…"*, which is exactly the gap `open_new_tab` closes. The same log showed ~10 junk
+transcripts (`!`, `Agh!`) each earning a full LLM reply, so `is_meaningful()` in
+`voice/stt.py` (`MIN_CONTENT_LENGTH = 3`, must contain a letter) now drops them while
+`ACTIVE`; `yes`, `stop`, and `play` still pass. Trigger matching still sees every
+transcript. The daemon was restarted (`launchctl kickstart -k`) onto this code and is
+listening as of this update.
+
+### Phase 6.5 — macOS LaunchAgent auto-start daemon
+
+Maximus can now run in voice mode at login with no terminal open, installed with
+`./scripts/install_autostart.sh` and removed with `./scripts/uninstall_autostart.sh`.
+**The agent is currently installed and running on this Mac.**
+
+Verified (2026-10-03):
+- `bash -n` clean on all three scripts; mypy clean on all 16 source files; trigger corpus
+  still 110/110.
+- Install → the plist passed `plutil -lint`, `launchctl load -w` succeeded, and
+  `launchctl list` showed a live PID. The daemon log shows the wrapper detecting Ollama,
+  loading Whisper, and reaching `[voice] Listening (noise gate 166)`.
+- **The microphone works under launchd** — the noise gate calibrated from live input with
+  no permission error, and a near-miss ("Stay Maximus", score 0.50) was correctly ignored.
+- `KeepAlive` semantics tested both ways: `launchctl kill SIGTERM` (non-zero exit) **did**
+  respawn Maximus (2 wrapper starts in the log), while an isolated throwaway agent with
+  the identical `KeepAlive` dict running `/usr/bin/true` exited 0 and was **not**
+  respawned over 15 s. So crashes recover and deliberate shutdowns stick.
+- Daemon-mode idle: with compressed timers, `idle_release()` unloaded the 9.1 GB model
+  (`ollama ps` empty), set `STANDBY`, and did **not** exit; it releases exactly once per
+  idle stretch and re-arms after new activity.
+- Uninstall → agent unloaded, plist deleted, no leftover process.
+
+### Phase 6 (voice recognition) — verified earlier
+
+Maximus runs in two modes. `python3 -m app.main` is the text REPL (standard library
+only). `.venv/bin/python -m app.main --voice` listens on the microphone, transcribes
+locally with MLX-Whisper, and moves between `STANDBY` and `ACTIVE` on fuzzy-matched
+spoken phrases. Deactivation phrases cancel any in-flight generation, flush the ~9 GB
+model out of unified memory, and exit. `query_ollama` streams so cancellation is
+honoured between chunks. *(Superseded by Phase 6.6: deactivation now deep-sleeps instead
+of exiting. The verification below was accurate for the code at the time.)*
+- mypy clean on all 16 source files; no linter errors.
+- `python3 -m tests.test_triggers`: **110/110** cases — 30 clipped/misheard activations,
+  31 deactivations, 20 near-miss negatives, plus every listed phrase matching itself.
+- Real audio through `VoiceListener._handle_utterance()` (clips synthesized with `say`,
+  converted with `afconvert`): 8/8 correct dispatches, including Whisper's own output
+  `'Maximus flush RAM.'` and `"That's enough Maximus."`. A clip truncated to 1.05 s
+  transcribed as **`'Maximus on life.'`** and still activated — the fuzzy path working on
+  genuinely mangled audio. Truncating to 0.85 s yields just `'Maximus'`, which correctly
+  does **not** trigger.
+- Live microphone: voice mode booted, calibrated a noise gate, and stayed in `STANDBY`
+  through ~10 noise-induced hallucinated transcripts (all scored 0.00) — zero false
+  activations. After adding the no-speech filter, a second 20 s run logged 0 noise lines.
+- Streaming: persona verified live ("Right away, Sire; I am Maximus..."); tools still
+  work through the streamed path (`open_app` opened Calculator).
+- Cancellation: with the model warm, `request_cancellation()` stopped a long generation in
+  **0.05 s** and confirmed the stream was idle. End-to-end mid-generation deactivation
+  raised `GenerationCancelled`, switched to `STANDBY`, left **no** assistant row in SQLite
+  (partial reply discarded), unloaded the model (`ollama ps` empty), and exited 0.
+- Typed `stand down maximus` in text mode: printed "Standing down, Boss", unloaded, exited
+  0, and the queued line after it never ran.
+- Text mode still runs on the system Python with `pyaudio` absent (lazy audio imports).
+
+Environment: `mlx-whisper` 0.4.3, `mlx` 0.32.3, `pyaudio` 0.2.14, numpy 2.5.3, scipy
+1.18.1 in `Maximus/.venv` (~1.2 GB, pulls in torch). `brew install portaudio` done.
+Microphone permission is granted. Homebrew 7.0.7; `mas` still absent; Accessibility still
+not granted.
+
+Known caveats:
+- The daemon listens continuously whenever the user is logged in. Uninstall to stop it.
+- ~~A voice "stand down" under the daemon exits for good.~~ **Fixed in Phase 6.6:** quit
+  phrases deep-sleep, and a wake phrase brings him back with no terminal needed.
+- **Phase 9:** hard mute (`maximus mute`, `kill microphone`, …) stops only microphone
+  capture. Its `/tmp/maximus.sock` text endpoint remains available, and `enable
+  microphone` restarts capture. Sleep phrases still only stand by.
+- Whisper hallucinates repetitive text from room noise. Mitigated by an energy gate, a
+  `no_speech_prob > 0.6` filter, and `collapse_repeats()`; none of it ever false-triggered,
+  but very noisy rooms will still transcribe junk.
+- Cancellation is checked per streamed chunk, so if the model is still loading it only
+  takes effect when the first chunk arrives (~8 s cold). Instant once tokens flow.
+- `os._exit(0)` skips stdout flushing, so shutdown prints use `flush=True`. Output from
+  other threads can still be lost at exit.
+- Voice mode prints but does not speak replies; TTS is not implemented.
+- Accessibility is not granted, so `close_app_or_window(mode="window")` only works on
+  AppleScript-aware apps. `System Events` can **hang** on a pending TCC prompt, so
+  `_osascript` times out after 10 s (returncode 124) with a permission hint.
+- Media keys need Accessibility too and can't be verified, so they report success either
+  way; `play`/`pause` both toggle in media-key mode.
+- The model sometimes misreads `pmset` battery text (e.g. says "charging" for
+  "AC attached; not charging").
+
+## Architecture Changes
+
+### Private GitHub source backup preparation (2026-10-06)
+
+- Initialized `.git` with default branch `main`; no existing Git history was replaced.
+- `.gitignore`: private runtime data, secrets, generated files, local screenshots,
+  environments/caches and unused scratch entry point are excluded from source uploads.
+- README describes included/excluded files and recreating environments, memory,
+  LaunchAgents, and the optional Dock app after cloning. No application code/schema changes.
+
+### Backend YouTube media resolution (2026-10-06)
+
+- `utils/mac_automation.py`: imports `urllib.request`, `urllib.parse`, `urllib.error`;
+  `_resolve_youtube_video_id` fetches bounded HTML and extracts validated IDs;
+  `play_youtube_media` opens the direct video in Chrome with an Automation-safe fallback.
+  Both existing media-intent entry points delegate to it; the DOM-click helper is removed.
+- `models/llm.py` / `utils/tools.py`: named-media instructions now describe backend ID
+  lookup/direct watch links, truthful failures, and the narrow backend-HTTP exception.
+  The registry retains all 14 tools and existing caller signatures.
+- `core/assistant.py`: named-media calls with missing/website intent are corrected to
+  music/video before dispatch. Native/current-player controls and category-matched
+  execution receipts remain intact across saved/Incognito and text/optional voice.
+- `tests/test_safe_autoplay.py`: first-video selection, encoded lookup, renderer-data
+  fallback, invalid/no IDs, bounded/closed responses, private nonfatal HTTP failures,
+  Chrome-only direct-URL fallback, failed-launch truthfulness, legacy routing, and
+  both modalities reaching the backend even with a mislabelled intent.
+  `tests/test_smart_router.py` retains website regressions without the removed click helper.
+- README documents direct playback requests, backend HTTP limits, no JavaScript
+  permission requirement, and external playback limitations. No dependencies/schema changes.
+
+### Three-tier intent policy, direct sites, and safe autoplay (2026-10-06; DOM handler superseded)
+
+- `models/llm.py`: `THREE_TIER_PROMPT` and updated tool/clarification directives;
+  local knowledge, direct launch/media, and online research remain distinct.
+- `core/assistant.py`: `classify_web_intent`, local-search classification, browser-tier
+  schema filtering, `_browser_tool_allowed` runtime checks including obvious hybrid
+  opener bypasses, and category-matched current-turn action receipts. Native tools
+  and saved/Incognito handling remain available.
+- `utils/mac_automation.py`: `_resolve_website`, explicit Nykaa/Steam mappings,
+  nonfatal `_try_youtube_autoplay` with escaped AppleScript/JS and URL guards,
+  music/video YouTube routing, and optional intent on backwards-compatible `open_url`.
+- `utils/tools.py`: all 14 tools retained; Tier-2 `open_url` advertises optional intent,
+  `smart_open` remains compatible, and Tier-3 readers have explicit scope descriptions.
+- `tests/test_intent_tiers.py` and `tests/test_safe_autoplay.py`: isolated tier/native
+  regression checks, ambiguous/malformed domain resolution, unsafe URL rejection,
+  tab-click guards, nonfatal autoplay failures, and no false playback claims. Existing
+  Chrome/router tests now reflect mapped sites and YouTube launch behavior.
+- README records tier boundaries, direct-site examples, autoplay permissions/fallbacks,
+  matching action evidence, and silent test commands. No UI/schema/dependency changes.
+
+### Universal smart routing and verified action replies (2026-10-05; routing superseded)
+
+- `utils/mac_automation.py`: `smart_open(query, intent)` encodes queries, recognizes
+  syntactic domains/TLDs, opens music/video/general search through explicit Chrome
+  LaunchServices, validates launch results, and logs only intent/status. `open_url`
+  is now a compatibility wrapper for website routing.
+- `utils/tools.py`: 14 registered tools, including `smart_open` with strict intent enum
+  and updated website/native-app descriptions. `models/llm.py`: mandatory fresh tool
+  calls, truthful results, music/video defaults, and removal of contradictory platform
+  clarification and excessive fallback instructions.
+- `core/assistant.py`: `_verified_action_reply`, current-turn execution receipts,
+  one bounded no-tool repair, buffered callback delivery, and retained opening receipts
+  after generation failure. Saved and Incognito processing share these checks.
+- `ui/static/chat.css`: important width/centering rules on all five chat containers;
+  the exact viewport tag in `ui/templates/chat.html` already matched the request.
+- `tests/test_smart_router.py`: query routing/encoding/validation, strict schema/prompt,
+  fabricated action repair/rejection, failed-tool truthfulness, music search receipts,
+  repeated/history isolation, text/voice delivery, and post-action generation failure.
+  Existing Chrome and responsiveness tests reflect LaunchServices and buffered delivery.
+
+### Authoritative application and creator identity (2026-10-05)
+
+- `core/identity.py`: canonical `ASSISTANT_NAME`, `CREATOR_NAME`, `IDENTITY_PROMPT`, and
+  narrow `get_identity_response` matcher; storage-independent identity/creator replies.
+- `core/commands.py`: direct identity questions are built-ins, so the normal shared
+  session/modality pipeline persists correct answers without a model call.
+- `models/llm.py`: identity comes first in `SYSTEM_PROMPT`, always separate from personal
+  memory, older replies, and retrieved documents; model/application provenance separated.
+- `core/assistant.py`: offline identity shares the same source; recalled facts are labelled
+  lower-trust personal data rather than authority over the application identity.
+- `tests/test_identity.py`: six isolated regressions. No database schema changes, memory
+  migrations, dependencies, history deletion, or changes to the existing Chrome/audio locks.
+- README documents the creator, persistence, offline behavior, and verification command.
+
+### Normalized Chrome URLs and viewport/layout lock (2026-10-05)
+
+- `utils/mac_automation.py`: shared HTTP(S) normalizer, safe AppleScript literals,
+  AppleScript-first Chrome activate/open/activate, one Chrome-specific fallback for
+  daemon Automation restrictions, bounded subprocess timeouts, and concise failure
+  messages with transcript-free status logging. Bare domains/site paths bypass app
+  lookup; existing files and app names retain their routing.
+- `utils/tools.py`: website-name/domain inputs and explicit AppleScript Chrome execution
+  in browser tool descriptions, shared across web/terminal/optional voice.
+- `ui/templates/chat.html`: exact scale-lock viewport tag. `ui/static/chat.css`: fixed
+  viewport/body boundaries, 800px main/history/composer constraints, full-height flex
+  layout, text-size-adjust lock, and explicit 16px body/input/textarea fonts.
+- `tests/test_chrome_browser.py`: primary AppleScript, bare-name/path/query/Unicode/port
+  normalization, TCC fallback, process/timeout failure, no false success, domain routing,
+  invalid-input rejection, and shared text/voice tool execution. No new dependencies
+  or database/schema changes. README records behavior and browser zoom boundaries.
+
+### Balanced UI, constrained layout, and themes (2026-10-05; 850px limit superseded)
+
+- `ui/templates/chat.html`: local blocking `theme.js` before CSS, dark/light color-scheme
+  metadata, and accessible Theme/Incognito controls using shared switch styling.
+- `ui/static/theme.js`: early validated theme application, `maximus.theme` persistence,
+  storage-error fallback, switch labels/state, and cross-tab storage-event sync.
+- `ui/static/chat.css`: shared 850px constraint, 16px base, complete light/dark variables
+  including syntax tokens, soft shadows/frosted surfaces, tactile buttons, short message
+  animation, visible focus, responsive sidebar, and reduced-motion support.
+- `ui/static/chat.js`: animate new messages and the latest saved reply, while loaded
+  historical messages render without animation. Existing chat/session/private transport
+  logic and privacy behavior are preserved. The collapsed mobile sidebar is inert;
+  menu opening/focus restoration and breakpoint changes keep its controls accessible.
+- No backend/schema changes, new dependencies, or service restarts. README documents
+  layout, themes, storage/privacy, motion, and refresh-only deployment.
+
+### Network/socket resiliency, Phase 12 rotation, and Incognito (2026-10-05)
+
+- `models/llm.py`: explicit IPv4 URL, proxy-free local opener, handled OS/HTTP stream
+  interruptions, and mandatory completion frames. Existing cancellation/finally guards
+  release generation state on every failure; subsequent requests can run normally.
+- `utils/ipc.py`: user-only ownership lock, owned stale-socket unlink and bind retry,
+  synchronized listener recovery/shutdown, strict boolean Incognito payloads and replies,
+  and a 256 KiB request cap for bounded Unicode context. Active sockets and other files
+  are protected from cleanup. Interrupted requests are never replayed automatically.
+- `utils/logging_config.py`: shared rotating handler (10 MiB, three backups), 0600
+  permissions retained on rollover, root/Uvicorn logging, and thread-safe stdout/stderr
+  capture. All service entrypoints use it. Background shell append redirection is gone;
+  generated/installed LaunchAgents send native stdout/stderr to `/dev/null`.
+- `utils/memory.py`: temporary-ID validation, database-free bounded `private_context`,
+  and `add_message(..., incognito=True)` write bypass. No SQLite schema migration was
+  needed. `memory/memory_manager.py` now closes fact-bank connections deterministically.
+- `core/assistant.py` / `app/main.py`: request-scoped private context and mode forwarding,
+  no private transcript logging, and disabled fact recall/save schemas plus execution
+  guards. Saved sessions, authoritative identity, Chrome policy, and silence are intact.
+- `app/web_ui.py`: strict Incognito input/history validation, private IPC forwarding
+  without session lookup or creation, and explicit `127.0.0.1` Host/binding.
+  `ui/templates/chat.html` / `ui/static/chat.{js,css}` add the accessible sidebar switch,
+  temporary-chat badges, browser RAM context, busy-state isolation, and clear-on-leave,
+  refresh/close/New Chat behavior. Only saved active IDs use localStorage.
+- `scripts/start_watch.sh`: module invocation for the shared logging helper;
+  `scripts/dev_watch.py` uses rotating logging. No new dependencies.
+- `tests/test_incognito.py` and `tests/test_resilience_logging.py`: private transport,
+  SQLite/fact/speech isolation, recreation/context, network interruption/proxy immunity,
+  stale/live socket behavior and accept recovery, actual rollover/permissions, and
+  launchd descriptor routing. Existing web and responsiveness fixtures were updated.
+
+### Exclusive Google Chrome execution (2026-10-05)
+
+- `utils/mac_automation.py`: shared validated web URLs, explicit Chrome launch/activation,
+  native Chrome tab creation/page saving, bounded standard-library HTML parsing, temporary
+  file cleanup, Chrome-only search and installer discovery. Known browser names and
+  shortcut/HTML paths cannot bypass the lock. Removed frontmost-app Command-T fallback
+  from tab opening; failures stay within Chrome. Other-browser tab closing is independent.
+- `utils/tools.py`: 13 shared tools; new `search_web` and `fetch_web_info` runners/schema,
+  Chrome-only tab enum, and Chrome-specific descriptions on every web-capable tool.
+- `models/llm.py`: mandatory Chrome policy across modalities, explicit research/read/open
+  tool selection, no browser-choice clarification, and untrusted-page-data instruction.
+- `tests/test_chrome_browser.py`: URL launch, missing Chrome/no fallback, malformed URLs,
+  stale Safari arguments, browser bundles/shortcuts/HTML, tab permission failures, owned
+  tab identifiers, native HTML cleanup/parsing, main-content extraction, registry/prompt,
+  installer search, and text/voice tool routing. Existing automation expectations updated.
+- No new dependencies or database changes. README documents behavior, checks, and the
+  native HTML snapshot limitations. Silent daemon restarted after saves.
+
+### Phase 16 — Local Web UI & Session Memory; Phase 17 — Hot Reload (2026-10-05)
+
+- `utils/memory.py`: new session CRUD, auto-titles, per-session recent history, and
+  transactional/idempotent migration. `memory/db.py` is now the connection provider
+  and compatibility facade. New schema: `sessions(session_id TEXT PRIMARY KEY, title,
+  created_at, updated_at)`; `messages(id INTEGER PRIMARY KEY AUTOINCREMENT, session_id
+  REFERENCES sessions ON DELETE CASCADE, role, content, timestamp, modality)`.
+- `core/assistant.py`: explicit `session_id`/`modality`, isolated LLM history, and
+  unconditional speech-callback removal for text. Session identity is request-scoped,
+  never held in mutable assistant instance state. Durable facts are unchanged.
+- `utils/ipc.py`: compatible plain-line transport plus validated JSON session requests
+  and structured replies; rejects voice modality, transports multiline commands safely,
+  bounds request size, and retains the 0600 user-only socket. `send_session_command`
+  is the web transport; no automatic retries for requests that could already execute.
+- `app/main.py` / `utils/tts.py`: `MAXIMUS_SILENT` and `--silent`; text-only daemon
+  startup, silent announcement/idle paths, microphone enable guard, session forwarding,
+  and runtime speech availability guard. Interactive text also bypasses speech.
+- `app/web_ui.py`: loopback FastAPI API, Jinja2 template, markdown-it/Pygments renderer,
+  thread creation/list/messages/deletion, same-origin page token, Host checks, CSP,
+  HTML-disabled markdown, and local static assets. A chat lock serializes web sends and
+  deletes. `ui/templates/chat.html` / `ui/static/chat.{css,js}` implement the responsive
+  dark interface, per-thread selection, Enter/Shift+Enter, localStorage active ID, pending
+  state, error handling, and code-copy actions.
+- `scripts/dev_watch.py`: watchdog observer, atomic-save support, debounce, syntax check,
+  ignored directories, and serialized launchctl kickstart calls. `start_watch.sh` and
+  `start_web.sh` are silent wrappers. `start_background.sh` defaults silent and makes
+  its IPC socket available immediately without waiting for Ollama.
+- `scripts/install_local_services.py`: generates/installs/starts all three LaunchAgents,
+  with `--generate-only` and `--uninstall`; existing install/uninstall shell scripts
+  delegate to it. Every generated agent has an explicit silent environment, Aqua binding,
+  RunAtLoad and crash-only KeepAlive. Python now owns the separate rotating log paths;
+  native launchd stdout/stderr are `/dev/null` (Phase 12).
+- Dependencies: `requirements-web.txt` (FastAPI, Uvicorn, watchdog, Jinja2,
+  markdown-it-py, Pygments); `requirements-dev.txt` adds httpx. Installed into existing
+  `.venv`. CLI/session persistence remain standard-library only.
+- Tests: `tests/test_sessions.py`, `tests/test_web_ui.py`, `tests/test_dev_watch.py`;
+  responsiveness/voice test fixtures updated for modality and SQLite connection closing.
+  README covers setup, local privacy, migration/backup, silence, service lifecycle,
+  watcher semantics, and the new roadmap.
+
+### Master-volume hard lock and daemon reload (2026-10-04)
+
+- `utils/mac_automation.py`: removed the remaining `control_media` volume AppleScript
+  and `VOLUME_STEP`; `MEDIA_ACTIONS` only exposes playback actions. Legacy volume requests
+  return a disabled diagnostic without invoking a subprocess. Duck/restore remain
+  strictly media-only and cannot read, lower, or restore system volume.
+- `utils/tools.py` / `models/llm.py`: tool descriptions and prompt match the lock;
+  the model must refer volume requests to the user's own Mac controls.
+- `utils/tts.py`: `DUCK_ENABLED` is true only for explicit `MAXIMUS_DUCK=1`, default `0`.
+  `build_say_command()` permits voice/device options only, separates text with `--`, and
+  strips native speech directives; `speakable()` strips the same directives.
+- `app/main.py`: sets the default before project imports; the optional idle warning
+  also uses `build_say_command()`. Startup always reports the current audio policy.
+- `scripts/start_background.sh`: defaults `MAXIMUS_DUCK=0` after virtualenv activation.
+  `scripts/install_autostart.sh`: generated LaunchAgent explicitly sets it to `0`.
+  The installed plist was regenerated and loaded; stale daemon hard-killed and replaced.
+- `tests/test_volume_lock.py`: 4 tests cover fresh-process defaults/opt-in, rejected
+  legacy volume actions/schema, safe speech arguments/directives, and real Speaker
+  worker playback/interruption with mocked OS calls. Existing voice tests now account
+  for the speech argument separator. No dependencies or database schema changes.
+
+### Permanent TTS master-volume preservation (2026-10-04)
+
+Historical intermediate fix; the hard lock above replaces its defaults and removes
+explicit volume tools too.
+
+- `utils/mac_automation.py`: removed `DUCK_VOLUME`, `AudioDuckState.original_volume`,
+  and the now-unused `_parse_volume()`, `get_output_volume()`, and `set_output_volume()`
+  helpers. `duck_background_audio()` returns only pause/no-op states;
+  `restore_background_audio()` resumes only a recognized player for a pause state.
+  No automatic master-volume capture, reduction, or restoration remains.
+- `utils/tts.py`: default `MAXIMUS_DUCK=1` now means only media pause/resume; comments
+  and docstrings record the permanent preference. Completion, error, and interruption
+  paths retain the same hooks, whose production implementations never touch volume.
+- `scripts/start_background.sh` was checked: it does not override `MAXIMUS_DUCK` or
+  issue volume commands, so it requires no change. `app/main.py`'s startup message now
+  says media pause is enabled and master volume stays unchanged.
+- `tests/test_mac_automation.py`: replaced old volume-drop/restore expectations with
+  8 media-state/failure scenarios, real Speaker lifecycle hooks, obsolete restore-state
+  checks, and disabled-mode checks. All AppleScript is mocked and volume calls rejected.
+- README reflects media-only pause/resume. No dependencies or database schemas changed.
+
+### Phase 14 — Responsiveness & TTS Pacing Optimization (2026-10-04)
+
+- `voice/stt.py`: `SILENCE_HANGOVER_SECONDS = 0.48`; audio capture rate, noise gate,
+  Whisper model, trigger threshold, and silence-reset behavior are unchanged.
+- `utils/tts.py`: `MIN_CLAUSE_CHARACTERS=12`, `MIN_CLAUSE_WORDS=3`, and
+  `SentenceStream._pending` implement one-clause lookahead. Short tails merge backward;
+  short leading clauses merge forward. `flush()` emits the final combined chunk once.
+  A right-edge period waits for more text/end-of-stream so split decimals stay intact.
+- `core/assistant.py`: `HISTORY_LIMIT=6` caps DB history before the first LLM request.
+  System instructions, persistent-fact context, and current tool exchanges stay intact
+  throughout the existing maximum-five-round loop and final tools-disabled request.
+- `models/llm.py`: `GENERATION_OPTIONS` is included in every streaming chat payload;
+  persona and clarification prompts use leading honorifics. Cancellation and tool-call
+  assembly are unchanged. `app/main.py`'s reply-voice docstring reflects the new buffering.
+- `tests/test_responsiveness.py`: 10 stdlib-only tests using synthetic PCM, mocked HTTP,
+  a temporary SQLite history, and intercepted TTS calls. `tests/test_voice_loop.py`
+  now expects merged short clauses. README documents pacing, context, and restart needs.
+- No new dependencies or database schema changes.
+
+### Phase 13 — Native macOS UI & Dock Integration (2026-10-04)
+
+- `scripts/build_ui_app.sh`: executable Bash compiler; resolves the project from its
+  own location, selects `.venv/bin/python3` or an installed Python, embeds AppleScript,
+  compiles a stay-open app with `osacompile -s`, and validates/signs the generated bundle.
+- `MaximusUI.app`: generated project-root Dock app (`com.maximus.ui`). Its resources
+  hold project/Python paths as UTF-8 data, so Finder's minimal PATH and quoted directory
+  names work. The bundle can move to `~/Applications`; rebuild if the project/Python moves.
+- Embedded AppleScript: `run`/`reopen` present the dialog; `startRequest` dispatches the
+  existing client through a detached shell worker; `idle` polls completion and displays
+  the notification. `collectOutput` handles stdout/stderr and empty files, then removes
+  the private request files. No Terminal scripting, new Python dependencies, database
+  changes, or daemon changes are required.
+- `tests/test_ui_app.py`: macOS-only integration tests compile and rebuild a temporary
+  app, execute its worker handlers, and exercise the real text client with isolated IPC.
+- `README.md`: Dock build/use instructions, notification/daemon requirements, rebuild
+  guidance, and corrected microphone-only hard-mute behavior.
+
+### Phase 11 — Audio ducking and output routing (2026-10-04)
+
+Historical implementation below; its volume capture/reduction/restoration was permanently
+removed by **Permanent TTS master-volume preservation** above. Media pause/resume and
+device routing remain active.
+
+- `utils/mac_automation.py`:
+  - `AudioDuckState`, `get_output_volume()`, `set_output_volume()`,
+    `duck_background_audio()`, `restore_background_audio()`.
+  - `DUCK_VOLUME = 18`. Pause wins when Spotify/Music `player state` is
+    `playing`; otherwise the output volume is lowered and remembered.
+  - Restore is a no-op for `None` / `action="none"`, sends `play` after a pause
+    duck, and writes the captured volume back after a volume duck.
+- `utils/tts.py`:
+  - `MAXIMUS_AUDIO_DEVICE` / `AUDIO_DEVICE` adds `say -a <device>` through
+    `build_say_command()`.
+  - `MAXIMUS_DUCK` / `DUCK_ENABLED` (default on). One duck session covers every
+    queued clause of a reply; `_end_speech_session()` runs when the queue
+    drains and from `stop()` after SIGKILL, so barge-in restores immediately.
+  - Duck/restore hooks are injectable for tests (`on_duck` / `on_restore`).
+- `app/main.py`: banner v0.10; prints the routed device and that ducking is on.
+- `tests/test_mac_automation.py` and `tests/test_voice_loop.py`: duck, restore,
+  and `say -a` coverage without changing real system volume.
+
+### Phase 10 — Transcription accuracy (2026-10-04)
+
+- `voice/stt.py`: default Whisper checkpoint is now
+  `mlx-community/whisper-small.en-mlx` (`DEFAULT_WHISPER_REPO`). `base.en` was the
+  wake-word bottleneck (`'Silent Nath knowledge'`, `'GIF stitch strokes Silence'`).
+  `small.en` is the default on this 16 GB Mac so `qwen2.5:14b` (~9 GB) still fits
+  when ACTIVE; `mlx-community/whisper-medium.en-mlx` is available via override.
+- `resolve_whisper_repo(override)` reads `MAXIMUS_WHISPER_REPO`, then falls back to
+  `small.en`. `VoiceListener` uses that resolver; capture stays `SAMPLE_RATE = 16000`
+  and `_transcribe()` still receives a numpy float32 array, so ffmpeg is not required.
+- `MATCH_THRESHOLD` stays **0.65**. The Phase 7 sweep already showed every wake
+  phrase scores 1.000 on clean text; the precision gate (`MIN_PRECISION_GATE = 0.5`)
+  is what keeps `"what does maximus mean in latin"` from matching
+  `listen in maximus`. Raising the threshold would hide remaining mishears;
+  lowering it reintroduces that false positive.
+- `app/main.py`: `--whisper-repo` / `--model` and `MAXIMUS_WHISPER_REPO` select the
+  checkpoint at launch; the load line prints the repo. Banner is **v0.9**.
+- `tests/test_triggers.py`: asserts 0.65, 16 kHz, the new default repo, and both
+  override paths. `tests/test_voice_loop.py` parses the CLI flags.
+- Measured on this Mac: after the first Hugging Face fetch, cached `small.en`
+  transcription of a 0.8 s 16 kHz numpy array is **0.16–0.22 s**, so the 0.8 s
+  hangover still has headroom.
+
+### GUI activation reliability update (2026-10-03)
+
+- `utils/mac_automation.py`: `_open_with_system()`, `_activate_and_verify()`, and
+  `_activate_with_open_fallback()` make `open_app()` and `open_new_tab()` foreground the
+  target explicitly, verify the frontmost application, retry once, and report macOS
+  Automation/Accessibility errors descriptively.
+- `tests/test_mac_automation.py`: mocks LaunchServices and AppleScript to verify success,
+  permission failure, fallback, and a focused new browser tab without controlling the
+  desktop during tests.
+
+### Universal Target Opener + Aqua binding (2026-10-03)
+
+- `utils/mac_automation.py`: `open_target(target)` classifies explicit `http(s)` URLs,
+  existing local paths, and app names. It calls `/usr/bin/open` without a shell; app names
+  delegate to the already verified `open_app()` foreground path.
+- `utils/tools.py`: now exposes **11** tools, adding `open_target` for normal app, file,
+  folder, and web-opening requests; `open_new_tab` remains reserved for empty tabs.
+- `models/llm.py`: directs the LLM to prefer `open_target` for ordinary open requests.
+- `scripts/install_autostart.sh`: generates the LaunchAgent with
+  `LimitLoadToSessionType` set to `Aqua`. The installed plist was regenerated, linted, and
+  loaded successfully with that value.
+- `tests/test_mac_automation.py`: adds URL, existing-file, app-name, and missing-path
+  classification tests.
+
+### Autonomous OPEN and INSTALL fallback chain (2026-10-04)
+
+- `utils/mac_automation.py`: `open_app()` is now the terminal OPEN recovery path. It
+  tries `open -a`, resolves a missing registration with an exact `mdfind` application
+  bundle query, and only then opens a canonical web service URL (including YouTube Music,
+  WhatsApp, and Discord) or `https://www.google.com/search?q=<target>`. Missing local apps
+  therefore do not escape to the LLM as a failure before the browser fallback is attempted.
+- `install_or_update_app()` now treats `source` as a backward-compatible preference rather
+  than a stop condition. It runs `brew search --casks` plus `brew info --cask` before a cask
+  install/upgrade, falls through even after an install failure to exact `mas search` and
+  `mas install`/`mas upgrade`, then performs a 12-second bounded Google query for DMG/PKG
+  markers. It never downloads or executes an untrusted web installer. Only a failed web
+  verification returns: `Exhausted Homebrew, Mac App Store, and web package checks. <app>
+  is not available for automated CLI installation.`
+- `utils/tools.py`: OPEN and INSTALL schemas advertise their autonomous recovery behavior.
+  `models/llm.py`: the tool-loop policy now prohibits a final failure before applicable
+  system and web fallbacks have been attempted.
+- `tests/test_mac_automation.py`: adds mock-only coverage for a direct web mapping, Google
+  search recovery, Spotlight application resolution, Homebrew success, and all-tier failure.
+
+### Phase 9 — Hybrid Text/Voice Daemon (2026-10-03)
+
+- `utils/ipc.py`: `TextIpcServer` owns `/tmp/maximus.sock`, uses one newline-delimited
+  UTF-8 request per connection, returns the plain reply, rejects non-socket replacement,
+  and sets socket mode `0600`.
+- `scripts/text_mode.py`: command-line and interactive IPC client. Example:
+  `./scripts/text_mode.py "Open Google Chrome"`.
+- `app/main.py`: starts IPC alongside voice mode; `_respond(..., source="text")`
+  serializes requests and bypasses TTS. The text-only `enable microphone` command
+  restarts a muted listener. Hard mute no longer calls `os._exit(0)`.
+- `voice/stt.py`: a loaded listener can be stopped and safely started again.
+- `tests/test_text_ipc.py`: request/response, mode-`0600`, and cleanup coverage.
+
+### Phase 8 — Persistent Memory Bank (2026-10-03)
+
+- `memory/memory_manager.py`: independent SQLite-backed `facts` table in
+  `data/memory_bank.db`; case-insensitive `(category, key)` uniqueness gives durable
+  upserts. `recall_facts()` ranks lexical matches and returns five recent facts only for
+  explicitly broad memory questions.
+- `utils/tools.py`: now exposes **10** LLM tools, adding `remember_fact(category, key,
+  value)` and `recall_facts(query)` to the schema and dispatch map.
+- `core/assistant.py`: initializes the fact bank and injects relevant recalled facts as
+  a system-context message before each LLM request.
+- `models/llm.py`: `MEMORY_PROMPT` directs proactive retention of stable, useful facts;
+  it excludes secrets by default.
+- `tests/test_memory_bank.py`: regression coverage for initialization, upsert, lexical
+  recall, and an empty bank.
+
+Latest (Phase 7.2 / Phase 9 — hard mute + expanded sleep cues):
+- **`voice/stt.py`**:
+  - `MUTE_PHRASES` (13) and `MUTE = "mute"`.
+  - Nine new `DEACTIVATION_PHRASES` (25 total).
+  - `classify_trigger(..., check_mute=True)` — mute wins ties.
+  - `decide_heard()` returns `MUTE` even from `STANDBY` and mid-speech.
+  - `PHRASE_ANCHORS` replaces lone `ANCHOR_WORD`; `_MIC_FAMILY` aliases
+    `mic`/`mike`/`microphone`.
+  - `VoiceListener.on_mute`.
+- **`app/main.py`**:
+  - `MUTE_REPLY = "Microphone completely disabled, Boss."`
+  - `DEEP_SLEEP_REPLY = "Entering background standby, Boss."`
+  - `hard_mute()` / `on_mute()` — announce, `wait_until_quiet(8)`, unload, and stop
+    microphone capture without ending the daemon.
+  - The voice listener honours mute; the IPC text listener remains active.
+- **`tests/test_triggers.py`**: mute corpus + new sleep phrases + near-miss
+  negatives (`cut the cake`, `mute the television`, …).
+
+Phase 7.1 — echo loop, barge-in, clause TTS, relaxed persona:
+- **`utils/tts.py`**:
+  - `currently_speaking() -> str | None` — the exact string `say` is reading.
+  - `echo_candidates() -> (current, recent)`.
+  - `bind_cancel_flag(event)` — the worker polls `cancel_generation_flag` every
+    50 ms and SIGKILLs if it is set.
+  - `stop()` uses `os.killpg(..., SIGKILL)` then `process.kill()` (no more
+    polite `terminate()` + 2 s wait). `Popen(..., start_new_session=True)` so
+    the group kill reaches any child of `say`.
+  - `_spoken` is recorded when playback **starts**, not when a clause is queued,
+    so unsaid text cannot suppress the next user utterance.
+  - `SentenceStream` / `_CHUNK_END` now also splits on `,` (letter follows),
+    `:` `;`, and newlines.
+- **`voice/stt.py`**:
+  - `ECHO_MATCH_RATIO` 0.80 → **0.62**, plus `ECHO_WORD_OVERLAP = 0.40`,
+    containment, and a 5-letter single-word rule against the current line.
+  - New `BARGE_IN_PHRASES`, `is_barge_in()`, `decide_heard()` (echo first).
+  - While `say` is running, non-echo leftover transcripts return `ECHO` —
+    this is what stops Whisper hallucinations from reaching the LLM.
+  - `VoiceListener` gained `currently_speaking`, `is_speaking`, `on_interrupt`.
+  - Deactivate and barge-in both fire `on_interrupt()` on the listener thread
+    before anything else.
+- **`app/main.py`** (banner v0.8.1):
+  - New `interrupt_speech()` = `request_cancellation()` + `tts.stop()`.
+  - `start()` calls `tts.bind_cancel_flag(cancel_generation_flag)`.
+  - `start_voice()` passes the new listener callbacks.
+- **`models/llm.py`**: `PERSONA_PROMPT` replaced the "always address as Boss or
+  Sire" rule with the sparing Boss/Sire/Bro rule.
+- **New `tests/test_voice_loop.py`**.
+
+Phase 7 — TTS, privacy, sensitivity, clarification:
+- **New `utils/tts.py`** (stdlib only; no new pip dependencies):
+  - `VOICE` (`MAXIMUS_TTS_VOICE`, default `Daniel`), `ENABLED` (`MAXIMUS_TTS=0` silences),
+    `SAY_BINARY`, `ECHO_MEMORY_SECONDS = 20.0`, `ECHO_MEMORY_SIZE = 24`.
+  - `speakable(text)` — strips markdown (`*_`#>`), emoji and other unspeakable symbols,
+    collapses whitespace; returns `""` for anything with no alphanumerics so `say` is
+    never invoked on punctuation.
+  - `SentenceStream` — `feed(fragment) -> list[str]` releases complete sentences and
+    retains the unterminated tail; `flush()` releases the remainder.
+  - `Speaker` — `queue.Queue[(generation, text)]` + lazy daemon worker thread.
+    `speak()`, `stop()`, `available()`, `is_speaking()`, `wait_until_quiet()`,
+    `recently_spoken()`. A `_generation` counter bumped by `stop()` discards sentences
+    queued for an abandoned reply, including one queued between the staleness check and
+    the `Popen` spawn. `OSError` from `Popen` is swallowed so a missing audio device
+    cannot crash a reply.
+  - Module-level `_speaker` with `speak`/`stop`/`available`/`is_speaking`/
+    `recently_spoken`/`wait_until_quiet` wrappers.
+- **`models/llm.py`**:
+  - `CLARIFICATION_PROMPT`, inserted as `SYSTEM_PROMPT = PERSONA + CLARIFICATION + TOOL`.
+    Adds two clauses beyond the dictated text: act immediately when a request is already
+    unambiguous, and keep questions to one short sentence because they are spoken aloud.
+  - `query_ollama(..., on_text: Callable[[str], None] | None = None)` — invoked with each
+    non-empty content fragment as it streams. Called on the generating thread.
+- **`core/assistant.py`**: `process_input(user_input, on_text=None)` and
+  `_ask_llm(user_input, on_text=None)` thread the callback through. `on_text` is passed on
+  every tool round (a tool-calling round streams no content, so only prose is spoken), and
+  built-in command replies plus the offline-mode string are handed over whole.
+- **`app/main.py`** (banner v0.8):
+  - `LOG_CONVERSATION = not DAEMON_MODE`; `_announce()` for fixed lines; `_ReplyVoice`
+    (sentence buffering + `cancel_generation_flag` re-check + `finish()`).
+  - `deep_sleep(acknowledgement=None)` — calls `tts.stop()` then speaks the
+    acknowledgement *before* `unload_model()`, so "Going into deep sleep, Boss." is not
+    delayed by the 1–2 s unload. `shut_down()` and `idle_release()` also call `tts.stop()`.
+  - `on_activate`/`on_deactivate` lost the `source` parameter and no longer echo the
+    transcript; `transcript` is kept only to match the listener callback signature.
+  - `start_voice()` passes `recently_spoken=tts.recently_spoken` to the listener and no
+    longer prints the transcript.
+- **`voice/stt.py`**:
+  - `MATCH_THRESHOLD` 0.72 → **0.65**; new `MIN_PRECISION_GATE = 0.5` and `_precision()`,
+    applied in `phrase_score()` only when `coverage < 1.0`.
+  - `ECHO_MATCH_RATIO = 0.80`, `MIN_ECHO_WORDS = 2`, `is_echo(text, spoken)`, and a
+    `recently_spoken` constructor callback. Applied in `_handle_utterance()` **after**
+    classification, so a trigger is never suppressed as echo.
+  - Removed `MAX_STATUS_TRANSCRIPT`; status messages no longer contain any transcript.
+    Module docstring now states the privacy rule.
+
+Phase 6.6 — immortal daemon + new-tab automation:
+- **`app/main.py`**:
+  - `DEEP_SLEEP_REPLY = "Going into deep sleep, Boss."` replaces `DEACTIVATION_REPLY`.
+  - New `deep_sleep()` — cancel generation, `STANDBY`, `_drain_speech()`, `unload_model()`,
+    `mark_activity()`. **No `os._exit`.** `on_deactivate()` now calls it.
+  - New `_drain_speech()` and module-level `_speech_queue` (set by `start_voice()`), so
+    utterances queued before the quit phrase aren't answered after waking.
+  - `on_activate()`/`on_deactivate()` take `source="heard"|"typed"` for the echo label.
+  - `start_text()` gates on state: when in `STANDBY` it checks activation phrases, answers
+    ordinary input with a wake reminder, and only `exit`/`quit` ends the REPL.
+  - `shut_down()` keeps its `os._exit(0)` but is now reachable only from the interactive
+    idle watcher — intentional, so the Phase 5.5 feature isn't lost.
+- **`utils/mac_automation.py`**:
+  - `open_new_tab(browser="Google Chrome") -> str`, plus `DEFAULT_BROWSER`,
+    `SUPPORTED_BROWSERS` (reuses `BROWSER_TAB_SCRIPTS`: Safari, Google Chrome, Brave
+    Browser, Microsoft Edge, Vivaldi, Chromium), `NEW_TAB_SCRIPT`, `NEW_WINDOW_SCRIPT`,
+    and `_resolve_browser()` for case-insensitive names.
+  - Order of attack: `make new tab at end of tabs of front window` → `make new window`
+    (covers a running browser with no windows) → `activate` + System Events Command-T.
+    Native first because a keystroke goes to the **frontmost** app, which is not
+    necessarily the browser; it also avoids needing Accessibility permission.
+  - Not running → delegates to `open_app()`, which already yields a fresh window.
+  - Reuses `_app_name_error()`, so quote/backslash/newline injection is rejected.
+- **`utils/tools.py`**: `open_new_tab` schema (**8 tools** now) with `browser` as an
+  `enum` of `SUPPORTED_BROWSERS` and `required: []`; the description steers the model to
+  `open_url` when a specific page is wanted. Handler registered in `TOOL_FUNCTIONS`.
+- **`voice/stt.py`**: new `is_meaningful()` + `MIN_CONTENT_LENGTH = 3`. While `ACTIVE`,
+  transcripts with no letters or fewer than three letters are logged as noise instead of
+  being sent to the LLM. Trigger matching is unaffected. No `os._exit` existed here.
+
+Phase 6.5 — macOS LaunchAgent auto-start:
+- **New `scripts/start_background.sh`** — the wrapper launchd executes. Resolves
+  `PROJECT_DIR` from `${BASH_SOURCE[0]}` (nothing hardcoded), restores
+  `PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin` because launchd
+  supplies a minimal one that would break `osascript`/`open`/`say`, exports
+  `MAXIMUS_DAEMON=1`, `mkdir -p logs`, redirects everything with
+  `exec >>logs/maximus_daemon.log 2>&1`, writes a timestamped session header, errors
+  clearly if `.venv` is missing, sources `.venv/bin/activate`, polls
+  `http://127.0.0.1:11434/` for up to 60 s in optional voice mode (it can beat Ollama's own agent at login),
+  then `exec python3 -m app.main --voice`.
+- **New `scripts/install_autostart.sh`** — `chmod +x scripts/*.sh`, generates
+  `~/Library/LaunchAgents/com.maximus.assistant.plist` by heredoc, validates with
+  `plutil -lint`, then `launchctl unload -w` (ignored) followed by `launchctl load -w`.
+  Plist keys: `Label`, `ProgramArguments` (absolute path to the wrapper),
+  `WorkingDirectory`, `RunAtLoad` `<true/>`, `KeepAlive` as a **dict** with
+  `SuccessfulExit` `<false/>`, `ThrottleInterval` 30, `EnvironmentVariables`
+  (`PATH`, `MAXIMUS_DAEMON=1`), and `StandardOutPath`/`StandardErrorPath` pointing at
+  `logs/launchd.{out,err}.log` for failures that happen before the wrapper's redirect.
+  Prints log/status/kickstart/uninstall commands and the microphone-permission note.
+  Warns (without failing) when `.venv` is absent.
+- **New `scripts/uninstall_autostart.sh`** — `launchctl unload -w`, deletes the plist,
+  falls back to `launchctl bootout gui/$(id -u)/...`, and verifies the label is gone,
+  exiting 1 if not. Leaves `logs/` alone.
+- **`KeepAlive` is a dict, not `<true/>`** — on purpose. Plain `true` would respawn
+  Maximus immediately after "stand down maximus", making the phrase useless.
+  `SuccessfulExit: false` restarts only on non-zero exits, so crashes recover while a
+  clean exit (code 0) stays down until login, reboot, or
+  `launchctl kickstart -k gui/$(id -u)/com.maximus.assistant`.
+- **`app/main.py`** (needed, or the daemon would die after 20 minutes of silence since a
+  clean exit is never respawned):
+  - `DAEMON_MODE = os.environ.get("MAXIMUS_DAEMON") == "1"`.
+  - New `idle_release()` — unloads the model, sets `STANDBY`, keeps the process alive.
+    `_idle_watcher()` calls it instead of `shut_down()` when `DAEMON_MODE`.
+  - `_idle_released` flag (under `_activity_lock`, cleared by `mark_activity()`) so the
+    release happens once per idle stretch rather than every check interval.
+  - `_banner()` now shows `voice (daemon)` and whether idling ends in standby or shutdown.
+- New `logs/` directory (daemon logs, created on first run).
+
+Phase 6 (voice, state machine, streaming interruption, persona):
+- **New `voice/__init__.py`, `voice/stt.py`.** The matching half is standard library only
+  (`difflib`, `re`), so it imports without `pyaudio`/`mlx_whisper`; audio imports happen
+  lazily inside `VoiceListener`.
+  - `ACTIVATION_PHRASES` (13) and `DEACTIVATION_PHRASES` (16), exactly as specified.
+  - `normalize()` lowercases and strips punctuation. `collapse_repeats()` folds Whisper's
+    repetition loops down to one copy.
+  - `phrase_score(text, phrase) -> float`: max of word coverage and the best sliding
+    word-window `SequenceMatcher` ratio. Word matching is exact, prefix
+    (`MIN_PREFIX_LENGTH = 3`, so `max`→`maximus`, `onli`→`online`), or fuzzy
+    (`WORD_MATCH_RATIO = 0.80`, `MIN_FUZZY_WORD_LENGTH = 4`). `_word_candidates()` adds
+    joined adjacent word pairs so `max emus` matches `maximus`.
+  - Two anti-false-positive rules, both driven by test failures:
+    `ANCHOR_WORD = "maximus"` must be present for any phrase containing it (otherwise
+    "please stand down from the podium" fires), and `MIN_COVERAGE_GATE = 0.6` suppresses
+    the character score below 60% coverage (otherwise bare "maximus" scores 0.74 against
+    "halt maximus"). Phrases without the anchor (`cease operations` only) must match the
+    whole utterance.
+  - `match_phrase()` / `classify_trigger(text, check_activation, check_deactivation)`
+    return `(ACTIVATE | DEACTIVATE | None, phrase, score)` at `MATCH_THRESHOLD = 0.72`;
+    deactivation wins ties. Callers only check the list relevant to the current state.
+  - `VoiceListener(on_activate, on_deactivate, on_speech, is_active, on_status)`: 16 kHz
+    mono `pyaudio`, 30 ms frames, RMS energy gate calibrated from room noise
+    (`NOISE_MULTIPLIER = 3.5`, floor `MIN_RMS_THRESHOLD = 150`), utterance ends after
+    `SILENCE_HANGOVER_SECONDS = 0.8` or `MAX_UTTERANCE_SECONDS = 12`. Transcribes via
+    `mlx_whisper.transcribe(numpy_array, ...)` with `WHISPER_REPO =
+    "mlx-community/whisper-base.en-mlx"` — passing an array avoids any ffmpeg dependency.
+    Drops utterances with `no_speech_prob > 0.6`; only logs near-misses
+    (`STATUS_SCORE_FLOOR = 0.4`). `load_model()` warms Whisper on silence.
+  - Runs on a daemon thread and keeps listening during generation. Trigger callbacks run
+    inline (fast); ordinary speech goes to `on_speech` for another thread.
+- **`models/llm.py`**:
+  - `PERSONA_PROMPT` holds the Boss/Sire British persona verbatim; `TOOL_PROMPT` keeps the
+    Phase 4/5 tool guidance; `SYSTEM_PROMPT` is the two joined. Moved here from
+    `core/assistant.py`, which now imports it (so Phases 4–5 don't regress).
+  - `cancel_generation_flag` (a `threading.Event`), `_generation_idle`,
+    `GenerationCancelled`, `request_cancellation(wait_seconds=2.0)` and
+    `clear_cancellation()`.
+  - `query_ollama()` now posts `stream: True`, iterates NDJSON lines, checks
+    `cancel_generation_flag` before every chunk (raising `GenerationCancelled` and
+    discarding the partial reply), accumulates `content` and `tool_calls`, and returns the
+    same assembled message dict the tool loop already expected.
+- **`app/main.py`** (banner v0.7):
+  - `AssistantState` enum (`STANDBY`/`ACTIVE`) behind `_state_lock`, with `get_state()`,
+    `set_state()`, `is_active()`.
+  - `shut_down(reason)`: `STANDBY` → `request_cancellation()` → print → `unload_model()`
+    → `os._exit(0)`. **Phase 6.6: used only by the interactive idle watcher.** No voice or
+    typed phrase reaches it.
+  - `deep_sleep()` (Phase 6.6): `request_cancellation()` → `STANDBY` → `_drain_speech()`
+    → `unload_model()` → `mark_activity()`. Never exits.
+  - `on_activate(transcript, source="heard")` prints
+    `ACTIVATION_REPLY = "At your service, Sire."` and clears the cancel flag;
+    `on_deactivate()` prints `DEEP_SLEEP_REPLY = "Going into deep sleep, Boss."` then calls
+    `deep_sleep()`. `source="typed"` relabels the echo for the text REPL.
+  - `start_text()` (starts `ACTIVE`; honours typed activation *and* deactivation phrases,
+    gating ordinary input with a wake reminder while in `STANDBY`) and
+    `start_voice()` (state `STANDBY`, `queue.Queue` hand-off from the listener so the mic
+    stays live during generation). `start()` dispatches on `--voice`.
+  - `_respond()` swallows `GenerationCancelled`; the listener thread has already deep-slept
+    and printed its acknowledgement.
+- **New `requirements.txt`**: `mlx-whisper`, `pyaudio`, `numpy`, `scipy`.
+- **New `tests/test_triggers.py`** (+ `tests/__init__.py`): 110-case corpus of clipped,
+  misheard, and deliberately-close-but-wrong phrases.
+
+Phase 5.5 (closing automation + idle RAM optimizer):
+- `utils/mac_automation.py`:
+  - `_osascript()` now catches `subprocess.TimeoutExpired` and returns a
+    `CompletedProcess` with returncode 124 and a permission hint, so a pending TCC prompt
+    can't hang or crash a tool. (This also hardened `control_media`.)
+  - `close_app_or_window(target="", mode="app", force=False)` — `mode` in `CLOSE_MODES`
+    (`app|window|tab`). `target` is required for `app` mode, optional otherwise.
+    `_app_name_error()` rejects names containing `"`, `\`, or newlines, since the name is
+    interpolated into an AppleScript string.
+  - `_quit_app()` — `_is_running()` check first (`application "X" is running` doesn't
+    launch the app or need Automation permission), then
+    `tell application "X" to quit`, then re-checks after `QUIT_SETTLE_SECONDS` (1.5 s).
+    Still running → reports a likely save dialog instead of killing it. `force=True` uses
+    `killall` and says unsaved changes were discarded.
+  - `_close_window()` — with a target: `close front window` first, falling back to
+    `activate` + System Events `keystroke "w" using {command down}`. Without a target:
+    `_frontmost_app()` and refuse if it's in `TERMINAL_HOSTS` (Maximus must not close its
+    own window). Keystroke failures get an Accessibility hint appended.
+  - `_frontmost_app()` — JXA `NSWorkspace.frontmostApplication`, which (unlike System
+    Events) needs no Accessibility permission and returns immediately.
+  - `_close_tab()` — `BROWSER_TAB_SCRIPTS` maps Safari (`close current tab of front
+    window`) and the Chromium family (`close active tab of front window`: Google Chrome,
+    Brave Browser, Microsoft Edge, Vivaldi, Chromium). No target → frontmost browser, else
+    the first running supported one.
+- `utils/tools.py`: `close_app_or_window` schema added (enum `mode`, `required: ["mode"]`,
+  `force` documented as explicit-request-only) and registered in `TOOL_FUNCTIONS`
+  (7 tools total).
+- `models/llm.py`:
+  - New `_post(payload, timeout)` holds the shared urllib/error handling;
+    `query_ollama()` now uses it.
+  - `unload_model(model=MODEL) -> bool` — posts `{"model", "messages": [], "keep_alive": 0}`
+    with `UNLOAD_TIMEOUT = 30`; suppresses every exception and returns `False` on failure,
+    `True` when Ollama reports `done_reason == "unload"`.
+- `app/main.py` (banner v0.6):
+  - Constants: `INACTIVITY_TIMEOUT_MINUTES = 20`, `WARNING_GRACE_PERIOD_SECONDS = 60`,
+    `ENABLE_VOICE_ALERT = False`, `IDLE_CHECK_INTERVAL_SECONDS = 30`.
+  - `_last_activity_time` guarded by `_activity_lock`, using `time.monotonic()`;
+    `mark_activity()` / `_last_activity()` accessors.
+  - `_idle_watcher()` daemon thread: sleeps 30 s, compares idle time to the timeout, then
+    `_warn_and_wait()` prints the warning (and `say`s it when `ENABLE_VOICE_ALERT`), polls
+    once a second for `WARNING_GRACE_PERIOD_SECONDS`, and returns True if activity
+    arrived. No activity → print, `unload_model()`, `os._exit(0)`.
+  - REPL: `mark_activity()` before and after each reply (so generation isn't idle time),
+    bare Enter just resets the timer (`continue`, never reaches the LLM or SQLite), and
+    `EOFError`/`KeyboardInterrupt` exit cleanly.
+  - `start()` now runs under `if __name__ == "__main__":` so tests can import the module;
+    `python3 -m app.main` is unchanged.
+
+Phase 5:
+- New `utils/mac_automation.py`:
+  - `control_media(action)` — `action` in `MEDIA_ACTIONS` (`play pause next previous
+    volume_up volume_down`). Volume: AppleScript `set volume output volume` in ±10 steps,
+    clamped 0–100. Playback: if Spotify or Music is running (checked with
+    `application "X" is running`, which doesn't launch it), sends `play`/`pause`/`next track`/
+    `previous track` over AppleScript; otherwise posts an NX media key event via JXA
+    (`osascript -l JavaScript`, `NSEvent` + `CGEventPost`; codes play=16, next=17, prev=18).
+  - `open_app(app_name)` — `open -a <name>` as an argument list (no shell); a missing app
+    returns an error that suggests `install_or_update_app`.
+  - `open_url(url)` — adds `https://` if there's no scheme (`URL_SCHEME_PATTERN`, which
+    treats `host:port` as having no scheme); allows only `http`/`https`; uses `open <url>`.
+  - `install_or_update_app(app_name, source="auto", action="install")`:
+    - `source` ∈ `auto|brew|mas`, `action` ∈ `install|update`.
+    - Finds `brew`/`mas` via `shutil.which`, plus `/opt/homebrew/bin` and `/usr/local/bin`.
+    - brew: normalizes to a cask token (`BREW_TOKEN_PATTERN`) and checks it with
+      `brew info --cask`. If it doesn't exist, returns `brew search --cask` suggestions.
+      Otherwise runs `brew install --cask` or `brew upgrade --cask`.
+    - mas: needs a numeric ID or an exact name match from `mas search`, then runs
+      `mas install` or `mas upgrade`.
+    - `app_name="all"` with `update` upgrades everything.
+    - auto: tries a brew cask first and falls back to mas if the cask isn't found. Numeric
+      names go straight to mas.
+    - Runs with `stdin=DEVNULL`, `NONINTERACTIVE=1`, and a 900 s timeout. Returns
+      `Success:`/`Failed:` plus the command and the last 1500 chars of output.
+- `utils/tools.py`: imports from `utils.mac_automation`; adds 4 schemas to `AVAILABLE_TOOLS`
+  (`control_media` with an `enum` of actions, `open_app`, `open_url` with a YouTube Music
+  search URL hint, `install_or_update_app` marked "only when the user explicitly asks");
+  registers all 4 in `TOOL_FUNCTIONS`.
+- `core/assistant.py`: `SYSTEM_PROMPT` describes the new capabilities and says to install
+  or update only on explicit request.
+- `app/main.py`: banner v0.5. `README.md`: tools, safety rules, optional `mas`, examples.
+- Dependencies: still stdlib only. Optional system tools: Homebrew, `mas`.
+
+Phases 3 + 4:
+- New `models/__init__.py`, `models/llm.py`:
+  - `OLLAMA_URL = "http://127.0.0.1:11434/api/chat"`, `MODEL = "qwen2.5:14b"`,
+    `REQUEST_TIMEOUT = 180`.
+  - `query_ollama(messages, tools=AVAILABLE_TOOLS) -> dict` — non-streaming POST via
+    `urllib`; includes `tools` in the payload when given; returns Ollama's `message` dict
+    (`role`, `content`, optional `tool_calls`). Raises `OllamaError` on connection/HTTP errors.
+- New `utils/__init__.py`, `utils/tools.py`:
+  - `AVAILABLE_TOOLS` — tool schemas in Ollama/OpenAI tool-calling format.
+  - `get_system_status()` — CPU (2nd `top` sample), RAM (`top` + `sysctl hw.memsize`),
+    battery (`pmset -g batt`).
+  - `run_shell_command(command)` — `shlex.split`, no shell, first token must be in
+    `SAFE_COMMANDS` (`cal date df hostname ls pwd sw_vers uname uptime whoami`),
+    10 s timeout, output capped at 4000 chars.
+  - `TOOL_FUNCTIONS` name → function map; `execute_tool_call(tool_name, arguments) -> str`
+    accepts a dict or JSON string and always returns a string (errors included).
+- `core/assistant.py`:
+  - `SYSTEM_PROMPT`, `HISTORY_LIMIT = 10`, `MAX_TOOL_ROUNDS = 5`.
+  - `process_input()`: save user msg → built-in command or `_ask_llm()` → save reply.
+  - `_ask_llm()`: `[system] + get_recent_history()` → `query_ollama` → if `tool_calls`,
+    append assistant msg + `{"role": "tool", "content": result, "tool_name": name}` per call
+    and loop; after max rounds, one final call with `tools=None`. On `OllamaError`, falls back to
+    rule-based `get_response()` with an "(offline mode: ...)" note.
+  - Only user input and final assistant replies go to SQLite (tool messages do not).
+- `core/commands.py`: `help` text updated. `app/main.py`: banner v0.4.
+- New `README.md` (project root).
+- Dependencies: still none beyond stdlib (`urllib`, `subprocess`, `shlex`, `json`) and Ollama.
+
+Phase 3 prep:
+- System dependency: Ollama 0.35.0 (`brew install ollama`, `brew services start ollama`),
+  model `qwen2.5:14b` (~9 GB). Machine: Apple Silicon, 16 GB RAM; `qwen2.5:7b` is the
+  fallback if responses are too slow.
+
+Context preservation:
+- `.cursor/rules/context-preservation.mdc` (workspace root, `alwaysApply: true`) and
+  `AGENTS.md` (workspace root).
+
+Phase 2 (SQLite memory):
+- `memory/db.py`: `DB_PATH` (`data/maximus_memory.db`), `init_db()`,
+  `save_message(role, content)`, `get_recent_history(limit=5)` → `[{"role", "content"}]`
+  oldest → newest (ordered by `id`).
+- DB schema — `conversations`: `id INTEGER PRIMARY KEY AUTOINCREMENT`,
+  `timestamp DATETIME DEFAULT CURRENT_TIMESTAMP` (UTC), `role TEXT NOT NULL`,
+  `content TEXT NOT NULL`.
+
+## Next Immediate Step
+
+**Complete the user-authorized private upload to `snr2006`** once CLI GitHub sign-in
+finishes. Create a new `Maximus` repository if available, push reviewed `main`, verify
+the owner/privacy/remote commit, and record its URL here and in README. Do not upload
+local memories, credentials, logs, generated apps, or conversation screenshots.
+
+**Build configurable retention for saved sessions** with an explicit user-controlled
+policy, plus separate controls for durable personal facts. Keep the completed balanced
+UI/theme controls, the enforced 800px column, three-tier Chrome intent routing, safe
+backend YouTube video-ID extraction/direct watch links, direct-site resolution, and
+current-turn action verification; preserve RAM-only Incognito,
+rotating service logs, IPv4/socket recovery, the Chrome lock, creator identity, and silence.
+Update README and this save state when complete.
+
+Manual voice latency/pacing benchmarks and the native
+Dock notification desktop acceptance check remain optional voice-mode work; they must
+not run during a silent task.
+
+## Architecture
+
+```
+MAXIMUS/                        # workspace root
+├── AGENTS.md
+├── .cursor/rules/context-preservation.mdc
+└── Maximus/                    # project root (run: python3 -m app.main)
+    ├── README.md
+    ├── MaximusUI.app/          # Generated native text-command app for the Dock
+    ├── requirements.txt        # Voice deps: mlx-whisper, pyaudio, numpy, scipy
+    ├── .venv/                  # Voice virtualenv (~1.2 GB, not for version control)
+    ├── app/main.py             # CLI + silent IPC daemon + optional voice + idle optimizer
+    ├── app/web_ui.py           # Loopback FastAPI/Jinja2 session chat + markdown/highlighting
+    ├── utils/memory.py         # Sessions/messages CRUD and legacy migration
+    ├── core/assistant.py       # MaximusAssistant: commands → LLM + tool loop → SQLite
+    ├── core/commands.py        # Built-in commands (help, time, date, clear)
+    ├── models/llm.py           # SYSTEM_PROMPT, streaming query_ollama(), unload_model()
+    ├── voice/stt.py            # Mic capture, Whisper small.en STT, fuzzy wake/sleep + echo-first filter
+    ├── utils/tts.py            # Clause TTS, media-only pause/resume, `say -a` routing; no volume changes
+    ├── utils/ipc.py            # User-only Unix socket for silent daemon text commands
+    ├── scripts/                # start_background.sh, install/uninstall_autostart.sh
+    │   ├── text_mode.py        # CLI / REPL IPC client
+    │   └── build_ui_app.sh     # Native osacompile Dock-app builder
+    ├── logs/                   # Daemon log + per-service com.maximus.*.{out,err}.log
+    ├── utils/tools.py          # 14 tool schemas, memory + system tools, dispatch
+    ├── utils/mac_automation.py # Playback, open/close/install tools; master-volume actions disabled
+    ├── memory/db.py            # SQLite connection + legacy memory API facade
+    ├── memory/memory_manager.py # SQLite durable fact bank
+    ├── data/                   # Runtime data (maximus_memory.db, memory_bank.db)
+    ├── tests/test_triggers.py  # 110-case fuzzy matching corpus
+    ├── tests/test_voice_loop.py # Echo, barge-in, and TTS chunker tests
+    ├── tests/test_responsiveness.py # Phase 14 pacing, endpoint, and LLM-context tests
+    ├── tests/test_volume_lock.py # Default-off policy, blocked volume actions, and TTS worker checks
+    ├── tests/test_memory_bank.py # Durable-fact memory checks
+    ├── tests/test_text_ipc.py  # Unix-socket text transport checks
+    ├── tests/test_ui_app.py    # Compiled Dock-app worker and isolated IPC checks
+    ├── tests/test_mac_automation.py # GUI activation/focus checks
+    ├── ui/                     # templates/chat.html + static/chat.css and chat.js
+    ├── config/launchagents/    # Generated silent daemon/web/watcher plists
+    ├── scripts/dev_watch.py    # Debounced Python-save daemon reloads
+    ├── scripts/install_local_services.py # Three-service login installer/uninstaller
+    ├── requirements-web.txt   # Web renderer/server + watcher dependencies
+    ├── requirements-dev.txt   # Web/test dependencies including httpx
+    ├── tests/test_sessions.py # Migration/session isolation/silent IPC checks
+    ├── tests/test_web_ui.py   # HTTP + real isolated socket pipeline checks
+    ├── tests/test_dev_watch.py # Watcher exclusions/debounce/save/reload checks
+    └── docs/PROJECT_STATE.md
+```
+
+## Milestones
+
+- [x] **Phase 1 — Core CLI assistant**: REPL loop, rule-based responses, built-in commands.
+- [x] **Phase 2 — SQLite Persistent Memory**
+- [x] **Phase 3 — Ollama LLM Integration**
+- [x] **Phase 4 — Agentic Tooling & Function Calling Scaffolding**
+- [x] **Phase 5 — Mac & App Automation (media, app launching, app install/update)**
+- [x] **Phase 5.5 — Window/app/tab closing + auto-idle RAM optimizer**
+- [x] **Phase 6 — Voice recognition, wake/sleep state machine, streaming interruption**
+- [x] **Phase 6.5 — macOS auto-start daemon (LaunchAgent)**
+- [x] **Phase 6.6 — Immortal daemon (deep sleep instead of exit) + `open_new_tab`**
+- [x] **Phase 7 — Local TTS (streamed sentences), privacy log patch, wake sensitivity,
+      clarification prompt**
+- [x] **Phase 7.1 — Echo-loop prevention, true barge-in, clause TTS, relaxed persona**
+- [x] **Phase 7.2 — Microphone mute + expanded sleep keywords and spoken cues**
+- [x] **Phase 8 — Persistent Memory Bank**
+- [x] **Phase 9 — Hybrid Text/Voice Daemon with silent execution**
+- [x] **Phase 10 — Transcription accuracy (larger Whisper model)**
+- [x] **Phase 11 — Audio ducking and output routing** (now media pause/resume only;
+      automatic master-volume changes permanently disabled)
+- [x] **Phase 12 — Log Rotation** (all three service logs: 10 MiB, three backups;
+      Python output routing and 0600 rollover permissions verified)
+- [x] **Phase 13 — Native macOS UI & Dock Integration** (built and integration-tested;
+      visual desktop acceptance check pending)
+- [x] **Phase 14 — Responsiveness & TTS Pacing Optimization** (regressions pass;
+      live latency/pacing measurement pending)
+
+- [x] **Phase 16 — Local ChatGPT-Style Web UI & Session Memory** (implemented, migrated,
+      tested, and deployed silently)
+- [x] **Phase 17 — Hot-Reload Daemon Watcher** (watchdog LaunchAgent; live save/restart
+      and immediate socket recovery verified)
+- [x] **Network/socket resiliency and Incognito Mode** (IPv4/proxy-free inference,
+      dead-socket recovery, private RAM context, and no private SQLite/fact writes)
+
+## Changelog
+
+- 2026-10-06 — Prepared private GitHub source backup for user-selected `snr2006`:
+  initialized Git `main`, excluded private/runtime/generated files, and documented
+  clone/setup behavior. CLI sign-in is pending before any remote repository creation.
+- 2026-10-06 — Replaced YouTube DOM-click autoplay with bounded Python HTML/regex
+  video-ID extraction followed by a direct Chrome watch link. Added embedded-result
+  fallback, checked AppleScript with Chrome-only LaunchServices fallback, resource/error
+  handling, and runtime correction of missing media intent. All 101 regressions pass;
+  live backend lookup verified without audio. README/save state document actual behavior
+  and external reliability limits rather than claiming guaranteed playback.
+- 2026-10-06 — Implemented three-tier runtime browser permissions and prompt boundaries,
+  preserved native tools, and matched completion evidence to launch/research intent.
+  Known brands/domains open directly; ambiguous/malformed web targets use Google.
+  Named music/video uses YouTube with a guarded, nonfatal AppleScript autoplay attempt.
+  Added tier/autoplay regressions and updated Chrome/router expectations, README,
+  and project save state. Verification remains strictly silent.
+- 2026-10-05 — Added the universal music/video/website `smart_open` router with encoded
+  searches and Chrome-only LaunchServices execution. Enforced fresh action-tool results,
+  blocked fabricated completion replies, preserved failures/receipts, and buffered
+  unverified LLM text across modalities. Applied important 800px width locks to all chat
+  layers; verified a live portal search, responsive layout, and silent deployment.
+- 2026-10-05 — Repaired bare website/domain routing and URL normalization; switched
+  the primary URL opener to Chrome activate/open/activate AppleScript, with a quiet,
+  bounded Chrome-only fallback. Applied the exact viewport lock, fixed body boundaries,
+  800px full-height chat column, and 16px body/input/textarea typography. README and
+  project state updated; earlier 850px layout measurements are historical.
+- 2026-10-05 — Refined the web UI with centered 850px history/composer limits, readable
+  16px text, quiet glass/depth, tactile controls, and brief new-message animation.
+  Added a persistent Light/Dark switch with pre-paint local theme initialization,
+  themed syntax highlighting, cross-tab sync, and reduced-motion support. Frontend-only
+  deployment requires a browser refresh. README and project state updated.
+- 2026-10-05 — Fixed network/socket failure paths, implemented Phase 12 rotation for
+  daemon/web/watcher output, and added RAM-only Incognito chats. Regenerated silent
+  LaunchAgents with native log descriptors disabled; private fact tools/transcript
+  logging are blocked. All 58 regressions pass, including real rotation and recovery;
+  live private generation/context left SQLite unchanged. README and save state updated.
+- 2026-10-05 — Completed Phases 16/17: local dark session chat UI, lossless 297-row
+  SQLite session migration/backup, session-aware silent JSON IPC, watchdog hot reload,
+  and three silent login services. Started the existing Ollama service and verified
+  local model generation, thread context, highlighted code, and browser copy. Fixed
+  the inherited Ollama startup wait for immediate
+  silent IPC reload. Focused tests, existing Dock/text/voice regressions, and live browser/
+  daemon/watcher checks pass. README and project state updated.
+- 2026-10-04 — Hard-stripped all remaining master-volume AppleScript, removed volume
+  actions from the LLM schema, and rejected stale volume calls. Set `MAXIMUS_DUCK=0`
+  in Python, wrapper, and LaunchAgent; hardened/shared every `say` command. SIGKILLed
+  stale PID 77941 and reloaded PID 78980 with the new policy. Unit/automation/voice tests
+  pass; live volume stayed at 31% through normal speech and interruption. README updated.
+- 2026-10-04 — Permanently disabled system-volume reduction/restoration during TTS per
+  user preference. Removed the volume fallback, stored volume state, and unused volume
+  helpers. `MAXIMUS_DUCK=1` only pauses/resumes playing Spotify/Music. Updated startup
+  message, tests, README, and project state. Automation and voice-loop suites pass;
+  running daemon still needs restart to load the change.
+- 2026-10-04 — Phase 14: reduced speech hangover to 0.48 s; added short-clause merging
+  with one-clause lookahead; capped saved LLM history at six messages while retaining
+  active tool exchanges; set `num_ctx=4096` / `temperature=0.1`; moved prompted
+  honorifics to sentence starts. Ten new tests, existing voice-loop groups, and all
+  168 trigger cases pass. README and project state updated; daemon restart/live check pending.
+- 2026-10-04 — Phase 13: added `scripts/build_ui_app.sh` and compiled/signed the
+  project-root `MaximusUI.app`. The Dock app prompts natively, sends silent commands
+  through the existing text client in the background, and posts responses/errors as
+  native notifications. Added 5 passing isolated integration tests and README usage
+  instructions. Visual desktop verification awaits Computer Use permission/manual use.
+- 2026-10-04 — Documentation rule: `AGENTS.md` now requires `README.md` to be updated
+  alongside every completed user-facing, setup, configuration, command, architecture, or
+  roadmap change. README documents the same maintenance commitment.
+- 2026-10-04 — Autonomous fallback chain: OPEN now tries LaunchServices, Spotlight, a
+  canonical web-service mapping, and finally Google search without returning an early local
+  miss. INSTALL now tries Homebrew casks, the Mac App Store, and a bounded DMG/PKG web
+  verification before its stable all-tiers-exhausted diagnostic. The LLM system/tool policy
+  requires applicable system and web fallbacks before it reports failure.
+- 2026-10-04 — Phase 11: `Speaker` ducks background audio (pause Spotify/Music
+  or lower system volume to 18%) before speaking and restores it when the queue
+  drains or `stop()` barges in. `MAXIMUS_AUDIO_DEVICE` adds `say -a`. Banner v0.10.
+  **Superseded:** automatic volume changes have since been permanently removed;
+  only media pause/resume remains.
+- 2026-10-04 — Phase 10: default Whisper model is now
+  `mlx-community/whisper-small.en-mlx` (was `whisper-base.en-mlx`). 16 kHz numpy
+  capture is unchanged. `MATCH_THRESHOLD` stays 0.65. Override with
+  `MAXIMUS_WHISPER_REPO` or `--whisper-repo`. Banner v0.9. Transcription-accuracy
+  phase complete.
+- 2026-10-03 — GUI automation: `open_app` and `open_new_tab` now use explicit
+  AppleScript activation with frontmost-app verification and an `open → activate` retry;
+  permission failures are returned as errors rather than reported as success.
+- 2026-10-03 — Universal opener: added `open_target` for explicit URLs, existing local
+  files/folders, and app names; registered it with the LLM and loaded the regenerated
+  LaunchAgent with `LimitLoadToSessionType=Aqua` verified by `plutil`.
+- 2026-10-03 — Phase 9: added a `0600` local Unix socket, silent text client, and
+  microphone-only hard mute. Text requests keep executing tools and return replies after
+  audio is disabled; `enable microphone` restores the listener.
+- 2026-10-03 — Phase 8: added `memory/memory_manager.py`, an independent SQLite fact
+  store at `data/memory_bank.db`; added `remember_fact`/`recall_facts` tool calls,
+  request-scoped fact context, and the proactive memory directive. Memory-bank tests,
+  trigger corpus, and voice-loop tests pass.
+- 2026-10-03 — Phase 7.2: initially added a process-exit hard mute, sleep cue
+  "Entering background standby, Boss.", expanded mute/sleep phrase lists, and
+  `PHRASE_ANCHORS` so `cut the cake` ≠ `cut the mic`. Phase 9 supersedes the mute
+  exit behavior with microphone-only shutdown.
+- 2026-10-03 — Phase 7.1: `currently_speaking()` + aggressive echo-first filter
+  (hallucinations while talking are dropped), barge-in (`stop`) SIGKILLs `say`,
+  clause-level TTS chunking (`,:;` / newlines), persona titles used sparingly.
+  New `tests/test_voice_loop.py`. Daemon kickstarted onto v0.8.1.
+- 2026-10-03 — Phase 7: `utils/tts.py` (streamed sentence TTS via `say -v Daniel`,
+  interruption kills `say` in 0.004 s), privacy patch (no transcripts printed anywhere;
+  replies withheld from the daemon log), `MATCH_THRESHOLD` 0.72 → 0.65 with a new
+  precision gate (110/110 preserved), `CLARIFICATION_PROMPT`, and echo suppression so he
+  does not act on his own voice. Daemon kickstarted onto v0.8.
+
+- 2026-10-03 — Phase 6.6: quit phrases now deep-sleep instead of exiting (no `os._exit`
+  on any voice/typed path), `open_new_tab` tool added (8 tools), noise filter for active
+  transcripts. Daemon kickstarted onto the new code.
+- 2026-10-03 — Phase 6.5: LaunchAgent (`com.maximus.assistant`), three scripts in
+  `scripts/`, daemon-aware idle release. Agent installed and running.
+- 2026-10-03 — Phase 6: `voice/stt.py` fuzzy wake/sleep matching (110/110 corpus),
+  streaming `query_ollama` with mid-generation cancellation, `AssistantState`,
+  Boss/Sire persona, `requirements.txt`, `tests/test_triggers.py`.
+- 2026-10-03 — Phase 5.5: `close_app_or_window` tool, `unload_model()`, idle watchdog.
+- 2026-10-03 — Phase 5 complete: `utils/mac_automation.py`, 4 new tools, README updated.
+- 2026-10-03 — Phases 3 + 4 complete: Ollama client, tool registry, tool-calling loop, README.
+- 2026-10-02 — Ollama installed and running; `qwen2.5:14b` pulled.
+- 2026-10-02 — Context preservation rule + `AGENTS.md`; this file restructured.
+- 2026-10-02 — Phase 2 complete: SQLite persistent memory.

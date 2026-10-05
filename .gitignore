@@ -1,0 +1,54 @@
+# Python environments and generated caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Private local conversation/fact databases and runtime output
+data/
+logs/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.log
+*.log.*
+*.sock
+
+# Secrets and machine-specific configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.json
+.vscode/
+.idea/
+.DS_Store
+.AppleDouble
+
+# Rebuild these locally from the checked-in scripts
+MaximusUI.app/
+config/launchagents/
+
+# Local verification screenshots may contain conversations
+docs/*.png
+docs/*.jpg
+docs/*.jpeg
+docs/*.webp
+
+# Unused local scratch entry point
+/untitled.py

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="maximus-token" content="{{ token }}">
+  <meta name="color-scheme" content="dark light">
+  <title>Maximus · Local Chat</title>
+  <link rel="icon" href="data:,">
+  <script src="/assets/theme.js"></script>
+  <link rel="stylesheet" href="/assets/highlight.css">
+  <link rel="stylesheet" href="/assets/chat.css">
+  <script defer src="/assets/chat.js"></script>
+</head>
+<body>
+  <div id="scrim" class="scrim" hidden></div>
+  <aside id="sidebar" aria-label="Chat history">
+    <a class="brand" href="/"><span class="monogram">M</span><span>MAXIMUS<small>YOUR LOCAL ASSISTANT</small></span></a>
+    <button id="new-chat" class="new-chat"><span>＋</span> New chat <kbd>⌘ K</kbd></button>
+    <label class="sidebar-control theme-control" for="theme-toggle">
+      <span>Theme: <span id="theme-name">Dark</span><small id="theme-hint">Dark / Light · Your preference</small></span>
+      <input id="theme-toggle" type="checkbox" role="switch" aria-label="Light theme" aria-describedby="theme-hint" autocomplete="off">
+    </label>
+    <label class="sidebar-control incognito-control" for="incognito-toggle">
+      <span>Incognito Mode<small>Keep this chat in memory only</small></span>
+      <input id="incognito-toggle" type="checkbox" role="switch" autocomplete="off">
+    </label>
+    <div class="history-label">CONVERSATIONS</div>
+    <nav id="sessions" aria-label="Sessions"></nav>
+    <footer class="sidebar-footer"><span class="status-dot"></span><div>Private by design<small id="privacy-status">Stored on this Mac · No voice output</small></div></footer>
+  </aside>
+  <main>
+    <header class="topbar">
+      <button id="menu" class="icon-button" aria-label="Toggle chat history" aria-controls="sidebar" aria-expanded="false">☰</button>
+      <div id="chat-title">New chat</div>
+      <span id="mode-badge" class="local-badge"><span class="status-dot"></span> LOCAL · SILENT</span>
+    </header>
+    <div id="error" role="alert" hidden></div>
+    <section id="conversation" aria-label="Conversation" aria-live="polite">
+      <div id="welcome" class="welcome">
+        <div class="hero-mark">M<span>✦</span></div>
+        <p class="eyebrow">AT YOUR SERVICE</p>
+        <h1>What’s on your mind?</h1>
+        <p id="welcome-note">Think it through, get things done, or start something new.<br>Your conversations stay right here on your Mac.</p>
+        <div class="suggestions">
+          <button data-prompt="What is my Mac's current system status?"><span>◉</span><strong>Check my Mac</strong><small>System health at a glance</small></button>
+          <button data-prompt="Help me plan my day. Ask what I want to accomplish."><span>↗</span><strong>Make a plan</strong><small>Find the next useful step</small></button>
+          <button data-prompt="Explain a Python concept with a clear code example."><span>⌘</span><strong>Explore an idea</strong><small>Make something click</small></button>
+        </div>
+      </div>
+      <div id="messages" class="messages"></div>
+    </section>
+    <div class="composer-area">
+      <form id="composer">
+        <label for="input" class="sr-only">Message Maximus</label>
+        <textarea id="input" placeholder="Message Maximus…" rows="1" maxlength="16000"></textarea>
+        <div class="composer-bottom"><span>✦ <span id="compose-status">Ready when you are</span></span><button id="send" type="submit" aria-label="Send message">↑</button></div>
+      </form>
+      <p class="input-note">Enter to send · Shift + Enter for a new line <span>Always local. Always silent.</span></p>
+    </div>
+  </main>
+</body>
+</html>
