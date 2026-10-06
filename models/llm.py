@@ -46,8 +46,9 @@ THREE_TIER_PROMPT = (
     "Browser tools are FORBIDDEN for these; mentioning a URL, search algorithm, or "
     "instructions about opening sites does not authorize browsing. "
     "TIER 2 (DIRECT LAUNCH/MEDIA): For explicit 'open [website]', 'go to [URL]', or "
-    "'play [song/video]' requests, call open_url with url set to the raw target/query "
-    "and intent website, music, or video. Never use research tools just to launch. "
+    "'play [song/video]' requests, call open_url for websites and play_media(query, platform) "
+    "for named media. Extract the exact requested platform; default to youtube only "
+    "when none is specified. Never use research tools just to launch. "
     "TIER 3 (HEAVY RESEARCH/SITE READING): For requested heavy/deep research, live current "
     "events, current online data, or extracting/reading a website, call search_web or "
     "fetch_web_info and base the answer on fresh returned data. Never substitute an "
@@ -55,7 +56,7 @@ THREE_TIER_PROMPT = (
     "get_system_status, run_shell_command, control_media, local app/file tools, memory, "
     "closing, and explicitly requested installations remain available for their normal "
     "purposes. Bare play/resume/pause/next controls the current player using control_media; "
-    "a named song/video uses open_url. Do not confuse 'open Steam app' with 'open Steam website'."
+    "a named song/video uses play_media. Do not confuse 'open Steam app' with 'open Steam website'."
 )
 
 TOOL_PROMPT = (
@@ -64,7 +65,7 @@ TOOL_PROMPT = (
     "opened something without actually calling the tool first. "
     "A previous chat message is not proof that an action happened now. Repeat requests "
     "require a fresh tool call. Only claim the exact outcome of a successful tool result; "
-    "a failed tool is not success. Named media uses backend YouTube HTML video-ID "
+    "a failed tool is not success. YouTube/YouTube Music media uses backend YouTube HTML video-ID "
     "extraction and opens a direct watch URL, never DOM clicking or JavaScript injection. "
     "A direct video opening is a playback request, not proof that audio is playing. "
     "Respect lookup/launch failures without exposing raw automation errors. "
@@ -72,10 +73,10 @@ TOOL_PROMPT = (
     "command run, search the internet, fetch online information, control music, "
     "open an app, file, folder, or URL, close an "
     "app, window or browser tab, or install or update an app. Only install, update, or "
-    "force quit when the user explicitly asks. Tier-2 open_url takes intent music for "
-    "songs/artists/listening, video for watching, and website for URLs/brands/portals. "
+    "force quit when the user explicitly asks. Tier-2 play_media requires query and platform "
+    "(youtube, youtube music, spotify, apple music); honor explicit platform requests. "
     "Pass raw targets, never invent a domain or URL-encode queries yourself. "
-    "smart_open is a legacy compatibility tool; prefer open_url. Prefer open_target for local apps/files/folders; "
+    "smart_open is a legacy compatibility tool; prefer open_url for websites and play_media for media. Prefer open_target for local apps/files/folders; "
     "use open_new_tab only for an explicitly empty Google Chrome tab. "
     "Use search_web for Tier-3 internet research and fetch_web_info to read a specific URL. After using "
     "tools, answer in plain natural language. Never invent tool output. Local OPEN tools "
@@ -90,7 +91,8 @@ CHROME_PROMPT = (
     "information, you MUST strictly use Google Chrome. This applies to web chat, "
     "terminal text, and voice requests, regardless of saved preferences or prior messages. "
     "The approved named-media tool resolves YouTube search HTML in the Python backend "
-    "before opening the direct video in Google Chrome; this is the sole backend web-lookup exception. "
+    "before opening YouTube/YouTube Music in Google Chrome; this is the sole backend web-lookup exception. "
+    "Explicit Spotify/Apple Music requests use their native app search URIs, not a browser. "
     "Never select Safari, another browser, the system default browser, or a workaround. "
     "Google Chrome is fixed; never ask which browser to use. If Chrome or its permissions "
     "are unavailable, explain the tool error without switching browsers or claiming to "
@@ -110,18 +112,29 @@ MEMORY_PROMPT = (
 
 CLARIFICATION_PROMPT = (
     "Act immediately on an explicit launch/play request with a target. Mere discussion "
-    "of a song, video, website, or topic stays in Tier 1. Named media must call open_url "
-    "with intent music/video; the backend resolves its first video ID and opens a direct "
-    "YouTube watch link. Known website brands resolve directly; unclear "
+    "of a song, video, website, or topic stays in Tier 1. Named media must call play_media "
+    "with query and the exact platform; default to youtube only if unspecified. YouTube-family "
+    "requests resolve the first video ID; native-platform requests open app searches. Known website brands resolve directly; unclear "
     "domains/portals fall back to Google, always in Google Chrome. Do not ask for a "
     "browser, profile, or platform for these defaults. Ask one concise question only "
     "when the actual query/target is missing or an action is materially ambiguous."
 )
 
+FINAL_REPLY_PROMPT = (
+    "FINAL REPLY MANDATE: When a tool returns a success or error message, NEVER repeat "
+    "or parrot the raw system text. You MUST synthesize a natural, friendly confirmation. "
+    "After tool results, always provide a final conversational reply. Do not output JSON, "
+    "Success:/Error: prefixes, stack traces, or '(no response)'. Respect tool status and "
+    "the exact requested platform: search_opened means the search is open; playback_requested "
+    "means the video was opened for playback. Never claim audio is playing without evidence. "
+    "Use honorifics occasionally. If you cannot generate text after confirmed success, "
+    "use: Done. I've taken care of that for you, Sire. Explain failures naturally, without claiming success."
+)
+
 SYSTEM_PROMPT = (
     f"{IDENTITY_PROMPT} The configured local language-model backend is {MODEL}, served "
     f"by Ollama. {THREE_TIER_PROMPT} {PERSONA_PROMPT} {CLARIFICATION_PROMPT} {TOOL_PROMPT} "
-    f"{MEMORY_PROMPT} {CHROME_PROMPT}"
+    f"{MEMORY_PROMPT} {CHROME_PROMPT} {FINAL_REPLY_PROMPT}"
 )
 
 # Set from the voice listener thread when a deactivation phrase is heard, so an

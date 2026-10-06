@@ -9,6 +9,7 @@ from utils.mac_automation import (
     CLOSE_MODES,
     DEFAULT_BROWSER,
     MEDIA_ACTIONS,
+    MEDIA_PLATFORMS,
     SUPPORTED_BROWSERS,
     close_app_or_window,
     control_media,
@@ -18,6 +19,7 @@ from utils.mac_automation import (
     open_new_tab,
     open_target,
     open_url,
+    play_media,
     search_web,
     smart_open,
 )
@@ -44,9 +46,35 @@ AVAILABLE_TOOLS: list[dict[str, Any]] = [
     {
         "type": "function",
         "function": {
+            "name": "play_media",
+            "description": (
+                "TIER 2: Required tool for named songs, videos, or content. "
+                "Extract the exact platform the user mentions. If the user does not specify "
+                "a platform, default to 'youtube'. Pass query without the platform suffix. "
+                "YouTube/YouTube Music resolve a video ID in Python and open a direct Chrome watch link. "
+                "Spotify opens its native search URI; Apple Music opens a native Music search. "
+                "Respect the returned action: a search opening or playback request is not confirmed audio. "
+                "Do not switch platforms or use this for Tier-1 knowledge/Tier-3 research. "
+                "Use control_media for pause/resume/next on the current player."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {"type": "string", "description": "Name of the song, video, or content; omit platform instructions."},
+                    "platform": {"type": "string", "enum": list(MEDIA_PLATFORMS), "default": "youtube",
+                                 "description": "Exact requested platform; explicitly pass youtube when no platform was specified."},
+                },
+                "required": ["query", "platform"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "smart_open",
             "description": (
-                "Legacy Tier-2 launch compatibility tool; prefer open_url for new requests. "
+                "Legacy Tier-2 launch compatibility tool; prefer open_url for websites and play_media for named media. "
                 "Google Chrome only. Music/video resolve the first YouTube video ID in Python "
                 "and open its direct watch link, without DOM clicking; "
                 "website resolves known brands/domains directly or falls back to Google. "
@@ -76,7 +104,7 @@ AVAILABLE_TOOLS: list[dict[str, Any]] = [
                 "or a website domain/http(s) URL. For app names it autonomously tries local "
                 "LaunchServices and Spotlight, then a known web service or Google search "
                 "strictly in Google Chrome. All URLs and browser names use Google Chrome. "
-                "Use this for local apps/files/folders; use open_url for Tier-2 web/music/video requests. "
+                "Use this for local apps/files/folders; use open_url for websites and play_media for named media. "
                 "Do not use web fallbacks for Tier-1 knowledge or Tier-3 research."
             ),
             "parameters": {
@@ -200,12 +228,11 @@ AVAILABLE_TOOLS: list[dict[str, Any]] = [
         "function": {
             "name": "open_url",
             "description": (
-                "TIER 2: Required direct website/media launch tool, strictly in Google Chrome. "
+                "TIER 2: Direct website launch tool, strictly in Google Chrome. "
                 "For explicit open/go-to requests use intent website; known brands (Steam, Nykaa) "
                 "and valid domains open directly, ambiguous/malformed domains safely search Google. "
-                "For ALL named-song/video play requests use intent music/video; Python fetches "
-                "YouTube search HTML and extracts the first video ID before Chrome opens its "
-                "direct watch link. No DOM injection or search-result clicking. Pass the raw "
+                "For named-song/video requests use play_media(query, platform) instead. "
+                "Legacy intent music/video calls remain compatible with backend YouTube extraction. Pass the raw "
                 "target/query. Lookup/launch errors are failures; a video opening does not prove "
                 "audible playback. FORBIDDEN for Tier-1 knowledge and "
                 "Tier-3 research/site reading. Old one-argument url calls default to website."
@@ -427,6 +454,7 @@ TOOL_FUNCTIONS: dict[str, Callable[..., str]] = {
     "control_media": control_media,
     "open_app": open_app,
     "open_url": open_url,
+    "play_media": play_media,
     "smart_open": smart_open,
     "open_new_tab": open_new_tab,
     "search_web": search_web,

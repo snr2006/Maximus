@@ -232,7 +232,7 @@ class ChromeBrowserTests(unittest.TestCase):
             ):
                 assistant = assistant_module.MaximusAssistant()
                 self.assertEqual(assistant.process_input("Open example.com", modality=modality),
-                                 "Success: Opened https://example.com/ in Google Chrome.")
+                                 "Opened in Chrome.")
                 self.assertEqual(run.call_args.args[0], ['/usr/bin/open', '-a', 'Google Chrome', 'https://example.com/'])
                 script.assert_not_called()
 

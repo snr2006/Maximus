@@ -140,8 +140,9 @@ Requests follow three intent tiers, enforced by both the prompt and the shared a
 
 1. **Local knowledge:** general questions, coding, stable facts, and advice use the local
    model without browser tools.
-2. **Direct launch/media:** explicit website or named song/video requests use
-   `open_url(url, intent)`. Known brands open their mapped sites: `nykaa` opens
+2. **Direct launch/media:** explicit websites use `open_url`; named songs/videos use
+   `play_media(query, platform)` with the platform the user requested (default YouTube).
+   Known brands open their mapped sites: `nykaa` opens
    `https://www.nykaa.com`, and `steam` opens `https://store.steampowered.com`.
    Domains open directly with HTTPS. Ambiguous portals such as `exams mlrit`, unknown
    brands, and malformed HTTP addresses fall back to an encoded Google search.
@@ -161,8 +162,8 @@ timeout and checked return status, avoiding Apple-event permission prompts for o
 `open_url` defaults to website intent for existing one-argument calls. Page reading uses
 Chrome's existing native HTML snapshot mechanism. Accepted intent/status and low-level diagnostics stay
 in service logs without URLs or prompts. A success reply requires an accepted open
-request; an unavailable Chrome returns a short failure message. Both music and video
-use `play_youtube_media(query)`: Python's `urllib.request` fetches YouTube search HTML,
+request; an unavailable Chrome returns a short failure message. YouTube and YouTube Music
+use `play_youtube_media(query, platform)`: Python's `urllib.request` fetches YouTube search HTML,
 and regex extracts the first valid 11-character video ID from watch links, with an
 embedded video-result-data fallback. Fetching has a 12-second timeout and 5 MiB response
 limit; the response is closed before launching Chrome. This narrowly scoped media lookup
@@ -171,7 +172,8 @@ still use Chrome.
 IDs must end after exactly 11 allowed characters; malformed longer IDs are skipped
 while preserving the order of valid results.
 
-The backend opens `https://www.youtube.com/watch?v=<resolved ID>` using Chrome
+The backend opens `https://www.youtube.com/watch?v=<resolved ID>` for YouTube or
+`https://music.youtube.com/watch?v=<resolved ID>` for YouTube Music using Chrome
 activate/open-location AppleScript with a checked return status and timeout. Daemon
 Automation denial uses the same direct URL through explicit Chrome LaunchServices.
 There is no DOM injection, search-result clicking, two-second delay, or dependency on
@@ -181,6 +183,15 @@ Accepted openings return a direct-video playback-request receipt; browser autopl
 policy, consent/age gates, unavailable videos, or future HTML changes can still prevent
 playback. Regex extraction cannot guarantee 100% reliability or confirm audible playback.
 Maximus does not change Chrome/macOS permissions automatically.
+
+`play_media` requires both a content `query` and a `platform`: `youtube`, `youtube music`,
+`spotify`, or `apple music`. Explicit platform requests take priority over model guesses
+and saved preferences; only unspecified requests default to YouTube. Spotify opens
+`spotify:search:<encoded query>` in the native app. Apple Music opens
+`music://music.apple.com/search?term=<encoded query>` explicitly in Music. These native
+routes open search results; they do not automatically select a track or prove playback.
+The appropriate app/account must be available. Unsupported platforms and launch failures
+produce friendly failures without changing platforms or crashing the daemon.
 The system prompt and tool registry enforce the same rule. Saved Safari preferences,
 older browser arguments, and requests to launch another browser are redirected to Chrome.
 No fallback launches another browser. Maximus does not change the Mac's default browser.
@@ -422,9 +433,14 @@ requires a search/reading result, and a named-media request requires its launch 
 opening a local app cannot confirm named-song playback. Browser schemas are filtered by
 the current intent tier, and unadvertised browser calls are blocked at dispatch. Native
 tools retain their existing implementations and availability. Genuine
-questions for missing targets are allowed. Open-only replies use the actual tool receipts,
-failed actions retain their failure, and opening music search cannot become a playback
-claim. A completed open keeps its receipt if final LLM generation disconnects. Verified
+questions for missing targets are allowed. Every tool batch gets another generation pass,
+including a final pass without tools after the fifth batch. The final model reply is
+preserved when it agrees with execution evidence; raw JSON, `Success:`/`Error:` receipts,
+wrong-platform claims, and unverified playback claims are replaced with natural wording.
+An empty, whitespace-only, or `(no response)` final reply after successful execution uses
+`Done. I've taken care of that for you, Sire.` Failed or unconfirmed actions keep a truthful
+friendly failure instead. A model disconnect after execution retains a natural confirmation
+of the actual launch/search. Verified
 replies are then saved and delivered through the usual saved/Incognito pipeline.
 
 ### Tools
@@ -434,10 +450,11 @@ replies are then saved and delivered through the usual saved/Incognito pipeline.
 | `get_system_status` | CPU usage, RAM usage, battery state (via `top`, `sysctl`, `pmset`) |
 | `run_shell_command` | Runs an allowlisted, read-only command without a shell |
 | `control_media` | `play`, `pause`, `next`, `previous`; master-volume actions are disabled |
+| `play_media` | Named content with required query/platform; direct YouTube/YouTube Music links or native Spotify/Music searches |
 | `smart_open` | Compatibility router for direct sites and backend-resolved YouTube watch links |
 | `open_target` | Opens an app/local path/URL; every web/browser path uses Chrome |
 | `open_app` | Launches a local app; browser names and web fallbacks exclusively use Chrome |
-| `open_url` | Tier-2 direct sites or named media, with optional website/music/video intent |
+| `open_url` | Tier-2 websites; legacy optional music/video intent remains compatible |
 | `open_new_tab` | Opens a blank Google Chrome tab |
 | `search_web` | Tier-3 Google research through Chrome with a bounded HTML snapshot |
 | `fetch_web_info` | Tier-3 page text/source links from its own Google Chrome tab |
@@ -829,8 +846,8 @@ the model immediately. It never raises: if Ollama isn't reachable it just return
   `GENERATION_OPTIONS` (`num_ctx=4096`, `temperature=0.1`) in `models/llm.py`
 - Saved history length / max tool rounds: `HISTORY_LIMIT=6` / `MAX_TOOL_ROUNDS`
   in `core/assistant.py`
-- Persona, clarification rules, tool guidance: `PERSONA_PROMPT` / `CLARIFICATION_PROMPT` /
-  `TOOL_PROMPT` in `models/llm.py`
+- Persona, clarification rules, tool guidance, final replies: `PERSONA_PROMPT` /
+  `CLARIFICATION_PROMPT` / `TOOL_PROMPT` / `FINAL_REPLY_PROMPT` in `models/llm.py`
 - Shell allowlist: `SAFE_COMMANDS` in `utils/tools.py`
 - Timeouts, browser and terminal lists: top of `utils/mac_automation.py`
 - Idle timer, voice alert, conversation logging: top of `app/main.py`
@@ -852,14 +869,18 @@ assumption now costs a real action on your Mac rather than a wasted sentence:
 
 ```
 You > Play Bohemian Rhapsody.
-Maximus > Sire, would you like me to play that on Spotify, YouTube, or YouTube Music?
+Maximus > I've opened Bohemian Rhapsody on YouTube for you.
+
+You > Play 500 Miles on Spotify.
+Maximus > I've opened a search for 500 Miles in Spotify for you.
 
 You > What is my CPU and RAM usage right now?
 Maximus > Currently, your CPU usage is 21.22% ... battery is at 79%, discharging ...
 ```
 
-Unambiguous requests are acted on immediately, and clarifying questions are kept to one
-short sentence because they're spoken aloud. See `CLARIFICATION_PROMPT` in
+Unambiguous requests are acted on immediately. Named media defaults to YouTube without
+asking for a platform, and an explicit platform is respected. Clarifying questions are
+reserved for genuinely missing targets. See `CLARIFICATION_PROMPT` in
 `models/llm.py`.
 
 ## Roadmap

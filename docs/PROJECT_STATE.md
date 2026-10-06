@@ -3,9 +3,45 @@
 > Project save state. Read this first at the start of every session; update it at the end
 > of every completed task (see `AGENTS.md` and `.cursor/rules/context-preservation.mdc`).
 
-**Last updated:** 2026-10-06
+**Last updated:** 2026-10-07
 
 ## Current Status
+
+**Universal Media Router and conversational final replies implemented (2026-10-07).**
+The new `play_media(query, platform)` tool requires both arguments and supports
+`youtube`, `youtube music`, `spotify`, and `apple music`. The current user's explicit
+platform wins over model guesses or saved preferences; only unspecified requests
+default to YouTube. Legacy `open_url`/`smart_open` named-media calls are upgraded in
+the assistant loop while their public website APIs remain compatible. YouTube-family
+requests resolve the first valid video ID in Python before opening the corresponding
+`www.youtube.com/watch` or `music.youtube.com/watch` link in Chrome. Spotify opens an
+encoded native search URI; Apple Music opens an encoded native Music search URI.
+Native searches do not select a track automatically or prove audio playback. Unsupported
+platforms, network failures, missing apps, timeouts, and launch failures remain nonfatal.
+
+The final-reply mandate now requires natural prose after tool results. The existing loop
+already generated after tools; its receipt guard was replacing natural opener replies
+with raw system text. Verification now preserves truthful model replies and converts
+raw JSON/Success/Error receipts, wrong-platform confirmations, and unproved playback
+claims into conversational wording. Empty/whitespace/`(no response)` replies after a
+successful action use exactly `Done. I've taken care of that for you, Sire.` Failed or
+unconfirmed actions cannot use this success fallback. The last allowed tool batch still
+gets a final tool-free generation pass; a disconnect after execution keeps a natural
+receipt. Text remains silent, Incognito history remains in RAM, and existing system,
+shell, current-player, app/file, installation, memory, and three-tier controls remain intact.
+
+**Verification:** all **122** discovered tests pass, including **20** new platform/final-
+reply tests. Browser/native-app launches, network failures, and optional voice callbacks
+are mocked; no media or audio/TTS was exercised live. No new dependencies, DB migrations,
+or UI changes. Earlier notes describing a 14-tool registry or raw opener receipt replies
+are historical; the current registry has 15 tools and natural verified confirmations.
+
+The requested `launchctl kickstart -k gui/$(id -u)/com.maximus.assistant` succeeded.
+Assistant, web, and watcher run with silent/TTS/duck **1/0/0**; Web UI and Ollama IPv4
+endpoints return HTTP 200. Live Ollama selected `play_media` with the correct query and
+platform for YouTube Music and Spotify; execution was withheld to preserve silence.
+An offline Incognito socket identity request succeeded with database counts unchanged
+at **7 sessions / 455 messages**. No actual browser/native-media launch was tested.
 
 **Backend YouTube extraction revalidated and ID matching hardened (2026-10-06).**
 The requested Python regex/HTML lookup and direct Chrome watch-link path were already
@@ -926,6 +962,31 @@ Known caveats:
 
 ## Architecture Changes
 
+### Universal platform media and final replies (2026-10-07)
+
+- `utils/mac_automation.py`: `MEDIA_PLATFORMS`, `normalize_media_platform`, and
+  `play_media(query, platform)` with structured status/action/query/platform receipts.
+  `play_youtube_media` now accepts an optional platform without breaking old callers;
+  YouTube Music uses its own direct watch host. Native Spotify/Music searches use
+  argument-list subprocess calls with encoded queries, bounded timeouts, and checked status.
+- `utils/tools.py`: adds a required two-argument `play_media` schema; all 14 existing
+  tools/signatures and native control implementations remain. Website schemas steer
+  named content to the new media tool. The total registry is 15 tools.
+- `models/llm.py`: platform extraction/default rules, native media exception to Chrome
+  web routing, and `FINAL_REPLY_PROMPT` with natural, truthful success/error synthesis.
+- `core/assistant.py`: platform enforcement and legacy media-call promotion; `play_media`
+  is Tier 2 only. Execution verification permits natural final replies while checking
+  failures/platform/search-vs-playback evidence. `EMPTY_REPLY_FALLBACK` replaces empty
+  successful final replies; failures/unconfirmed actions stay truthful. Final generation
+  and Incognito/text-silence behavior remain intact.
+- `tests/test_platform_media.py`: 20 tests for all platform routes, encoded native URIs,
+  failures/no side effects, platform overrides/defaults, text/voice dispatch, RAM-only
+  history flags, final generation (including last round), empty/placeholder replies,
+  raw/fenced/reordered receipt synthesis, false playback/platform claims, post-tool
+  disconnects, and preserving actual system-status/shell data.
+  Existing Chrome/tier/router/autoplay tests now assert natural verified replies.
+- README documents platform examples, native-search limits, 15 tools, and final fallback.
+
 ### Private GitHub source backup (2026-10-06)
 
 - Initialized `.git` with default branch `main`; no existing Git history was replaced.
@@ -1696,6 +1757,8 @@ backend YouTube video-ID extraction/direct watch links, direct-site resolution, 
 current-turn action verification; preserve RAM-only Incognito,
 rotating service logs, IPv4/socket recovery, the Chrome lock, creator identity, and silence.
 Keep exact 11-character ID boundaries and first-valid-result ordering when changing media lookup.
+Preserve explicit platform selection, native-search limits, and natural final replies
+with truthful failure handling and the empty-success fallback.
 Update README and this save state when complete.
 Commit reviewed source changes and push to private `origin/main`; continue excluding
 local memories, credentials, logs, generated apps, and conversation screenshots.
@@ -1728,7 +1791,7 @@ MAXIMUS/                        # workspace root
     │   ├── text_mode.py        # CLI / REPL IPC client
     │   └── build_ui_app.sh     # Native osacompile Dock-app builder
     ├── logs/                   # Daemon log + per-service com.maximus.*.{out,err}.log
-    ├── utils/tools.py          # 14 tool schemas, memory + system tools, dispatch
+    ├── utils/tools.py          # 15 tool schemas, platform media + memory/system tools, dispatch
     ├── utils/mac_automation.py # Playback, open/close/install tools; master-volume actions disabled
     ├── memory/db.py            # SQLite connection + legacy memory API facade
     ├── memory/memory_manager.py # SQLite durable fact bank
@@ -1789,6 +1852,11 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
+- 2026-10-07 — Added two-argument `play_media` for YouTube, YouTube Music, Spotify,
+  and Apple Music, with enforced current-request platform selection. Fixed raw tool-text
+  parroting and empty/placeholder final replies while preserving execution verification,
+  nonfatal failures, Incognito isolation, existing native tools, and silence. All 122
+  regressions pass; native/browser launches remain mocked during testing.
 - 2026-10-06 — Revalidated backend-only YouTube extraction and tightened ID end-boundary
   checks without altering valid-result order. All 102 regressions pass; read-only live
   lookup succeeds. Restored the missing silent assistant LaunchAgent, completed the

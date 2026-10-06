@@ -9,7 +9,7 @@ from core import assistant as assistant_module
 from memory import db
 
 
-BROWSER_NAMES = {"smart_open", "open_url", "open_new_tab", "search_web", "fetch_web_info"}
+BROWSER_NAMES = {"play_media", "smart_open", "open_url", "open_new_tab", "search_web", "fetch_web_info"}
 LOCAL_NAMES = {"get_system_status", "run_shell_command", "control_media", "open_target",
                "open_app", "close_app_or_window", "install_or_update_app"}
 UNCONFIRMED = "I couldn't complete that action. No action was confirmed."
@@ -49,7 +49,7 @@ class IntentTierBoundaryTests(unittest.TestCase):
                     self.assertEqual(assistant_module.classify_web_intent(prompt), expected)
 
     def test_browser_gate_enforces_tiers_and_keeps_native_tools_available(self):
-        permitted = {1: set(), 2: {"smart_open", "open_url", "open_new_tab"},
+        permitted = {1: set(), 2: {"play_media", "smart_open", "open_url", "open_new_tab"},
                      3: {"search_web", "fetch_web_info"}}
         for tier in (1, 2, 3):
             for name in BROWSER_NAMES:
@@ -118,14 +118,14 @@ class IntentTierExecutionTests(unittest.TestCase):
         self.assertEqual(len(blocked), 1)
         self.assertTrue(blocked[0]["content"].startswith("Error"))
 
-    def test_direct_opening_advertises_only_launch_browser_tools_and_returns_receipt(self):
+    def test_direct_opening_advertises_only_launch_browser_tools_and_returns_natural_reply(self):
         receipt = "Success: Opened https://www.nykaa.com in Google Chrome."
         with (patch.object(assistant_module, "query_ollama", side_effect=[
                   tool_response("open_url", url="nykaa"), {"content": "Nykaa is now open."}]) as model,
               patch.object(assistant_module, "execute_tool_call", return_value=receipt) as execute):
-            self.assertEqual(self.answer("Open nykaa website"), receipt)
+            self.assertEqual(self.answer("Open nykaa website"), "Nykaa is now open.")
         names = schema_names(model.call_args_list[0])
-        self.assertEqual(names.intersection(BROWSER_NAMES), {"smart_open", "open_url", "open_new_tab"})
+        self.assertEqual(names.intersection(BROWSER_NAMES), {"play_media", "smart_open", "open_url", "open_new_tab"})
         self.assertTrue(LOCAL_NAMES.issubset(names))
         execute.assert_called_once_with("open_url", {"url": "nykaa"})
 

@@ -30,6 +30,15 @@ FOCUS_POLL_SECONDS = 0.1
 
 MEDIA_ACTIONS = ("play", "pause", "next", "previous")
 MEDIA_PLAYERS = ("Spotify", "Music")
+MEDIA_PLATFORMS = ("youtube", "youtube music", "spotify", "apple music")
+
+
+def normalize_media_platform(platform: str) -> str | None:
+    if not isinstance(platform, str):
+        return None
+    key = re.sub(r"[\s_-]+", " ", platform.strip().casefold())
+    return {"youtube": "youtube", "youtube music": "youtube music", "youtubemusic": "youtube music",
+            "spotify": "spotify", "apple music": "apple music", "applemusic": "apple music"}.get(key)
 
 CLOSE_MODES = ("app", "window", "tab")
 
@@ -448,15 +457,19 @@ def _resolve_youtube_video_id(query: str) -> str | None:
     return video_ids[0] if video_ids else None
 
 
-def play_youtube_media(query: str) -> str:
+def play_youtube_media(query: str, platform: str = "youtube") -> str:
     """Resolve the first video before opening it directly in Google Chrome."""
     if not isinstance(query, str) or not query.strip() or any(ord(char) < 32 or ord(char) == 127 for char in query):
         return "Error: enter a valid song or video query."
+    platform = normalize_media_platform(platform)
+    if platform not in {"youtube", "youtube music"}:
+        return "Error: choose YouTube or YouTube Music for video-ID playback."
     try:
         video_id = _resolve_youtube_video_id(query.strip())
         if video_id is None:
             return "Error: Could not find any YouTube videos for that request."
-        first_video_url = f"https://www.youtube.com/watch?v={video_id}"
+        host = "music.youtube.com" if platform == "youtube music" else "www.youtube.com"
+        first_video_url = f"https://{host}/watch?v={video_id}"
         applescript = (
             'tell application "Google Chrome"\n'
             'activate\n'
@@ -491,6 +504,37 @@ def play_youtube_media(query: str) -> str:
         # and avoid logging prompts, URLs, response bodies, or raw exception text.
         LOG.info("YouTube media request unavailable (%s)", type(failure).__name__)
         return "Error: I couldn't play YouTube media right now. Please try again."
+
+
+def play_media(query: str, platform: str) -> str:
+    """Named-content router; return structured evidence for a conversational reply."""
+    selected = normalize_media_platform(platform)
+    if not isinstance(query, str) or not query.strip() or any(ord(char) < 32 or ord(char) == 127 for char in query):
+        return "Error: enter a valid song or video query."
+    query = query.strip()
+    if selected is None:
+        return "Error: choose youtube, youtube music, spotify, or apple music."
+    action = "playback_requested" if selected in {"youtube", "youtube music"} else "search_opened"
+    try:
+        if selected in {"youtube", "youtube music"}:
+            detail = play_youtube_media(query, selected)
+        else:
+            encoded_query = urllib.parse.quote(query, safe="")
+            if selected == "spotify":
+                args = [OPEN_BINARY, f"spotify:search:{encoded_query}"]
+            else:
+                args = [OPEN_BINARY, "-a", "Music", f"music://music.apple.com/search?term={encoded_query}"]
+            result = subprocess.run(args, capture_output=True, text=True, timeout=OPEN_TIMEOUT, check=False)
+            detail = ("Success: Opened native media search." if result.returncode == 0
+                      else "Error: The requested media app could not open that search.")
+        status = "error" if detail.startswith("Error") else "success"
+    except Exception as failure:
+        LOG.info("Native media search unavailable (%s)", type(failure).__name__)
+        status, detail = "error", "Error: The requested media app could not open that search."
+    # No actual-playing claim: native URIs open searches, and direct watch URLs
+    # request playback without proving that browser policy allowed audio to start.
+    return json.dumps({"status": status, "action": action, "query": query,
+                       "platform": selected, "detail": detail}, ensure_ascii=False)
 
 
 def smart_open(query: str, intent: str) -> str:
