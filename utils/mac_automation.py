@@ -438,7 +438,10 @@ def _resolve_youtube_video_id(query: str) -> str | None:
     html = source.decode("utf-8", errors="replace")
     # Requested watch-link extraction; validate IDs before constructing a URL.
     video_ids = re.findall(r"watch\?v=(\S{11})", html)
-    video_ids = [video_id for video_id in video_ids if re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id)]
+    if video_ids:
+        # The broad pattern also captures a prefix of an overlong malformed ID.
+        # Enforce the alphabet and end boundary while preserving result order.
+        video_ids = re.findall(r"watch\?v=([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])", html)
     if not video_ids:
         # Embedded result data can contain IDs without rendered watch links.
         video_ids = re.findall(r'"videoRenderer"\s*:\s*\{\s*"videoId"\s*:\s*"([A-Za-z0-9_-]{11})"', html)

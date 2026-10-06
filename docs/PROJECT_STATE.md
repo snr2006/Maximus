@@ -7,6 +7,26 @@
 
 ## Current Status
 
+**Backend YouTube extraction revalidated and ID matching hardened (2026-10-06).**
+The requested Python regex/HTML lookup and direct Chrome watch-link path were already
+present; this review removed an edge case accepting the first 11 characters of a
+malformed longer ID. Validation now enforces the ID alphabet and end boundary while
+preserving valid-result order. Both named-media intents retain backend extraction,
+checked Chrome activate/open-location AppleScript, and Chrome-only launch fallback;
+there is no DOM click/injection. All **102** discovered regressions and **52** focused
+media/router/tier/Chrome tests pass; compilation and a read-only live video-ID lookup
+pass. No browser/media/audio/TTS operations were exercised live.
+
+Deployment found the existing assistant LaunchAgent unregistered and Ollama stopped.
+Restored the verified silent assistant plist using `launchctl bootstrap`, then ran
+the exact requested `launchctl kickstart -k gui/$(id -u)/com.maximus.assistant` successfully.
+Assistant/web/watcher are running with silent/TTS/duck **1/0/0**, the web endpoint
+returns HTTP 200, and the daemon socket answers offline Incognito identity requests.
+Started the already-installed Ollama Homebrew service; its IPv4 endpoint now returns
+HTTP 200. Live Ollama selected `open_url` for a named song; execution was withheld
+to preserve silence. External network/YouTube/browser restrictions still prevent a truthful
+100% playback guarantee. No new dependencies, schemas, UI edits, or native-tool changes.
+
 **Private GitHub source upload completed (2026-10-06).** Repository:
 [snr2006/Maximus](https://github.com/snr2006/Maximus). User selected GitHub account
 `snr2006` and private visibility; GitHub metadata confirms both. Initialized local Git
@@ -25,7 +45,7 @@ services remain untouched/silent; no application code, dependencies, or schema c
 (2026-10-06).** Music/video intent on both `open_url` and compatibility `smart_open`
 now delegates to `play_youtube_media(query)`. Python fetches encoded YouTube search HTML
 using `urllib.request`, extracts IDs with the requested `re.findall(r"watch\?v=(\S{11})", html)`
-method, validates the 11-character YouTube ID alphabet, and uses embedded
+method, validates the exact 11-character YouTube ID alphabet and end boundary, and uses embedded
 `videoRenderer` IDs when watch links are absent. The first valid ID becomes a direct
 `https://www.youtube.com/watch?v=<ID>` URL before any browser is opened.
 
@@ -47,7 +67,7 @@ playback request, not a claim that audio has started. This removes DOM timing fr
 **100% reliability is not guaranteed** because network/HTML changes, consent gates,
 video availability, and browser autoplay policies remain outside Maximus's control.
 
-**Verification:** all 101 discovered regression tests pass, including 51 focused
+**Initial verification:** all 101 discovered regression tests pass, including 51 focused
 media/router/tier/Chrome tests. Python compilation passes. A read-only live YouTube
 lookup resolved valid ID `4Tr0otuiQuU` without any browser or media launch. All launch,
 network-error, no-result, and text/voice execution regressions use mocked browser/audio
@@ -920,6 +940,8 @@ Known caveats:
 
 - `utils/mac_automation.py`: imports `urllib.request`, `urllib.parse`, `urllib.error`;
   `_resolve_youtube_video_id` fetches bounded HTML and extracts validated IDs;
+  watch-link IDs now require an end boundary so longer malformed IDs cannot match
+  a valid-looking prefix; valid result order is preserved.
   `play_youtube_media` opens the direct video in Chrome with an Automation-safe fallback.
   Both existing media-intent entry points delegate to it; the DOM-click helper is removed.
 - `models/llm.py` / `utils/tools.py`: named-media instructions now describe backend ID
@@ -932,6 +954,8 @@ Known caveats:
   fallback, invalid/no IDs, bounded/closed responses, private nonfatal HTTP failures,
   Chrome-only direct-URL fallback, failed-launch truthfulness, legacy routing, and
   both modalities reaching the backend even with a mislabelled intent.
+  Additional regressions cover rejecting overlong ID prefixes and retaining the first
+  actual valid result after malformed links.
   `tests/test_smart_router.py` retains website regressions without the removed click helper.
 - README documents direct playback requests, backend HTTP limits, no JavaScript
   permission requirement, and external playback limitations. No dependencies/schema changes.
@@ -1671,6 +1695,7 @@ UI/theme controls, the enforced 800px column, three-tier Chrome intent routing, 
 backend YouTube video-ID extraction/direct watch links, direct-site resolution, and
 current-turn action verification; preserve RAM-only Incognito,
 rotating service logs, IPv4/socket recovery, the Chrome lock, creator identity, and silence.
+Keep exact 11-character ID boundaries and first-valid-result ordering when changing media lookup.
 Update README and this save state when complete.
 Commit reviewed source changes and push to private `origin/main`; continue excluding
 local memories, credentials, logs, generated apps, and conversation screenshots.
@@ -1764,6 +1789,10 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
+- 2026-10-06 — Revalidated backend-only YouTube extraction and tightened ID end-boundary
+  checks without altering valid-result order. All 102 regressions pass; read-only live
+  lookup succeeds. Restored the missing silent assistant LaunchAgent, completed the
+  requested kickstart, and started the existing Ollama service. Zero audio/TTS emitted.
 - 2026-10-06 — Uploaded reviewed source to private `snr2006/Maximus`, verified owner,
   private visibility and matching initial remote commit, and configured `main` tracking.
   Added source-only exclusions and documented GitHub clone/setup/update commands.

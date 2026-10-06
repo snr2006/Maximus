@@ -168,6 +168,8 @@ embedded video-result-data fallback. Fetching has a 12-second timeout and 5 MiB 
 limit; the response is closed before launching Chrome. This narrowly scoped media lookup
 is the approved exception to Chrome-based online fetching; research/page-reading tools
 still use Chrome.
+IDs must end after exactly 11 allowed characters; malformed longer IDs are skipped
+while preserving the order of valid results.
 
 The backend opens `https://www.youtube.com/watch?v=<resolved ID>` using Chrome
 activate/open-location AppleScript with a checked return status and timeout. Daemon

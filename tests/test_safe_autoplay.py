@@ -118,6 +118,20 @@ class SafeAutoplayTests(unittest.TestCase):
                 self.assertNotIn("private", " ".join(log.output))
                 run.assert_not_called()
 
+    def test_overlong_watch_ids_are_rejected_without_reordering_valid_results(self):
+        cases = (
+            (b'watch?v=abcdefghijkX', None),
+            (b'watch?v=abcdefghijk-foo watch?v=ZYXWVUTSRQP&list=example watch?v=abcdefghijk', 'ZYXWVUTSRQP'),
+            (b'watch?v=abcdefghijk_ watch?v=A_b-12XyZ90', 'A_b-12XyZ90'),
+        )
+        for html, expected in cases:
+            response = io.BytesIO(html)
+            with (self.subTest(html=html), patch.object(automation.urllib.request, "urlopen", return_value=response),
+                  patch.object(automation.subprocess, "run") as launch):
+                self.assertEqual(automation._resolve_youtube_video_id("piano"), expected)
+                launch.assert_not_called()
+            self.assertTrue(response.closed)
+
     def test_response_size_is_bounded_and_response_is_closed(self):
         response = io.BytesIO(b"x" * (automation.MAX_YOUTUBE_HTML_BYTES + 1))
         with (patch.object(automation.urllib.request, "urlopen", return_value=response),
