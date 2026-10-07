@@ -25,14 +25,16 @@ hot reload and rotating logs are unchanged. No daemon restart is needed.
 **Verified deployment:** rebuilt and ad-hoc signed the client, then installed it into
 Applications. Signature and installed-bundle headless checks pass. All **20** focused
 desktop regressions pass; installer checks preserve unrelated, invalid and symlink
-targets. The native process is running from `/Applications/Maximus.app` at **PID 3020**
-with its embedded 8001 service healthy. A live native HTTP → Unix IPC Incognito
+targets. The native process ran from `/Applications/Maximus.app` at **PID 3020**
+with its embedded 8001 service healthy during verification. A live native HTTP → Unix IPC Incognito
 identity check passed with counts unchanged at **7 sessions / 479 messages /
 0 durable facts** and no CSP eval permission added. The daemon remains at **PID 2085**
 with silent/TTS/duck **1/0/0**; no assistant or browser-service restart was performed.
 No browser URL, media tool, microphone or audio/TTS was used during this task.
 Native visual inspection remains pending the existing screen/accessibility permission;
 process, dependency, signature, assets and native transport checks are confirmed.
+The client was closed at the final lifecycle check; its owned port 8001 shuts down
+when it exits, while the daemon and optional browser service remain available.
 Open **Applications → Maximus** or `open "/Applications/Maximus.app"`; pin this
 native icon to the Dock instead of using a localhost browser bookmark. The initial
 automatic-review test-launch rejection was resolved by separating headless verification
