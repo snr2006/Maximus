@@ -142,6 +142,56 @@ class SocketTests(unittest.TestCase):
             self.fail("IPC listener did not recover")
         self.assertTrue(server._thread.is_alive())
 
+    def test_removed_socket_path_is_rebound_while_the_process_keeps_running(self):
+        server = ipc.TextIpcServer(lambda _: "still available", self.path)
+        server.start()
+        self.addCleanup(server.stop)
+        self.path.unlink()  # The descriptor is valid, but clients cannot reach it.
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline:
+            try:
+                if request(self.path) == "still available":
+                    break
+            except OSError:
+                time.sleep(0.05)
+        else:
+            self.fail("IPC listener did not restore its missing pathname")
+        self.assertTrue(server._thread.is_alive())
+        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+
+    def test_session_transport_needs_no_dns_or_network_interface(self):
+        received = []
+
+        def handle(command, session, **options):
+            received.append((command, session, options))
+            return "local reply"
+
+        server = ipc.TextIpcServer(lambda _: "legacy reply", self.path, session_handler=handle)
+        server.start()
+        self.addCleanup(server.stop)
+        with patch.object(socket, "getaddrinfo", side_effect=OSError(errno.ENETDOWN, "Wi-Fi down")), \
+             patch.dict("os.environ", {"http_proxy": "http://unreachable.invalid:9", "no_proxy": ""}):
+            self.assertEqual(ipc.send_session_command("question", "saved-chat", self.path), "local reply")
+            self.assertEqual(ipc.send_session_command("private question", "incognito-chat", self.path,
+                                                     incognito=True, history=[]), "local reply")
+        self.assertEqual(received, [("question", "saved-chat", {}),
+                                    ("private question", "incognito-chat", {"incognito": True, "history": []})])
+
+    def test_runtime_recovery_preserves_an_unrelated_replacement_file(self):
+        server = ipc.TextIpcServer(lambda _: "ready", self.path)
+        server.start()
+        self.addCleanup(server.stop)
+        self.path.unlink()
+        self.path.write_text("unrelated replacement")
+        with self.assertLogs("maximus.ipc", level="WARNING"):
+            deadline = time.monotonic() + 3
+            while server._socket is not None and time.monotonic() < deadline:
+                time.sleep(0.05)
+        self.assertIsNone(server._socket)
+        self.assertTrue(server._thread.is_alive())
+        server.stop()
+        self.assertEqual(self.path.read_text(), "unrelated replacement")
+
 
 class RotationTests(unittest.TestCase):
     def make_logger(self, path):
@@ -267,6 +317,13 @@ class RotationTests(unittest.TestCase):
             config = service_config(label, wrapper)
             self.assertEqual(config["StandardOutPath"], "/dev/null")
             self.assertEqual(config["StandardErrorPath"], "/dev/null")
+
+    def test_launchd_keeps_local_services_alive_after_clean_exits_without_network_state(self):
+        for label, wrapper in SERVICES.items():
+            with self.subTest(label=label):
+                config = service_config(label, wrapper)
+                self.assertIs(config["KeepAlive"], True)
+                self.assertNotIn("NetworkState", config)
 
 
 if __name__ == "__main__":

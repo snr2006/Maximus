@@ -2,6 +2,7 @@
 
 import html
 import secrets
+import sys
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -24,7 +25,7 @@ from utils.ipc import send_session_command
 from utils.logging_config import setup_service_logging
 
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 TOKEN = secrets.token_urlsafe(32)
 CHAT_LOCK = threading.Lock()
 FORMATTER = HtmlFormatter(nowrap=True, style="github-dark")
@@ -103,6 +104,12 @@ def _require_session(session_id: str) -> dict:
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
     return templates.TemplateResponse(request=request, name="chat.html", context={"token": TOKEN})
+
+
+@app.get("/health")
+def health():
+    """Identify the local UI without reading chat memory or invoking the daemon."""
+    return {"service": "maximus-web", "transport": "unix"}
 
 
 @app.get("/assets/highlight.css")

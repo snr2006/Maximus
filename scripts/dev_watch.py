@@ -15,7 +15,7 @@ from utils.logging_config import setup_service_logging
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-IGNORED = {".venv", ".git", "__pycache__", ".pytest_cache", ".mypy_cache", "data", "logs", "node_modules"}
+IGNORED = {".venv", ".git", "__pycache__", ".pytest_cache", ".mypy_cache", "data", "logs", "node_modules", "build", "dist"}
 LOG = logging.getLogger("maximus.watch")
 
 
@@ -44,7 +44,7 @@ class ReloadHandler(FileSystemEventHandler):
             relative = path.relative_to(self.root)
         except ValueError:
             return
-        if path.suffix != ".py" or any(part in IGNORED or part.startswith(".") for part in relative.parts):
+        if path.suffix != ".py" or any(part in IGNORED or part.startswith(".") or part.endswith(".app") for part in relative.parts):
             return
         with self._lock:
             if self._closed:

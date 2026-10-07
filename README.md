@@ -132,6 +132,58 @@ You > update all my apps
 
 If Ollama isn't running, Maximus falls back to simple offline replies.
 
+## Native macOS desktop chat
+
+Maximus now has a native **1000 × 800** resizable macOS chat window with the same
+sessions, theme, 800px chat column, silent text tools, and strict Incognito controls
+as the web interface. The Cocoa GUI runs on the main thread. A separate daemon thread
+starts FastAPI on `127.0.0.1:8001`, leaving the web LaunchAgent's port 8000 available
+through daemon/web restarts. Both interfaces share the same saved DB and Unix IPC.
+The thread reuses a verified Maximus server already on its selected port.
+Closing the window stops only a server started by that desktop process; the existing
+LaunchAgents and daemon stay available.
+
+Install the desktop dependencies and run from source:
+
+```bash
+cd /Applications/MAXIMUS/Maximus
+.venv/bin/python -m pip install -r requirements-desktop.txt
+.venv/bin/python -m app.desktop
+```
+
+Build the standalone native **chat client** and launch the app already built on this Mac:
+
+```bash
+bash scripts/build_desktop_app.sh
+open "/Applications/MAXIMUS/Maximus/dist/Maximus.app"
+```
+
+`Maximus.app` bundles its Python, Cocoa/WebKit dependencies, and local HTML/CSS/JS.
+The client can run without activating `.venv`; the installed background assistant,
+local Ollama model, and Google Chrome for internet tools remain required. The build
+contains no conversations, credentials, model weights, or runtime logs. Private DB/log
+files remain in the existing installation. The app is ad-hoc signed for local use;
+distribution signing/notarization is not included. The older `MaximusUI.app` Dock
+notification launcher remains available.
+
+The packaged client defaults to `/Applications/MAXIMUS/Maximus` for mutable files.
+For an installation in another directory, set `MAXIMUS_PROJECT_ROOT` when launching
+its executable. Reinstall the LaunchAgents from that checkout as usual. An occupied
+port belonging to a different server is rejected; `--port <number>` selects another
+IPv4 loopback port. `--port 8000` attaches to the existing web service when it is running;
+the separate default 8001 is recommended to avoid startup/LaunchAgent port races.
+Headless packaging checks can run without opening a window:
+
+```bash
+dist/Maximus.app/Contents/MacOS/Maximus --self-test
+.venv/bin/python -m unittest tests.test_desktop tests.test_dev_watch
+```
+
+Desktop theme and saved-session selection persist in the native WebKit profile.
+Incognito content stays in page RAM and follows the unchanged amnesia rules below.
+Clicked external HTTP links open explicitly in Chrome. Native media launches and
+the three-tier tool router continue through the daemon's existing execution paths.
+
 ## Google Chrome browser lock
 
 **Google Chrome is Maximus's exclusive browser for all website, search, and online
@@ -319,7 +371,10 @@ returns an offline error and releases generation state for the next request.
 
 The daemon removes owned dead socket files and retries binding `/tmp/maximus.sock`.
 An ownership lock prevents another daemon from unlinking a live listener. Unexpected
-accept failures reopen the listener instead of ending the serving thread. Requests
+accept failures and a removed socket pathname reopen the listener instead of ending
+the serving thread. An unrelated replacement file is preserved. Web/desktop requests
+reach the daemon through this user-only Unix socket, independently of Wi-Fi, DNS,
+or system proxies; the existing path is retained for CLI/Dock compatibility. Requests
 are not replayed automatically, since a tool may already have executed.
 
 For a manual web server (stop the installed web job first to free port 8000):
@@ -339,10 +394,13 @@ launchctl kickstart -k gui/$(id -u)/com.maximus.assistant
 
 Changes under `app/`, `utils/`, or `memory/` also reload `com.maximus.web` so Python
 backend changes take effect. The watcher stays alive independently of both services.
-Virtualenvs, Git files, caches, data, logs, and node_modules are ignored. Invalid Python
+Virtualenvs, Git files, caches, data, logs, node_modules, build/dist directories, and
+generated `.app` bundles are ignored. Invalid Python
 syntax postpones that reload until another save; errors are recorded in the watcher log.
 HTML/CSS/JS changes are served from disk and need a browser refresh. Watcher implementation
 changes require `launchctl kickstart -k gui/$(id -u)/com.maximus.dev-watch`.
+For the bundled native client, rebuild `Maximus.app` and reopen it after desktop/web/UI
+source changes; its web server and UI assets are frozen inside the app.
 
 Install dev dependencies and run the silent regression checks:
 
@@ -412,6 +470,7 @@ manual desktop check; the development session lacked Computer Use permission.
 ```
 app/main.py              CLI / silent daemon / optional voice, state and idle optimizer
 app/web_ui.py            Loopback FastAPI + Jinja2 session chat and local markdown renderer
+app/desktop.py           Main-thread Cocoa chat window, background loopback web server
 ui/templates/chat.html   Responsive dark web interface
 ui/static/              Local browser JS/CSS assets
 core/assistant.py        MaximusAssistant: commands → LLM + tool-calling loop → SQLite
@@ -427,6 +486,8 @@ scripts/                 Silent daemon/web/watcher LaunchAgent wrappers and inst
 scripts/dev_watch.py     Debounced Python-save launchctl reloads
 scripts/text_mode.py     Text IPC client used by the Dock app
 scripts/build_ui_app.sh  Native AppleScript app compiler (macOS only)
+scripts/build_desktop_app.sh  PyInstaller native chat-client bundle builder (macOS only)
+dist/Maximus.app/        Generated standalone chat client; private files stay outside
 MaximusUI.app/           Generated Dock launcher; rebuild when project paths change
 tests/test_triggers.py   Fuzzy matching corpus
 tests/test_ui_app.py     Compiled Dock app + isolated IPC integration checks
@@ -817,7 +878,9 @@ the silent IPC daemon even when Ollama is unavailable. Optional voice startup re
 the old wait for Ollama. `start_web.sh` and `start_watch.sh` start
 the web UI and watcher separately. No microphone permission is required in this setup.
 
-`KeepAlive={SuccessfulExit:false}` restarts crashes; a clean stop stays stopped.
+`KeepAlive=true` restarts both clean and failed exits. No service uses a `NetworkState`
+dependency, so a Wi-Fi transition cannot gate its availability. Use `launchctl bootout`
+or the uninstall script to deliberately stop an installed job.
 `ThrottleInterval=3` limits crash loops. The daemon idle timer unloads the LLM after
 20 minutes and keeps the socket available for the next text message.
 
@@ -908,7 +971,8 @@ along with network/socket recovery and RAM-only Incognito chats. The default log
 services are strictly silent. Phase 14 pacing regressions and the master-volume lock
 remain in place for optional voice runs. Next development work is configurable retention
 for saved sessions and a separate, explicit policy for durable personal facts.
-Strict Incognito amnesia and restart-safe rotation are complete.
+Strict Incognito amnesia, restart-safe rotation, Wi-Fi-independent IPC recovery, and
+the native macOS desktop chat client are complete.
 Manual voice latency and native Dock notification acceptance remain
 optional follow-ups outside silent operation.
 

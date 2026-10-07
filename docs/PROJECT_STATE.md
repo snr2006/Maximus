@@ -7,6 +7,59 @@
 
 ## Current Status
 
+**Wi-Fi-independent IPC recovery and native macOS desktop chat complete
+(2026-10-07).** Web-to-daemon communication already used Unix domain sockets;
+the existing user-only **`/tmp/maximus.sock`** is retained for CLI/Dock compatibility.
+Owned dead sockets are cleaned before binding, with bind-race retries and live/foreign
+path protection. The serving loop now also detects a removed/replaced pathname and
+recovers the listener without killing the daemon. Unrelated replacement files are
+never deleted. All local HTTP listeners use explicit **127.0.0.1**.
+
+All generated and installed assistant/web/watcher LaunchAgents now use unconditional
+**`KeepAlive: true`**, with no `NetworkState` dependency. A clean exit also restarts;
+use bootout/uninstall for deliberate shutdown. A live install exposed launchd's
+transient post-bootout bootstrap error 5; the installer now retries only that bootstrap
+operation, with bounded delays/timeouts and retained diagnostics. The repaired installer
+successfully reinstalled/restarted all three services with silent/TTS/duck **1/0/0**.
+This supersedes the earlier crash-only KeepAlive configuration notes below.
+
+**Native application:** `app/desktop.py` runs FastAPI in a `threading.Thread(daemon=True)`
+before creating the native **Maximus, 1000 × 800, framed** window. `webview.start()` runs
+on the main thread. The desktop uses **`127.0.0.1:8001`**; browser access remains on
+**`127.0.0.1:8000`**. This avoids a real startup race where an embedded desktop server
+could take the web LaunchAgent's port during a reload. Both interfaces share the existing
+SQLite sessions and Unix daemon pipeline. Closing/restarting one server leaves the other
+available. A verified Maximus server on the selected port is reused; unrelated occupied
+ports are rejected. The `/health` identity probe does not retrieve memory or call tools.
+
+`scripts/build_desktop_app.sh` built **`dist/Maximus.app`**, a **37 MiB arm64**, locally
+ad-hoc signed chat client with bundled Python, Cocoa/WebKit, and UI assets. It runs
+without activating `.venv`, but still uses the installed assistant/Ollama/Chrome.
+Private DBs/logs remain outside the bundle in the installed project; no memories,
+credentials, model weights, or voice stack are packaged. The old `MaximusUI.app` is
+unchanged. Installed dependencies: pywebview **6.2.1**, PyInstaller **6.22.3**, PyObjC
+**12.2.2**. `requirements-desktop.txt` records optional desktop/build requirements.
+The watcher excludes build/dist and `.app` bundles to prevent packaging restart loops.
+
+**Zero-regression verification:** the three-tier router, tool registry, core assistant,
+Incognito memory code, YouTube AppleScript, shared log rotation, and existing UI/CSS/JS
+are unchanged. All **161** Python regressions and **nine** Node frontend checks pass;
+the new desktop tests cover main-thread ordering, owned/reused server cleanup, shared
+saved sessions, and independent native/web restarts. Signature/resource checks and
+headless diagnostics pass, including a relocated bundle. The final native process is
+running; ports 8000/8001 and Ollama return HTTP 200. A live native HTTP → Unix IPC
+Incognito identity request succeeded, with its before/after counts unchanged at
+**7 sessions / 475 messages**; durable facts remain at **0**. No audio/TTS, microphone,
+native media, or browser-launch tool was exercised. Physical Wi-Fi switching was not
+performed; DNS/proxy failure isolation and socket-loss recovery are tested.
+
+Native visual inspection is pending macOS Accessibility/Screen Recording permission;
+the blocked Computer Use check was not worked around. Launch the final app with:
+
+```bash
+open "/Applications/MAXIMUS/Maximus/dist/Maximus.app"
+```
+
 **Phase 12 restart-safe log rotation and Strict Incognito amnesia complete
 (2026-10-07).** All service logging remains centralized in `utils/logging_config.py`
 using `RotatingFileHandler` with **10,485,760 bytes / three backups** for daemon, web,
@@ -1005,6 +1058,32 @@ Known caveats:
 
 ## Architecture Changes
 
+### Native desktop client and network-independent service lifecycle (2026-10-07)
+
+- `app/desktop.py`: main-thread pywebview/Cocoa window, daemon-thread Uvicorn server,
+  proxy-free readiness checks, independent IPv4 port 8001, bounded startup/cleanup,
+  Chrome-only clicked-link bridge, and GUI-free `--self-test`. A frozen client resolves
+  mutable paths outside its signed bundle; `MAXIMUS_PROJECT_ROOT` can override the
+  installed default `/Applications/MAXIMUS/Maximus`.
+- `app/web_ui.py`: `/health` identifies Maximus without accessing memory/tools;
+  templates/static resources resolve inside a frozen bundle when present. Existing
+  token/Origin/Host checks, requests, Incognito flags, logging, and 127.0.0.1 bind remain.
+- `utils/ipc.py`: the listener checks its socket pathname/inode before accept, then
+  reuses existing guarded rebind recovery if the pathname disappears. AF_UNIX request
+  format and canonical `/tmp/maximus.sock` stay unchanged.
+- `scripts/install_local_services.py`: unconditional KeepAlive for all three services,
+  no NetworkState conditions, and bounded bootstrap-only retries for launchd EIO races.
+  Installed/generated plists are updated. Logging remains 10 MiB/three backups with
+  launchd stdout/stderr `/dev/null` and silent/TTS/duck 1/0/0.
+- `requirements-desktop.txt` and `scripts/build_desktop_app.sh`: optional pywebview,
+  PyInstaller, bundled local UI/Cocoa resources, project-local build cache, ad-hoc signing
+  verification. Generated build/dist/apps and all private runtime files remain ignored.
+- `tests/test_desktop.py`: 20 GUI-mocked/real-loopback tests, including independent
+  server restart and shared temporary SQLite sessions. Additional socket-path recovery,
+  DNS-independent normal/private IPC, health, launchd and watcher regressions added.
+- No DB migration, LLM/prompt change, tool dispatch change, media AppleScript change,
+  Incognito change, TTS/voice change, or log handler change.
+
 ### Strict Incognito and restart-safe rotation (2026-10-07)
 
 - `utils/logging_config.py`: `PrivateRotatingFileHandler` remains a
@@ -1820,7 +1899,11 @@ Phase 2 (SQLite memory):
 ## Next Immediate Step
 
 **Build configurable retention for saved sessions** with an explicit user-controlled
-policy, plus separate controls for durable personal facts. Keep the completed balanced
+policy, plus separate controls for durable personal facts. Preserve the completed native
+desktop client, independent 8000/8001 listeners, and unconditional network-independent
+LaunchAgent restarts. Rebuild `dist/Maximus.app` after desktop/backend/UI source changes;
+complete native visual acceptance when the user grants macOS screen/accessibility access.
+Keep the completed balanced
 UI/theme controls, the enforced 800px column, three-tier Chrome intent routing, safe
 backend YouTube video-ID extraction/direct watch links, direct-site resolution, and
 current-turn action verification; preserve RAM-only Incognito,
@@ -1851,6 +1934,8 @@ MAXIMUS/                        # workspace root
     ├── .venv/                  # Voice virtualenv (~1.2 GB, not for version control)
     ├── app/main.py             # CLI + silent IPC daemon + optional voice + idle optimizer
     ├── app/web_ui.py           # Loopback FastAPI/Jinja2 session chat + markdown/highlighting
+    ├── app/desktop.py          # Main-thread Cocoa window; separate IPv4 web-server thread
+    ├── dist/Maximus.app/       # Generated standalone chat client, private runtime excluded
     ├── utils/memory.py         # Sessions/messages CRUD and legacy migration
     ├── core/assistant.py       # MaximusAssistant: commands → LLM + tool loop → SQLite
     ├── core/commands.py        # Built-in commands (help, time, date, clear)
@@ -1861,6 +1946,7 @@ MAXIMUS/                        # workspace root
     ├── scripts/                # start_background.sh, install/uninstall_autostart.sh
     │   ├── text_mode.py        # CLI / REPL IPC client
     │   └── build_ui_app.sh     # Native osacompile Dock-app builder
+    ├── scripts/build_desktop_app.sh # Self-contained frontend PyInstaller/Cocoa bundle
     ├── logs/                   # Daemon log + per-service com.maximus.*.{out,err}.log
     ├── utils/tools.py          # 15 tool schemas, platform media + memory/system tools, dispatch
     ├── utils/mac_automation.py # Playback, open/close/install tools; master-volume actions disabled
@@ -1881,6 +1967,8 @@ MAXIMUS/                        # workspace root
     ├── scripts/install_local_services.py # Three-service login installer/uninstaller
     ├── requirements-web.txt   # Web renderer/server + watcher dependencies
     ├── requirements-dev.txt   # Web/test dependencies including httpx
+    ├── requirements-desktop.txt # Optional pywebview/PyInstaller + web runtime
+    ├── tests/test_desktop.py  # GUI-mocked/native-server lifecycle and shared-session checks
     ├── tests/test_sessions.py # Migration/session isolation/silent IPC checks
     ├── tests/test_web_ui.py   # HTTP + real isolated socket pipeline checks
     ├── tests/test_dev_watch.py # Watcher exclusions/debounce/save/reload checks
@@ -1918,12 +2006,22 @@ MAXIMUS/                        # workspace root
       tested, and deployed silently)
 - [x] **Phase 17 — Hot-Reload Daemon Watcher** (watchdog LaunchAgent; live save/restart
       and immediate socket recovery verified)
+- [x] **Native macOS chat client and Wi-Fi-independent lifecycle** (bundled Maximus.app,
+      separate 8000/8001 IPv4 listeners, Unix socket pathname recovery, unconditional
+      KeepAlive, bootstrap-race retries; visual acceptance awaits macOS permissions)
 - [x] **Network/socket resiliency and Incognito Mode** (IPv4/proxy-free inference,
       dead-socket recovery, strict saved-history/fact amnesia, private RAM context,
       no private SQLite/fact storage, and frontend race isolation)
 
 ## Changelog
 
+- 2026-10-07 — Built the standalone native chat client with main-thread Cocoa GUI and
+  a background FastAPI server, isolated on port 8001 from the web LaunchAgent's 8000.
+  Added missing-socket pathname recovery, unconditional network-independent KeepAlive,
+  and bounded launchd bootstrap retries. Preserved all core/tool/Incognito/media/logging
+  behavior. All 161 Python regressions and nine frontend checks pass; native HTTP/Unix
+  Incognito checks leave DB counts unchanged. Bundle signature/relocation checks pass;
+  actual screen inspection is blocked by pending macOS permissions. Zero audio/TTS.
 - 2026-10-07 — Completed strict Incognito amnesia and hardened Phase 12 rotation for
   restart locks. Private retrieval/storage helpers are bypassed, native tool paths stay
   intact, and delayed saved-history/private replies cannot leak into a new private view.

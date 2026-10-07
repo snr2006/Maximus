@@ -5,6 +5,7 @@ import argparse
 import os
 import plistlib
 import subprocess
+import time
 from pathlib import Path
 
 
@@ -23,7 +24,9 @@ def service_config(label: str, wrapper: str) -> dict:
         "WorkingDirectory": str(ROOT),
         "LimitLoadToSessionType": "Aqua",
         "RunAtLoad": True,
-        "KeepAlive": {"SuccessfulExit": False},
+        # Stay available after both clean and failed exits. Local Unix/IPv4
+        # loopback services must never depend on Wi-Fi's NetworkState.
+        "KeepAlive": True,
         "ThrottleInterval": 3,
         "EnvironmentVariables": {
             "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
@@ -34,6 +37,26 @@ def service_config(label: str, wrapper: str) -> dict:
         "StandardOutPath": "/dev/null",
         "StandardErrorPath": "/dev/null",
     }
+
+
+def bootstrap_service(domain: str, destination: Path) -> None:
+    """Allow launchd's prior bootout to settle; never unload a racing job."""
+    command = ["/bin/launchctl", "bootstrap", domain, str(destination)]
+    for attempt in range(4):
+        try:
+            result = subprocess.run(command, capture_output=True, text=True, timeout=10, check=False)
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError(f"Timed out bootstrapping {destination.stem} after 10 seconds.") from error
+        if result.returncode == 0:
+            return
+        # macOS may report EIO (5) briefly after bootout. Other errors are not
+        # cleanup races; keep the retry bounded and retain launchctl diagnostics.
+        if result.returncode != 5 or attempt == 3:
+            detail = (result.stderr or result.stdout or "No launchctl diagnostic.").strip()
+            raise RuntimeError(
+                f"Could not bootstrap {destination.stem} (exit {result.returncode}): {detail}"
+            )
+        time.sleep(0.25 * (2 ** attempt))
 
 
 def main() -> None:
@@ -70,7 +93,7 @@ def main() -> None:
         staging.write_bytes((generated / f"{label}.plist").read_bytes())
         staging.replace(destination)
         subprocess.run(["/bin/launchctl", "enable", f"{domain}/{label}"], check=True)
-        subprocess.run(["/bin/launchctl", "bootstrap", domain, str(destination)], check=True)
+        bootstrap_service(domain, destination)
         subprocess.run(["/bin/launchctl", "kickstart", "-k", f"{domain}/{label}"], check=True)
         print(f"Started {label} (silent)")
 

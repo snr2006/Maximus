@@ -1,0 +1,4 @@
+# Native macOS chat window and local .app packaging (no voice/model dependencies).
+-r requirements-web.txt
+pywebview>=6.2,<7
+pyinstaller>=6.22,<7

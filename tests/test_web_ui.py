@@ -76,6 +76,15 @@ class WebTests(unittest.TestCase):
             self.assertEqual(response.status_code, 503)
             self.assertEqual(response.json()["detail"], "Daemon unavailable")
 
+    def test_health_probe_has_no_memory_or_daemon_side_effects(self):
+        with patch.object(db, "_connect", side_effect=AssertionError("health opened memory")), \
+             patch.object(web_ui, "send_session_command", side_effect=AssertionError("health invoked daemon")):
+            response = self.client.get("/health")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), {"service": "maximus-web", "transport": "unix"})
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            self.assertEqual(self.client.get("/health", headers={"Host": "evil.example"}).status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

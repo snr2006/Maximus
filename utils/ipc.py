@@ -151,6 +151,13 @@ class TextIpcServer:
                 if listener is None:
                     self._bind_listener()
                     listener = self._socket
+                # An open Unix listener survives removal of its pathname. Without
+                # this check it can keep timing out forever while every new client
+                # fails to connect. Re-use the same guarded recovery path; an
+                # unrelated replacement is never removed by _unlink_socket().
+                info = self.path.lstat()
+                if (info.st_dev, info.st_ino) != self._socket_identity:
+                    raise RuntimeError("IPC listener path was replaced.")
                 connection, _address = listener.accept()
             except TimeoutError:
                 continue

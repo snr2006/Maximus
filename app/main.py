@@ -39,7 +39,8 @@ MUTE_REPLY = "Microphone completely disabled, Boss."
 
 # Set by scripts/start_background.sh. There is no terminal to prompt when running under
 # launchd, so the idle timer frees the model and waits for a wake phrase instead of
-# exiting (a clean exit would not be restarted by the LaunchAgent).
+# exiting. LaunchAgents now restart both clean and failed exits; standby keeps
+# the existing socket available without restarting the process.
 DAEMON_MODE = os.environ.get("MAXIMUS_DAEMON") == "1"
 
 # Privacy: Python routes daemon output through the shared 10 MiB rotating handler

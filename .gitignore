@@ -42,6 +42,7 @@ secrets.json
 
 # Rebuild these locally from the checked-in scripts
 MaximusUI.app/
+Maximus.app/
 config/launchagents/
 
 # Local verification screenshots may contain conversations
