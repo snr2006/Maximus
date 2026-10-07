@@ -13,10 +13,12 @@ from utils.mac_automation import (
     MEDIA_PLATFORMS,
     SUPPORTED_BROWSERS,
     close_app_or_window,
+    control_mac_system,
     control_media,
     fetch_web_info,
     install_or_update_app,
     open_app,
+    open_mac_app,
     open_new_tab,
     open_target,
     open_url,
@@ -44,6 +46,38 @@ MAX_OUTPUT_CHARS = 4000
 
 
 AVAILABLE_TOOLS: list[dict[str, Any]] = [
+    {
+        "type": "function",
+        "function": {
+            "name": "open_mac_app",
+            "description": (
+                "Open requested local macOS desktop software. Scan installed .app bundles in real time, "
+                "resolve camera/settings/code aliases and fuzzy-match typos (for example visual studio). "
+                "No website or search fallback: websites, online portals and web brands such as Nykaa/YouTube "
+                "must use open_url. Explicit desktop requests such as launch Discord use this tool. "
+                "All browser names still force Google Chrome. Local files/folders use open_target. "
+                "A failed launch is an error; never claim success without a successful result."
+            ),
+            "parameters": {"type": "object", "properties": {
+                "app_name": {"type": "string", "description": "Requested desktop app name, alias or typo; not a URL or website."}
+            }, "required": ["app_name"], "additionalProperties": False},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "control_mac_system",
+            "description": (
+                "Perform an explicitly requested macOS environment action: dark/light appearance, toggle appearance, "
+                "or put the Mac to sleep. Mac sleep is distinct from Maximus standby. "
+                "System master-volume changes remain permanently disabled; do not use any workaround. "
+                "Do not execute controls while answering questions about how they work."
+            ),
+            "parameters": {"type": "object", "properties": {
+                "action": {"type": "string", "enum": ["dark_mode", "light_mode", "toggle_dark_mode", "sleep"]}
+            }, "required": ["action"], "additionalProperties": False},
+        },
+    },
     {
         "type": "function",
         "function": {
@@ -447,6 +481,8 @@ def run_shell_command(command: str) -> str:
 
 
 TOOL_FUNCTIONS: dict[str, Callable[..., str]] = {
+    "open_mac_app": open_mac_app,
+    "control_mac_system": control_mac_system,
     "remember_fact": remember_fact,
     "recall_facts": recall_facts,
     "get_system_status": get_system_status,

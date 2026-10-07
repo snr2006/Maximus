@@ -7,6 +7,56 @@
 
 ## Current Status
 
+**Universal Dynamic App Scanner implemented (2026-10-07).**
+`resolve_mac_app()` discovers actual `.app` bundles on every request from `/Applications`,
+`/System/Applications`, its Utilities folder, `~/Applications` and CoreServices (including
+Finder). Exact names take priority; camera/settings/code/vscode aliases resolve to native
+software, and `difflib` handles installed-app typos with cutoff 0.5. Missing/inaccessible
+roots and non-bundle files are skipped. There is no installed-app cache or large static
+app-name map. Known web brands and URL/domain/website queries never become fuzzy app
+matches. Eight read-only lookups against this Mac's filesystem took about **5 ms total**.
+
+The new `open_mac_app(app_name)` tool is **native-only**: it uses explicit
+`/usr/bin/open -a`, exact Spotlight recovery and existing foreground verification;
+failed/missing apps return nonfatal errors rather than switching to a website or claiming
+success. Browser aliases still force Chrome. Existing `open_app`, `open_target`, file/
+folder APIs and their compatibility fallbacks remain available. A narrow current-turn
+launch hint corrects app/website tool mix-ups before execution; explicit launch/app wording
+stays native, website/URL wording stays online, and installed dual desktop/web products
+retain their exact native path. The three-tier classifier and named-media pipeline remain
+unchanged. The neutral system prompt appends the new app/site/research rules.
+
+This checkout did not previously define `control_mac_system`; the requested interface
+now supports fixed AppleScript dark/light/toggle appearance and Mac sleep actions with
+nonfatal permission/timeout handling. **Master-volume changes remain permanently disabled**,
+as required by the existing user preference and zero-regression mandate. No volume action
+is advertised; even invented/stale volume/mute calls are blocked before AppleScript.
+The new system interface is advertised/accepted only for an explicit current action;
+tutorials and saved context cannot authorize it. Current-request action parsing also
+prevents an invented sleep argument from replacing a dark-mode request.
+Existing player controls, audio ducking, sleep/mute/standby cues and YouTube scripts are
+untouched. All four new system scripts compile, and none was executed.
+
+**Verification:** all **197** Python regressions, **nine** frontend Incognito checks,
+and standalone mocked macOS automation checks pass. New checks cover live directory
+add/remove, aliases/typos, failed roots, website exclusions, no web fallback, Spotlight,
+truthful launch failures, Chrome/tier enforcement, misrouted calls, private amnesia and
+fixed system actions. Source/AST comparisons confirm unchanged Unix IPC, web/native
+wrapper, memory, log rotation, TTS/STT, three-tier classification and media/YouTube helpers.
+No new dependency, schema, UI change, microphone/audio/TTS output or real media launch.
+
+**Live deployment:** restored the installed Ollama service and its existing qwen2.5:14b
+model; nine real-model app/site/research/system routing checks pass with every tool
+execution intercepted. The unregistered assistant job was bootstrapped from its verified
+silent plist, then the requested `launchctl kickstart -k` succeeded. The daemon is
+running at **PID 2085**, with silent/TTS/duck **1/0/0**, unconditional KeepAlive and
+the owned `0600` Unix socket. The existing web job **PID 947** stayed running and
+`127.0.0.1:8000/health` returns HTTP 200. Live web → Unix IPC Incognito identity
+verification passed; counts remained **7 sessions / 475 messages / 0 durable facts**.
+Only `text_stats` remains in the live feature inventory. The native client is currently
+closed (port 8001 inactive); its unchanged wrapper/bundle need no rebuild for daemon-only
+changes. No microphone, audio/TTS, real media, browser/app or system action was executed.
+
 **In-process dynamic feature imports and neutral persona implemented (2026-10-07).**
 The daemon now owns its feature watcher; `features/*.py` additions, edits, atomic saves
 and removals publish versioned tool snapshots without cancelling generation, unloading
@@ -1112,6 +1162,32 @@ Known caveats:
 
 ## Architecture Changes
 
+### Universal installed-app discovery and intent disambiguation (2026-10-07)
+
+- `utils/mac_automation.py`: `_mac_app_directories()`, `_scan_mac_apps()`,
+  `resolve_mac_app()` and `app_launch_hint()` use fresh filesystem names, aliases and
+  bounded fuzzy matching without browsing. Explicit website/URL inputs are excluded.
+  CoreServices supplies Finder; unavailable roots are ignored. No stored app catalog.
+- `open_mac_app()` resolves native software then uses the existing LaunchServices,
+  exact Spotlight and focus helpers in `local_only` mode. The legacy `open_app()` default
+  retains its previous compatibility behavior; the new mode cannot invoke web fallback.
+  Launch/focus errors remain nonfatal and success names reflect the actual opened bundle.
+- `control_mac_system()` provides fixed dark/light/toggle/sleep AppleScript actions;
+  current-request guards block unrequested/invented actions, while volume and mute/
+  unmute requests are inert. Existing master-volume policy and media/YouTube/AppleScript
+  helpers are unchanged. Permission/missing-binary failures return errors.
+- `utils/tools.py`: adds the two requested schemas and handlers, retaining all 15 previous
+  tools (**17 built-ins**, plus dynamically loaded features). `models/llm.py` appends
+  `MAC_INTENT_PROMPT`, preserves the full Three-Tier prompt and neutral persona, and prefers
+  native app scanning for software, URL tools for sites and reading tools for research.
+- `core/assistant.py`: native opener participates in current-turn execution evidence;
+  fuzzy browser names still obey the tier gate. App/site corrections only affect explicit
+  Tier-2 launch calls; local files, valid legacy calls, research and named media retain their
+  existing paths. No history, private-memory, cancellation or socket logic changes.
+- `tests/test_app_scanner.py`: 19 scanner/routing/privacy/system tests with all GUI/media/
+  control execution mocked. Existing registry regression includes both additive schemas;
+  all previous tools, platforms and required arguments are still asserted.
+
 <!-- MAXIMUS_DYNAMIC_FEATURES_START -->
 ### Live feature architecture (automatically maintained)
 
@@ -1119,7 +1195,7 @@ Capabilities are imported into isolated module versions in the daemon. Each requ
 
 - `features/text_stats.py` → `text_stats`; scope `local`; Incognito allowed; source SHA-256 `1007d8e3b7b9547219cecfa2bd4bd5089cfde8cb1a82886f48cdaf7e570c5f81`.
 
-Last successful integration: 2026-10-07T07:02:20+00:00
+Last successful integration: 2026-10-07T17:31:48+00:00
 <!-- MAXIMUS_DYNAMIC_FEATURES_END -->
 
 ### Versioned capability imports, context-safe watcher and neutral persona (2026-10-07)
@@ -2000,7 +2076,10 @@ Phase 2 (SQLite memory):
 policy, plus separate controls for durable personal facts. Preserve the in-process
 feature watcher, per-request tool snapshots, documentation-before-publication barrier
 and neutral persona; new capabilities belong in `features/` with accurate scope/privacy.
-Do not reintroduce a feature-triggered launchctl restart. Preserve the completed native
+Do not reintroduce a feature-triggered launchctl restart. Preserve real-time app
+scanning, native-only desktop launches, app/site disambiguation, the additive system
+controls and the existing permanent master-volume lock when adding retention controls.
+Preserve the completed native
 desktop client, independent 8000/8001 listeners, and unconditional network-independent
 LaunchAgent restarts. Rebuild `dist/Maximus.app` after desktop/backend/UI source changes;
 complete native visual acceptance when the user grants macOS screen/accessibility access.
@@ -2052,7 +2131,7 @@ MAXIMUS/                        # workspace root
     │   └── build_ui_app.sh     # Native osacompile Dock-app builder
     ├── scripts/build_desktop_app.sh # Self-contained frontend PyInstaller/Cocoa bundle
     ├── logs/                   # Daemon log + per-service com.maximus.*.{out,err}.log
-    ├── utils/tools.py          # 15 tool schemas, platform media + memory/system tools, dispatch
+    ├── utils/tools.py          # 17 built-in schemas + dynamic features, app/media/memory/system dispatch
     ├── utils/mac_automation.py # Playback, open/close/install tools; master-volume actions disabled
     ├── memory/db.py            # SQLite connection + legacy memory API facade
     ├── memory/memory_manager.py # SQLite durable fact bank
@@ -2077,6 +2156,7 @@ MAXIMUS/                        # workspace root
     ├── tests/test_web_ui.py   # HTTP + real isolated socket pipeline checks
     ├── tests/test_dev_watch.py # In-process watch exclusions/debounce/shutdown checks
     ├── tests/test_features.py # Live import/context/privacy/doc-gate/persona regressions
+    ├── tests/test_app_scanner.py # Installed-app/site/native/system-control regressions
     └── docs/PROJECT_STATE.md
 ```
 
@@ -2121,6 +2201,11 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
+- 2026-10-07 — Added real-time installed-app discovery, typo/alias resolution and native-
+  only `open_mac_app`, with app/site tool-call disambiguation and preserved legacy APIs.
+  Appended neutral macOS intent guidance and added fixed dark/light/toggle/sleep controls
+  while retaining the permanent volume lock. All 197 Python and nine frontend checks pass;
+  macOS automation is mocked and four new scripts compile without execution. Zero audio/TTS.
 - 2026-10-07 — Replaced feature-triggered service restarts with isolated dynamic imports,
   request-pinned tool snapshots and an in-process watcher. Every successful integration
   records architecture atomically before publishing. Added the private-safe `text_stats`

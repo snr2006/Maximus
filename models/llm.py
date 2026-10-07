@@ -66,7 +66,8 @@ TOOL_PROMPT = (
     "force quit when the user explicitly asks. Tier-2 play_media requires query and platform "
     "(youtube, youtube music, spotify, apple music); honor explicit platform requests. "
     "Pass raw targets, never invent a domain or URL-encode queries yourself. "
-    "smart_open is a legacy compatibility tool; prefer open_url for websites and play_media for media. Prefer open_target for local apps/files/folders; "
+    "smart_open is a legacy compatibility tool; prefer open_url for websites and play_media for media. "
+    "Prefer open_mac_app for desktop software and open_target for local files/folders; "
     "use open_new_tab only for an explicitly empty Google Chrome tab. "
     "Use search_web for Tier-3 internet research and fetch_web_info to read a specific URL. After using "
     "tools, answer in plain natural language. Never invent tool output. Local OPEN tools "
@@ -121,10 +122,26 @@ FINAL_REPLY_PROMPT = (
     "use: Done. I've taken care of that. Explain failures naturally, without claiming success."
 )
 
+MAC_INTENT_PROMPT = (
+    "UNIVERSAL MAC CONTROL & INTENT DISAMBIGUATION: You are deeply integrated into macOS. "
+    "Distinguish local apps, websites and internet research. If the user asks to open a website, "
+    "online portal or web brand (for example 'open nykaa', 'open youtube', 'open steam website'), "
+    "use open_url with the brand/domain, omitting the word website. If they ask to open local desktop "
+    "software (for example 'open visual studio', 'open camera', 'launch discord', 'open Steam app'), "
+    "immediately invoke open_mac_app; its backend scans installed apps and resolves aliases/typos. "
+    "Do not invent installed-app names or substitute an online site for a missing desktop app. "
+    "Explicit app/desktop/launch wording selects local software; explicit website/URL wording selects "
+    "open_url, even if a corresponding desktop app exists. General knowledge remains Tier 1; "
+    "internet information/research is Tier 3 and uses search_web, or fetch_web_info for a specific site. "
+    "Use control_mac_system for explicitly requested dark/light mode or Mac sleep. "
+    "The existing master-volume lock is unchanged: do not change volume with this or any other tool. "
+    "Keep named media on play_media with its exact platform, and local files/folders on open_target."
+)
+
 SYSTEM_PROMPT = (
     f"{IDENTITY_PROMPT} The configured local language-model backend is {MODEL}, served "
     f"by Ollama. {THREE_TIER_PROMPT} {PERSONA_PROMPT} {CLARIFICATION_PROMPT} {TOOL_PROMPT} "
-    f"{MEMORY_PROMPT} {CHROME_PROMPT} {FINAL_REPLY_PROMPT}"
+    f"{MEMORY_PROMPT} {CHROME_PROMPT} {FINAL_REPLY_PROMPT} {MAC_INTENT_PROMPT}"
 )
 
 # Set from the voice listener thread when a deactivation phrase is heard, so an

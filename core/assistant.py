@@ -10,7 +10,7 @@ from utils.features import get_feature_snapshot, pin_features
 from memory.db import init_db, get_recent_history
 from memory.memory_manager import init_memory_bank, recall_facts
 from models.llm import SYSTEM_PROMPT, OllamaError, query_ollama
-from utils.mac_automation import BROWSER_ALIASES, KNOWN_WEB_APPS, normalize_media_platform
+from utils.mac_automation import BROWSER_ALIASES, KNOWN_WEB_APPS, app_launch_hint, normalize_media_platform, resolve_mac_app
 from utils.tools import AVAILABLE_TOOLS, execute_tool_call
 from utils.memory import add_message, ensure_default_session, get_session, is_incognito_session, private_context
 
@@ -30,6 +30,25 @@ REQUEST_PREFIX = r"^\s*(?:(?:maximus|hey|hi)[,\s]+)?(?:(?:can|could|would|will) 
 
 def _request_text(text: str) -> str:
     return re.sub(REQUEST_PREFIX, "", text.strip(), flags=re.I).strip(" .!?").casefold()
+
+
+def _requested_mac_system_action(text: str) -> str | None:
+    """Permit the new system-control interface only for a current explicit action."""
+    request = _request_text(text)
+    if re.fullmatch(r"(?:(?:put|send) (?:(?:my|the|this) )?(?:mac|computer|system) to sleep|"
+                    r"(?:sleep|suspend) (?:(?:my|the|this) )?(?:mac|computer|system))", request):
+        return "sleep"
+    match = re.fullmatch(r"(enable|disable|toggle|turn on|turn off|switch to|set|change to) "
+                         r"(?:the )?(dark|light) (?:mode|appearance)", request)
+    if not match:
+        return None
+    verb, mode = match.groups()
+    if verb == "toggle":
+        return "toggle_dark_mode"
+    dark = mode == "dark"
+    if verb in {"disable", "turn off"}:
+        dark = not dark
+    return "dark_mode" if dark else "light_mode"
 
 
 def _local_search_kind(text: str) -> str | None:
@@ -88,6 +107,18 @@ def _browser_tool_allowed(name: str, arguments: dict | str, tier: int) -> bool:
     """Enforce the advertised browser tier, including obvious hybrid-tool bypasses."""
     if name in BROWSER_TOOLS:
         return name in TIER_BROWSER_TOOLS[tier]
+    if name == "open_mac_app":
+        if isinstance(arguments, str):
+            try:
+                arguments = json.loads(arguments)
+            except (ValueError, TypeError):
+                return True
+        target = arguments.get("app_name", "") if isinstance(arguments, dict) else ""
+        if isinstance(target, str) and target.strip():
+            names = (target, resolve_mac_app(target))
+            if any(re.sub(r"[^a-z0-9]+", "", value.casefold().removesuffix(".app")) in BROWSER_ALIASES for value in names):
+                return tier == 2
+        return True  # This native-only tool cannot open a URL or use a web fallback.
     if name not in {"open_target", "open_app"}:
         return True
     if isinstance(arguments, str):
@@ -119,9 +150,9 @@ def _browser_tool_allowed(name: str, arguments: dict | str, tier: int) -> bool:
             web_target = bool(re.match(r"^(?:[^\s/?#]+\.)+[a-z]{2,63}(?::\d+)?(?:[/?#]|$)", target, re.I))
     return not web_target or tier == 2
 
-OPEN_TOOLS = {"smart_open", "open_url", "open_target", "open_app", "open_new_tab"}
+OPEN_TOOLS = {"smart_open", "open_url", "open_target", "open_app", "open_mac_app", "open_new_tab"}
 ACTION_TOOLS = OPEN_TOOLS | {"search_web", "fetch_web_info", "control_media",
-                             "play_media", "close_app_or_window", "install_or_update_app", "run_shell_command"}
+                             "play_media", "control_mac_system", "close_app_or_window", "install_or_update_app", "run_shell_command"}
 EMPTY_REPLY_FALLBACK = "Done. I've taken care of that."
 PLATFORM_LABELS = {"youtube": "YouTube", "youtube music": "YouTube Music",
                    "spotify": "Spotify", "apple music": "Apple Music"}
@@ -321,9 +352,11 @@ class MaximusAssistant:
                  context: list[dict] | None = None) -> str:
         saved_facts = "Personal memory is disabled for this temporary chat." if incognito else recall_facts(user_input)
         tier = classify_web_intent(user_input)
+        system_action = _requested_mac_system_action(user_input)
         features = get_feature_snapshot()
         tools = [tool for tool in AVAILABLE_TOOLS
                  if _browser_tool_allowed(tool["function"]["name"], {}, tier)
+                 and (tool["function"]["name"] != "control_mac_system" or system_action is not None)
                  and not (incognito and tool["function"]["name"] in {"remember_fact", "recall_facts"})]
         tools += features.schemas(tier, incognito)
         messages: list[dict[str, Any]] = [
@@ -355,6 +388,8 @@ class MaximusAssistant:
         action_required = tier in (2, 3) or (bool(ACTION_REQUEST.search(user_input))
                                            and _local_search_kind(user_input) != "knowledge")
         media_request = tier == 2 and re.match(r"(?:play|start playing|watch|listen to)\b", _request_text(user_input))
+        launch_hint = (app_launch_hint(re.sub(REQUEST_PREFIX, "", user_input.strip(), flags=re.I))
+                       if tier == 2 and not media_request else None)
         expected_tools = None
         if tier == 2:
             expected_tools = {"play_media"} if media_request else OPEN_TOOLS
@@ -416,6 +451,24 @@ class MaximusAssistant:
                     function = call.get("function", {})
                     name = function.get("name", "")
                     arguments = function.get("arguments") or {}
+                    if launch_hint and name in {"open_mac_app", "open_app", "open_target", "open_url", "smart_open"}:
+                        kind, target, strict_local = launch_hint
+                        try:
+                            parsed = json.loads(arguments) if isinstance(arguments, str) else arguments
+                        except (ValueError, TypeError):
+                            parsed = None
+                        if isinstance(parsed, dict):
+                            requested = parsed.get("app_name", parsed.get("target", parsed.get("url", parsed.get("query", ""))))
+                            # Preserve native path/file tools, and media intents on legacy URL APIs.
+                            native_path = isinstance(requested, str) and requested.startswith(("/", "~", "./", "../"))
+                            if not native_path and parsed.get("intent", "website") == "website":
+                                if kind == "website" and name in {"open_mac_app", "open_app", "open_target"}:
+                                    name, arguments = "open_url", {"url": target}
+                                elif kind == "native" and (name in {"open_url", "smart_open"} or
+                                        (name in {"open_app", "open_target"} and (strict_local or
+                                         (isinstance(requested, str) and resolve_mac_app(requested).casefold() != requested.casefold())))):
+                                    name, arguments = "open_mac_app", {"app_name": target}
+                                function["name"], function["arguments"] = name, arguments
                     if media_request and name in {"play_media", "open_url", "smart_open"}:
                         # Also upgrade old media calls without breaking the public
                         # website APIs. The current request owns the platform choice.
@@ -435,9 +488,15 @@ class MaximusAssistant:
                             arguments = {"query": query, "platform": _requested_media_platform(user_input)}
                             function["name"] = name
                             function["arguments"] = arguments
+                    if name == "control_mac_system" and system_action is not None:
+                        arguments = {"action": system_action}
+                        function["arguments"] = arguments
                     allowed = _browser_tool_allowed(name, arguments, tier)
+                    system_allowed = name != "control_mac_system" or system_action is not None
                     if not allowed:
                         result = f"Error: browser tool '{name}' is forbidden in Tier {tier}. Follow the active intent tier."
+                    elif not system_allowed:
+                        result = "Error: system controls require an explicit action in the current request."
                     elif incognito and name in {"remember_fact", "recall_facts"}:
                         result = "Error: personal memory is disabled in Incognito Mode."
                     elif features.policy_error(name, tier, incognito):
@@ -446,7 +505,7 @@ class MaximusAssistant:
                         result = execute_tool_call(name, arguments)
                     # A forbidden call is not execution evidence and must not replace
                     # a subsequent valid local explanation with a policy error.
-                    if (allowed and not (incognito and name in {"remember_fact", "recall_facts"})
+                    if (allowed and system_allowed and not (incognito and name in {"remember_fact", "recall_facts"})
                             and not features.policy_error(name, tier, incognito)):
                         action_results.append((name, result))
                     messages.append({"role": "tool", "content": result, "tool_name": name})

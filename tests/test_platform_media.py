@@ -27,7 +27,8 @@ class PlatformRouterTests(unittest.TestCase):
         schemas = {item["function"]["name"]: item["function"] for item in tools.AVAILABLE_TOOLS}
         self.assertEqual(set(schemas), {"play_media", "smart_open", "open_target", "remember_fact", "recall_facts",
                                        "get_system_status", "run_shell_command", "control_media", "open_app", "open_url",
-                                       "open_new_tab", "search_web", "fetch_web_info", "close_app_or_window", "install_or_update_app"})
+                                       "open_new_tab", "search_web", "fetch_web_info", "close_app_or_window", "install_or_update_app",
+                                       "open_mac_app", "control_mac_system"})
         parameters = schemas["play_media"]["parameters"]
         self.assertEqual(parameters["required"], ["query", "platform"])
         self.assertEqual(set(parameters["properties"]), {"query", "platform"})

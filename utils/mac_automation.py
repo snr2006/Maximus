@@ -1,4 +1,5 @@
 import configparser
+import difflib
 import json
 import logging
 import os
@@ -147,6 +148,118 @@ KNOWN_WEB_APPS = {
 }
 
 
+def _mac_app_directories() -> tuple[str, ...]:
+    return ("/Applications", "/System/Applications", "/System/Applications/Utilities",
+            os.path.expanduser("~/Applications"), "/System/Library/CoreServices")
+
+
+def _scan_mac_apps() -> dict[str, str]:
+    installed_apps = {}
+    for directory in _mac_app_directories():
+        try:
+            for item in sorted(os.listdir(directory)):
+                if item.casefold().endswith(".app") and os.path.isdir(os.path.join(directory, item)):
+                    clean_name = item[:-4]
+                    installed_apps.setdefault(clean_name.casefold(), clean_name)
+        except OSError:
+            continue  # An unavailable directory must not stop the other lookups.
+    return installed_apps
+
+
+def resolve_mac_app(user_query: str) -> str:
+    """Resolve actual installed bundle names afresh; never fuzzy-match a website."""
+    if not isinstance(user_query, str) or not user_query.strip():
+        return user_query
+    query = user_query.strip()
+    if query.casefold().endswith(".app"):
+        query = query[:-4].strip()
+    installed_apps = _scan_mac_apps()
+    query_lower = query.casefold()
+    if query_lower in installed_apps:
+        return installed_apps[query_lower]
+    aliases = {"camera": "Photo Booth", "settings": "System Settings",
+               "code": "Visual Studio Code", "vscode": "Visual Studio Code"}
+    if query_lower in aliases:
+        return installed_apps.get(aliases[query_lower].casefold(), aliases[query_lower])
+    # Brand-only web requests and URL/domain strings are not app misspellings.
+    if (_normalise_web_app_name(query) in KNOWN_WEB_APPS or _website_app_query(query)):
+        return user_query
+    matches = difflib.get_close_matches(query_lower, installed_apps, n=1, cutoff=0.5)
+    return installed_apps[matches[0]] if matches else user_query
+
+
+def _website_app_query(query: str) -> bool:
+    return bool(URL_SCHEME_PATTERN.match(query) or query.startswith("//")
+                or re.search(r"\b(?:website|web\s*site|online portal)\b", query, re.I)
+                or (not query.casefold().endswith(".app") and
+                    re.match(r"^(?:[^\s/?#]+\.)+[a-z]{2,63}(?::\d+)?(?:[/?#]|$)", query, re.I)))
+
+
+def app_launch_hint(request: str) -> tuple[str, str, bool] | None:
+    """Disambiguate an explicit launch only; knowledge/media/research stay untouched."""
+    match = re.match(r"(open|launch|go to|visit|browse)\s+(.+)$", request.strip(), re.I)
+    if not match:
+        return None
+    target = match[2].strip()
+    if len(target) > 1 and (target[0], target[-1]) in {('"', '"'), ("'", "'"), ('`', '`')}:
+        target = target[1:-1].strip()
+    # Existing path/file handling belongs to open_target, including .app paths.
+    if target.startswith(("/", "~", "./", "../")) and not target.startswith("//"):
+        return None
+    try:
+        if Path(target).exists():
+            return None
+    except (OSError, ValueError):
+        pass
+    if _website_app_query(target):
+        target = re.sub(r"\s+(?:website|web\s*site|online portal)[.!?]*$", "", target, flags=re.I)
+        return "website", target, False
+    native = bool(match[1].casefold() == "launch" or
+                  re.search(r"\s+(?:app|application|desktop(?: app| software)?)[.!?]*$", target, re.I))
+    if native:
+        target = re.sub(r"\s+(?:app|application|desktop(?: app| software)?)[.!?]*$", "", target, flags=re.I)
+        return "native", target, True
+    key = _normalise_web_app_name(target)
+    if key in KNOWN_WEB_APPS:
+        # Dual desktop/web products retain their existing native exact-match path.
+        web_only = {"nykaa", "youtube", "youtubemusic", "gmail", "googlecalendar", "googledocs",
+                    "googledrive", "facebook", "instagram", "linkedin", "netflix", "messenger"}
+        if key not in web_only and target.casefold() in _scan_mac_apps():
+            return "native", target, False
+        return "website", target, False
+    resolved = resolve_mac_app(target)
+    if (key in BROWSER_ALIASES or key in {"camera", "settings", "code", "vscode"}
+            or resolved != target or target.casefold().removesuffix(".app") in _scan_mac_apps()):
+        return "native", target, False
+    return None
+
+
+def control_mac_system(action: str) -> str:
+    """Supported environment controls only; preserve the permanent volume lock."""
+    if not isinstance(action, str):
+        return "Error: enter a supported system action."
+    action = action.strip().casefold()
+    if "volume" in action or action in {"mute", "unmute"}:
+        return "Error: master-volume changes are disabled. Use the Mac's volume controls manually."
+    scripts = {
+        "dark_mode": 'tell application "System Events" to tell appearance preferences to set dark mode to true',
+        "light_mode": 'tell application "System Events" to tell appearance preferences to set dark mode to false',
+        "toggle_dark_mode": ('tell application "System Events"\n'
+                             'tell appearance preferences to set dark mode to not (dark mode)\nend tell'),
+        "sleep": 'tell application "System Events" to sleep',
+    }
+    if action not in scripts:
+        return "Error: unsupported system action."
+    try:
+        result = _osascript(scripts[action])
+    except OSError:
+        return "Error: macOS system automation is unavailable."
+    if result.returncode != 0:
+        return "Error: macOS could not complete the system action. " + _clean_output(result)
+    return {"dark_mode": "Success: Dark mode enabled.", "light_mode": "Success: Light mode enabled.",
+            "toggle_dark_mode": "Success: Appearance mode toggled.", "sleep": "Success: Mac sleep requested."}[action]
+
+
 def _osascript(script: str, language: str = "AppleScript") -> subprocess.CompletedProcess[str]:
     args = [OSASCRIPT_BINARY, "-l", language, "-e", script]
     try:
@@ -272,7 +385,7 @@ def _open_with_system(app_name: str) -> str | None:
     """Launch an application with LaunchServices, returning an error when it fails."""
     try:
         result = subprocess.run(
-            [OPEN_BINARY, "-a", app_name], capture_output=True, text=True, timeout=OPEN_TIMEOUT
+            [OPEN_BINARY, "-a", app_name], capture_output=True, text=True, timeout=OPEN_TIMEOUT, check=False
         )
     except subprocess.TimeoutExpired:
         return f"Error: opening '{app_name}' timed out."
@@ -917,7 +1030,32 @@ def _open_web_fallback(app_name: str, local_error: str) -> str:
     return f"Error: local opening and web search failed for '{app_name}'. {local_error} {result}"
 
 
-def open_app(app_name: str) -> str:
+def open_mac_app(app_name: str) -> str:
+    """Fuzzy-resolve local software without ever falling back to an online site."""
+    if not isinstance(app_name, str):
+        return "Error: enter a local application name."
+    app_name = app_name.strip()
+    error = _app_name_error(app_name)
+    if error:
+        return error
+    if _website_app_query(app_name):
+        return "Error: this is a website request; use open_url in Google Chrome."
+    resolved_app = resolve_mac_app(app_name)
+    if _is_browser_name(app_name) or _is_browser_name(resolved_app):
+        resolved_app = DEFAULT_BROWSER
+    # Keep LaunchServices, exact Spotlight lookup and foreground verification.
+    try:
+        result = open_app(resolved_app, local_only=True)
+    except OSError:
+        return "Error: local application automation is unavailable."
+    prefix = "Opened and activated "
+    if result.startswith(prefix):
+        actual_name = result[len(prefix):].removesuffix(".")
+        return f"Success: Opened {actual_name}."
+    return result
+
+
+def open_app(app_name: str, *, local_only: bool = False) -> str:
     """Open locally first, then transparently use a mapped site or web search.
 
     This is the terminal point for ordinary app requests: callers never need to decide
@@ -959,7 +1097,7 @@ def open_app(app_name: str) -> str:
         else:
             local_error = launch_error
 
-    return _open_web_fallback(app_name, local_error)
+    return local_error if local_only else _open_web_fallback(app_name, local_error)
 
 
 def _quit_app(target: str, force: bool) -> str:

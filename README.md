@@ -527,7 +527,7 @@ core/assistant.py        MaximusAssistant: commands → LLM + tool-calling loop 
 core/commands.py         Built-in commands
 models/llm.py            SYSTEM_PROMPT, streaming query_ollama(), unload_model()
 utils/tools.py           Tool schemas (AVAILABLE_TOOLS), system tools, execute_tool_call()
-utils/mac_automation.py  Media, app launching, URL opening, closing, app install/update
+utils/mac_automation.py  Dynamic app scanner, native/system tools, media, URLs and installation
 voice/stt.py             Mic capture, Whisper STT, fuzzy wake/sleep matching
 utils/memory.py          Session CRUD, isolated history, and legacy migration
 memory/db.py             SQLite connection and backwards-compatible memory API
@@ -574,6 +574,45 @@ friendly failure instead. A model disconnect after execution retains a natural c
 of the actual launch/search. Verified
 replies are then saved and delivered through the usual saved/Incognito pipeline.
 
+### Universal Dynamic App Scanner
+
+Use **“open visual studio”**, **“open camera”**, **“open settings”**, or
+**“launch Discord”** for local desktop software. `open_mac_app(app_name)` scans actual
+`.app` directories on every request: `/Applications`, `/System/Applications`, its
+Utilities folder, `~/Applications`, and CoreServices for Finder. It checks exact names,
+then camera/settings/code/vscode aliases, then installed-app fuzzy matches (cutoff 0.5).
+It sees new/removed apps immediately; no catalog cache or large app-name map is maintained.
+Inaccessible directories and ordinary files named `.app` are skipped.
+
+The opener uses explicit `/usr/bin/open -a`, exact Spotlight fallback and existing
+foreground checks. It returns a truthful error when a desktop app cannot be launched,
+without replacing it with a website. Existing `open_app` and `open_target` APIs remain
+compatible; files and folders keep their original path handling. Browser names always
+force Google Chrome, including fuzzy matches.
+
+Use **“open nykaa”**, **“open youtube”**, or **“open Steam website”** for online sites:
+these use `open_url` in Chrome and are excluded from app fuzzy matching. Explicit
+**launch/app/desktop** wording selects software; **website/URL** wording selects the
+web even if its desktop client is installed. Installed dual desktop/web products retain
+native exact matching when opened by name. The assistant corrects app/site tool mix-ups
+before execution. Knowledge stays Tier 1; internet research and site reading stay Tier 3.
+Named songs and videos continue through the existing platform-aware `play_media` tool.
+
+`control_mac_system(action)` handles explicitly requested `dark_mode`, `light_mode`,
+`toggle_dark_mode`, and `sleep` with fixed AppleScript. Mac sleep is separate from
+Maximus standby. The tool is advertised and accepted only for an explicit current
+request; tutorials and saved context cannot trigger it, and the current request controls
+the action even if the model supplies a different argument. Automation/permission errors
+stay nonfatal. **System-volume changes remain disabled**, including invented volume/mute calls; use macOS volume controls.
+No appearance, sleep, media or audio action was executed during verification.
+
+Checks: **197 Python regressions**, **nine frontend privacy checks**, standalone
+mocked automation, and compile-only verification of the four system scripts pass.
+Nine real Ollama routing checks also pass with every tool action intercepted. The
+silent daemon was restarted, and the live web-to-Unix Incognito check stored no data.
+The native window, Unix IPC, Incognito amnesia, hot reload, neutral persona, YouTube
+backend and rotating logs remain intact. No dependency or database migration is required.
+
 ### Tools
 
 | Tool | What it does |
@@ -584,6 +623,8 @@ replies are then saved and delivered through the usual saved/Incognito pipeline.
 | `play_media` | Named content with required query/platform; direct YouTube/YouTube Music links or native Spotify/Music searches |
 | `smart_open` | Compatibility router for direct sites and backend-resolved YouTube watch links |
 | `open_target` | Opens an app/local path/URL; every web/browser path uses Chrome |
+| `open_mac_app` | Live installed-app exact/alias/fuzzy resolution; native-only launch with no website fallback |
+| `control_mac_system` | Explicit dark/light/toggle appearance or Mac sleep; system volume remains disabled |
 | `open_app` | Launches a local app; browser names and web fallbacks exclusively use Chrome |
 | `open_url` | Tier-2 websites; legacy optional music/video intent remains compatible |
 | `open_new_tab` | Opens a blank Google Chrome tab |
@@ -984,6 +1025,7 @@ the model immediately. It never raises: if Ollama isn't reachable it just return
 - Clarification rules, tool guidance and final replies: `CLARIFICATION_PROMPT` /
   `TOOL_PROMPT` / `FINAL_REPLY_PROMPT` in `models/llm.py`
 - Shell allowlist: `SAFE_COMMANDS` in `utils/tools.py`
+- Live app directories, aliases, fuzzy matching and fixed system controls: `utils/mac_automation.py`
 - Timeouts, browser and terminal lists: top of `utils/mac_automation.py`
 - Idle timer, voice alert, conversation logging: top of `app/main.py`
 - Wake/sleep phrases, match threshold (0.65), echo filter, Whisper model, audio gating
@@ -1028,7 +1070,7 @@ services are strictly silent. Phase 14 pacing regressions and the master-volume 
 remain in place for optional voice runs. Next development work is configurable retention
 for saved sessions and a separate, explicit policy for durable personal facts.
 Strict Incognito amnesia, restart-safe rotation, Wi-Fi-independent IPC recovery, and
-the native macOS desktop chat client are complete.
+the native macOS desktop chat client, dynamic app scanner and app/site routing are complete.
 Manual voice latency and native Dock notification acceptance remain
 optional follow-ups outside silent operation.
 
