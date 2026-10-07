@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install/reload or uninstall silent daemon, web, and watcher LaunchAgents."""
+"""Install/reload silent daemon/web agents; feature watching runs in the daemon."""
 
 import argparse
 import os
@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parent.parent
 SERVICES = {
     "com.maximus.assistant": "start_background.sh",
     "com.maximus.web": "start_web.sh",
-    "com.maximus.dev-watch": "start_watch.sh",
 }
+RETIRED_SERVICES = ("com.maximus.dev-watch",)
 
 
 def service_config(label: str, wrapper: str) -> dict:
@@ -76,11 +76,18 @@ def main() -> None:
             path = ROOT / "scripts" / wrapper
             path.chmod(path.stat().st_mode | 0o111)
             (generated / f"{label}.plist").write_bytes(plistlib.dumps(service_config(label, wrapper)))
+        for label in RETIRED_SERVICES:
+            (generated / f"{label}.plist").unlink(missing_ok=True)
         if args.generate_only:
             print(f"Generated LaunchAgents in {generated}")
             return
         target.mkdir(parents=True, exist_ok=True)
-    # Stop the watcher first so installation cannot race a source-triggered restart.
+    # Retire the old process-restart watcher. New capability imports run in RAM
+    # inside the assistant and never kickstart a LaunchAgent.
+    for label in RETIRED_SERVICES:
+        subprocess.run(["/bin/launchctl", "bootout", f"{domain}/{label}"], capture_output=True, check=False)
+        (target / f"{label}.plist").unlink(missing_ok=True)
+        (generated / f"{label}.plist").unlink(missing_ok=True)
     for label in reversed(SERVICES):
         subprocess.run(["/bin/launchctl", "bootout", f"{domain}/{label}"], capture_output=True, check=False)
     for label in SERVICES:

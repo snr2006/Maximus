@@ -1,5 +1,5 @@
 #!/bin/bash
-# Stop and remove all three local Maximus LaunchAgents; preserve data and logs.
+# Remove daemon/web and legacy watcher jobs; preserve local data and logs.
 set -eu
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"

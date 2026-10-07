@@ -440,12 +440,12 @@ def test_hard_mute(failures: list[str]) -> None:
 
     _fail(
         failures,
-        main.DEEP_SLEEP_REPLY == "Entering background standby, Boss.",
+        main.DEEP_SLEEP_REPLY == "Entering background standby.",
         f"sleep cue is {main.DEEP_SLEEP_REPLY!r}",
     )
     _fail(
         failures,
-        main.MUTE_REPLY == "Microphone completely disabled, Boss.",
+        main.MUTE_REPLY == "Microphone completely disabled.",
         f"mute cue is {main.MUTE_REPLY!r}",
     )
 

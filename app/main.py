@@ -25,6 +25,7 @@ from models.llm import (
 from utils.ipc import TextIpcServer
 from utils import tts
 from utils.logging_config import setup_service_logging
+from utils.features import start_feature_runtime, stop_feature_runtime
 from voice.stt import ACTIVATE, DEACTIVATE, MUTE, classify_trigger, resolve_whisper_repo
 
 
@@ -33,9 +34,9 @@ WARNING_GRACE_PERIOD_SECONDS = 60
 ENABLE_VOICE_ALERT = False
 IDLE_CHECK_INTERVAL_SECONDS = 30
 
-ACTIVATION_REPLY = "At your service, Sire."
-DEEP_SLEEP_REPLY = "Entering background standby, Boss."
-MUTE_REPLY = "Microphone completely disabled, Boss."
+ACTIVATION_REPLY = "Ready to help."
+DEEP_SLEEP_REPLY = "Entering background standby."
+MUTE_REPLY = "Microphone completely disabled."
 
 # Set by scripts/start_background.sh. There is no terminal to prompt when running under
 # launchd, so the idle timer frees the model and waits for a wake phrase instead of
@@ -534,12 +535,16 @@ def start_silent_daemon() -> None:
 def start() -> None:
     # Any path that sets the cancel flag also kills audio, even if it forgets tts.stop().
     tts.bind_cancel_flag(cancel_generation_flag)
-    if SILENT_MODE and DAEMON_MODE:
-        start_silent_daemon()
-    elif "--voice" in sys.argv and not SILENT_MODE:
-        start_voice()
-    else:
-        start_text()
+    start_feature_runtime()
+    try:
+        if SILENT_MODE and DAEMON_MODE:
+            start_silent_daemon()
+        elif "--voice" in sys.argv and not SILENT_MODE:
+            start_voice()
+        else:
+            start_text()
+    finally:
+        stop_feature_runtime()
 
 
 if __name__ == "__main__":

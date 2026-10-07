@@ -159,7 +159,7 @@ class ConversationalLoopTests(unittest.TestCase):
         receipt = media_result("youtube music")
         with (patch.object(assistant_module, "query_ollama", side_effect=generate),
               patch.object(assistant_module, "execute_tool_call", return_value=receipt)):
-            self.assertEqual(self.answer("Play 500 Miles on YouTube Music"), reply)
+            self.assertEqual(self.answer("Play 500 Miles on YouTube Music"), reply.replace(", Boss", ""))
         self.assertEqual(len(snapshots), 2)
         self.assertEqual(snapshots[-1][-1], {"role": "tool", "tool_name": "play_media", "content": receipt})
 
@@ -220,7 +220,7 @@ class ConversationalLoopTests(unittest.TestCase):
     def test_disconnect_after_execution_keeps_a_friendly_truthful_receipt(self):
         with (patch.object(assistant_module, "query_ollama", side_effect=[tool_call(), llm.OllamaError("offline")]),
               patch.object(assistant_module, "execute_tool_call", return_value=media_result("spotify", "search_opened"))):
-            self.assertEqual(self.answer("Play 500 Miles on Spotify"), "I've opened a search for 500 Miles in Spotify for you, Sire.")
+            self.assertEqual(self.answer("Play 500 Miles on Spotify"), "I've opened a search for 500 Miles in Spotify.")
 
     def test_unrelated_tool_and_empty_response_cannot_confirm_media(self):
         with (patch.object(assistant_module, "query_ollama", side_effect=[tool_call("get_system_status"), {"content": ""}, {"content": ""}]),

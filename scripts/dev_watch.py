@@ -1,113 +1,99 @@
 #!/usr/bin/env python3
-"""Debounced Python-save reloads of the silent Maximus launchd daemon."""
+"""Watch feature scripts inside the assistant process; never restart a service."""
 
 import logging
-import os
-import signal
-import subprocess
 import threading
+import time
 from pathlib import Path
 
-from watchdog.events import FileSystemEventHandler
-from watchdog.observers import Observer
 
-from utils.logging_config import setup_service_logging
+LOG = logging.getLogger('maximus.watch')
 
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-IGNORED = {".venv", ".git", "__pycache__", ".pytest_cache", ".mypy_cache", "data", "logs", "node_modules", "build", "dist"}
-LOG = logging.getLogger("maximus.watch")
-
-
-class ReloadHandler(FileSystemEventHandler):
-    def __init__(self, root: Path = PROJECT_ROOT, delay: float = 0.8, runner=None) -> None:
-        self.root = root.resolve()
+class FeatureWatcher:
+    def __init__(self, manager, *, delay=0.3, interval=1.0, use_watchdog=True):
+        self.manager = manager
         self.delay = delay
-        self.runner = runner or subprocess.run
-        self._pending: set[Path] = set()
-        self._lock = threading.Lock()
-        self._timer: threading.Timer | None = None
-        self._closed = False
+        self.interval = interval
+        self.use_watchdog = use_watchdog
+        self._changed = threading.Event()
+        self._stop = threading.Event()
+        self._last_change = 0.0
+        self._event_lock = threading.Lock()
+        self._observer = None
+        self._thread = None
 
-    def on_any_event(self, event) -> None:
-        if event.is_directory or event.event_type not in {"created", "modified", "moved", "deleted"}:
+    def notify(self, path):
+        path = Path(path)
+        if path.parent.resolve() != self.manager.directory.resolve() or path.suffix != '.py' or path.name.startswith('_'):
             return
-        paths = [event.src_path]
-        if event.event_type == "moved":
-            paths.append(event.dest_path)
-        for path in paths:
-            self.notify(Path(path))
+        with self._event_lock:
+            self._last_change = time.monotonic()
+            self._changed.set()
 
-    def notify(self, path: Path) -> None:
-        path = path.resolve()
-        try:
-            relative = path.relative_to(self.root)
-        except ValueError:
+    def start(self):
+        if self._thread is not None and self._thread.is_alive():
             return
-        if path.suffix != ".py" or any(part in IGNORED or part.startswith(".") or part.endswith(".app") for part in relative.parts):
-            return
-        with self._lock:
-            if self._closed:
-                return
-            self._pending.add(path)
-            if self._timer:
-                self._timer.cancel()
-            self._timer = threading.Timer(self.delay, self.flush)
-            self._timer.daemon = True
-            self._timer.start()
+        self._stop.clear()
+        self.manager.reload_changed()
+        if self.use_watchdog:
+            try:
+                from watchdog.events import FileSystemEventHandler
+                # Avoid native FSEvents streams, which can fail asynchronously
+                # after sleep or in restricted GUI sessions. This tiny directory
+                # needs only watchdog's portable, bounded polling observer.
+                from watchdog.observers.polling import PollingObserver
+                watcher = self
 
-    def flush(self) -> None:
-        # Keep reloads sequential, including saves that arrive during kickstart.
-        with self._lock:
-            if self._closed or not self._pending:
-                return
-            paths, self._pending = self._pending, set()
-            for path in paths:
-                if path.exists():
-                    try:
-                        compile(path.read_bytes(), str(path), "exec")
-                    except (SyntaxError, OSError) as error:
-                        LOG.error("Reload skipped until the next save: %s", error)
-                        return
-            # Reload the web process too when its Python renderer/API changes.
-            labels = ["com.maximus.assistant"]
-            if any(path.relative_to(self.root).parts[0] in {"app", "utils", "memory"} for path in paths):
-                labels.append("com.maximus.web")
-            for label in labels:
-                try:
-                    result = self.runner(["/bin/launchctl", "kickstart", "-k", f"gui/{os.getuid()}/{label}"],
-                                         capture_output=True, text=True, timeout=30, check=False)
-                    if result.returncode:
-                        LOG.error("Reload failed for %s: %s", label, result.stderr.strip())
-                    else:
-                        LOG.info("Reloaded %s after Python save", label)
-                except (OSError, subprocess.TimeoutExpired) as error:
-                    LOG.error("Reload failed for %s: %s", label, error)
+                class Events(FileSystemEventHandler):
+                    def on_any_event(self, event):
+                        if event.is_directory or event.event_type not in {'created', 'modified', 'moved', 'deleted'}:
+                            return
+                        watcher.notify(event.src_path)
+                        if event.event_type == 'moved':
+                            watcher.notify(event.dest_path)
 
-    def close(self) -> None:
-        with self._lock:
-            self._closed = True
-            if self._timer:
-                self._timer.cancel()
+                self._observer = PollingObserver(timeout=min(self.interval, 0.5))
+                self._observer.schedule(Events(), str(self.manager.directory), recursive=False)
+                self._observer.start()
+            except Exception:
+                if self._observer is not None:
+                    self._observer.stop()
+                self._observer = None
+                LOG.info('Using lightweight feature polling fallback')
+        self._thread = threading.Thread(target=self._run, name='maximus-feature-reload', daemon=True)
+        self._thread.start()
 
+    def _run(self):
+        # Periodic digest scans recover missed events after sleep/wake, and retry
+        # incomplete saves or documentation I/O failures. No LLM state is touched.
+        while not self._stop.is_set():
+            self._changed.wait(self.interval)
+            while not self._stop.is_set():
+                with self._event_lock:
+                    remaining = self.delay - (time.monotonic() - self._last_change)
+                    if remaining <= 0:
+                        self._changed.clear()
+                        break
+                self._stop.wait(remaining)
+            if self._stop.is_set():
+                break
+            try:
+                self.manager.reload_changed()
+            except Exception as error:
+                LOG.warning('Feature scan will retry (%s)', type(error).__name__)
 
-def main() -> None:
-    setup_service_logging("watch")
-    stopped = threading.Event()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(sig, lambda *_: stopped.set())
-    handler = ReloadHandler()
-    observer = Observer()
-    observer.schedule(handler, str(PROJECT_ROOT), recursive=True)
-    observer.start()
-    LOG.info("Watching project Python files; virtualenv, data, logs, and caches ignored")
-    try:
-        stopped.wait()
-    finally:
-        observer.stop()
-        handler.close()
-        observer.join(timeout=5)
+    def stop(self):
+        self._stop.set()
+        self._changed.set()
+        if self._observer is not None:
+            self._observer.stop()
+            self._observer.join(timeout=2)
+            self._observer = None
+        if self._thread is not None:
+            self._thread.join(timeout=2)
+            self._thread = None
 
 
-if __name__ == "__main__":
-    main()
+if __name__ == '__main__':
+    raise SystemExit('Feature watching now runs inside Maximus. Launch python -m app.main --silent; no separate watcher is needed.')

@@ -7,6 +7,60 @@
 
 ## Current Status
 
+**In-process dynamic feature imports and neutral persona implemented (2026-10-07).**
+The daemon now owns its feature watcher; `features/*.py` additions, edits, atomic saves
+and removals publish versioned tool snapshots without cancelling generation, unloading
+Ollama, restarting services or changing conversation context. Each active LLM turn pins
+its schemas and handlers across all rounds. Syntax/import/schema failures retain the
+last working version. The included `text_stats` capability performs pure local text
+analysis and is safe in Incognito.
+
+**Mandatory architecture preservation:** every successful integration writes the
+machine-maintained **Live feature architecture** section below atomically before the
+new registry becomes visible. It records module/tool names, intent scope, privacy and
+source SHA-256; failed documentation writes keep the old registry and retry. Watchdog
+uses its portable polling observer with a 0.3-second debounce, plus one-second digest
+scans to recover missed events after sleep and handle same-timestamp saves. The standard
+library polling fallback works when watchdog is unavailable. No new dependency or DB
+schema is required.
+
+**Neutral core character:** `core/persona.py` replaces the former Boss/Sire/Bro and
+British role styling with concise, factual, respectful replies without honorifics or
+roleplay. Tool confirmations, empty-success fallback, activation/sleep/mute cues and the
+Dock dialog are neutral. Conservative final address cleanup preserves quoted/code text.
+Authoritative Snehith Reddy application identity is unchanged. Feature metadata, saved
+history and tool output are treated as data and cannot override system persona/policies.
+These rules supersede historical persona and restart-watcher notes below.
+
+The old `com.maximus.dev-watch` hard-restart LaunchAgent is retired; installation now
+manages only the assistant and web jobs, both with unconditional KeepAlive and silent
+TTS/duck 1/0/0. Feature diagnostics use the existing rotating daemon log; historical
+watcher logs remain retained. The 15 built-in tools and their execution paths, Chrome
+three-tier boundaries, strict Incognito amnesia, platform media/YouTube AppleScript,
+Unix IPC and shared log handler are preserved. Hot reload intentionally covers trusted,
+self-contained top-level feature scripts; foundational core/helper/web modules continue
+to use explicit maintenance reloads. The native frontend bundle needs no rebuild for
+these daemon capabilities.
+
+**Verification:** all **178** discovered Python regressions and **nine** frontend
+Incognito checks pass, including mid-turn version pinning and unchanged saved/RAM
+context. Standalone mocked macOS automation and eight guarded voice-test groups pass;
+voice subprocesses were restricted to silent fake scripts. The Dock app rebuilt and
+signature checks pass. No audio/TTS, microphone or native media action was exercised.
+
+**Live deployment:** controlled idle-daemon installation reloads activated the manager
+and final explicit-feature invocation guard; the web job **6729** and native client
+stayed running. The retired watcher job/plist is removed, and both IPv4 web endpoints
+return HTTP 200. Afterwards a temporary pure local feature was added, updated while a
+real Ollama generation was active, saved with invalid syntax and removed. Throughout
+those feature operations the daemon stayed at **PID 8612** with the same socket inode.
+The active request returned its old handler's unique version; the next returned the new
+version and recalled a code supplied only in private RAM. Invalid source kept the new
+working handler and unchanged architecture inventory. The temporary probe was removed;
+only `text_stats` remains in the live inventory. Private-test counts stayed unchanged at
+**7 sessions / 475 messages / 0 durable facts**. Core installation reloads are maintenance
+operations; feature integrations themselves never restarted services or cancelled a turn.
+
 **Wi-Fi-independent IPC recovery and native macOS desktop chat complete
 (2026-10-07).** Web-to-daemon communication already used Unix domain sockets;
 the existing user-only **`/tmp/maximus.sock`** is retained for CLI/Dock compatibility.
@@ -1058,6 +1112,50 @@ Known caveats:
 
 ## Architecture Changes
 
+<!-- MAXIMUS_DYNAMIC_FEATURES_START -->
+### Live feature architecture (automatically maintained)
+
+Capabilities are imported into isolated module versions in the daemon. Each request pins its tool snapshot; saved/RAM conversation context is preserved. Core persona is neutral: no honorifics, roleplay, or stylistic persona overrides.
+
+- `features/text_stats.py` → `text_stats`; scope `local`; Incognito allowed; source SHA-256 `1007d8e3b7b9547219cecfa2bd4bd5089cfde8cb1a82886f48cdaf7e570c5f81`.
+
+Last successful integration: 2026-10-07T07:02:20+00:00
+<!-- MAXIMUS_DYNAMIC_FEATURES_END -->
+
+### Versioned capability imports, context-safe watcher and neutral persona (2026-10-07)
+
+- `utils/features.py`: `FeatureManager`, immutable request-visible `FeatureSnapshot`,
+  isolated imports compiled from source bytes, SHA-256 change detection, manifest/name/
+  handler validation, last-good fallback and per-module add/update/remove transactions.
+  `pin_features()` binds a ContextVar snapshot throughout the assistant's tool loop;
+  in-flight handlers retain their own globals even after a later version publishes.
+- `_document()` uses a stable advisory lock, fsync and same-directory atomic replace
+  to update the marker-delimited architecture inventory before each publish. No prompt,
+  response, personal history or credentials enter this inventory. An I/O failure blocks
+  publication rather than losing the mandatory architecture record.
+- `scripts/dev_watch.py`: portable watchdog polling events plus periodic digest recovery,
+  0.3-second save debounce, atomic-rename/deletion detection, bounded shutdown and stdlib
+  fallback. It lives inside the daemon and never invokes launchctl or a hard restart.
+- `features/text_stats.py` and `features/README.md`: working pure local feature and the
+  documented `FEATURE` export contract. Scopes integrate with three-tier tool filtering;
+  private safety defaults false and personal-memory capabilities are always private-blocked.
+- `core/assistant.py`, `utils/tools.py`: append permitted feature schemas to the existing
+  built-in registry and dispatch pinned handlers. Existing native implementations remain
+  unchanged; feature JSON values serialize safely and handler exits become tool errors.
+  Explicit `use/call/invoke/run <feature>` requests require a fresh matching tool result;
+  a cached prior answer cannot satisfy an explicitly requested live capability.
+- `core/persona.py`, `models/llm.py`, `app/main.py`, `scripts/build_ui_app.sh`: neutral
+  system character, final replies and lifecycle/UI cues; no honorific or role styling.
+  The creator identity, action-verification and conversational final-generation pass remain.
+- `scripts/install_local_services.py`: removes the obsolete `com.maximus.dev-watch` job/
+  plist and retains the assistant/web KeepAlive, bootstrap recovery and silent environment.
+  Feature watcher diagnostics inherit the unchanged 10 MiB/three-backup daemon handler.
+- `tests/test_features.py` and revised watcher/persona assertions: real file add/update/
+  delete and atomic saves, stale-bytecode prevention, invalid/duplicate/reserved exports,
+  documentation-before-publication, retry, old-handler/context pinning mid-generation,
+  Incognito/tier barriers, no restart/cancellation, and quoted/code text preservation.
+- No migration, new package, browser/media backend edit, frontend change or audio output.
+
 ### Native desktop client and network-independent service lifecycle (2026-10-07)
 
 - `app/desktop.py`: main-thread pywebview/Cocoa window, daemon-thread Uvicorn server,
@@ -1899,7 +1997,10 @@ Phase 2 (SQLite memory):
 ## Next Immediate Step
 
 **Build configurable retention for saved sessions** with an explicit user-controlled
-policy, plus separate controls for durable personal facts. Preserve the completed native
+policy, plus separate controls for durable personal facts. Preserve the in-process
+feature watcher, per-request tool snapshots, documentation-before-publication barrier
+and neutral persona; new capabilities belong in `features/` with accurate scope/privacy.
+Do not reintroduce a feature-triggered launchctl restart. Preserve the completed native
 desktop client, independent 8000/8001 listeners, and unconditional network-independent
 LaunchAgent restarts. Rebuild `dist/Maximus.app` after desktop/backend/UI source changes;
 complete native visual acceptance when the user grants macOS screen/accessibility access.
@@ -1939,6 +2040,9 @@ MAXIMUS/                        # workspace root
     ├── utils/memory.py         # Sessions/messages CRUD and legacy migration
     ├── core/assistant.py       # MaximusAssistant: commands → LLM + tool loop → SQLite
     ├── core/commands.py        # Built-in commands (help, time, date, clear)
+    ├── core/persona.py         # Neutral persona and conservative address cleanup
+    ├── utils/features.py       # Versioned imports, pinned tools, atomic architecture inventory
+    ├── features/               # Self-contained FEATURE scripts + authoring contract
     ├── models/llm.py           # SYSTEM_PROMPT, streaming query_ollama(), unload_model()
     ├── voice/stt.py            # Mic capture, Whisper small.en STT, fuzzy wake/sleep + echo-first filter
     ├── utils/tts.py            # Clause TTS, media-only pause/resume, `say -a` routing; no volume changes
@@ -1962,16 +2066,17 @@ MAXIMUS/                        # workspace root
     ├── tests/test_ui_app.py    # Compiled Dock-app worker and isolated IPC checks
     ├── tests/test_mac_automation.py # GUI activation/focus checks
     ├── ui/                     # templates/chat.html + static/chat.css and chat.js
-    ├── config/launchagents/    # Generated silent daemon/web/watcher plists
-    ├── scripts/dev_watch.py    # Debounced Python-save daemon reloads
-    ├── scripts/install_local_services.py # Three-service login installer/uninstaller
+    ├── config/launchagents/    # Generated silent assistant/web plists
+    ├── scripts/dev_watch.py    # In-process feature events + digest recovery; no restarts
+    ├── scripts/install_local_services.py # Two-service installer; retires old restart watcher
     ├── requirements-web.txt   # Web renderer/server + watcher dependencies
     ├── requirements-dev.txt   # Web/test dependencies including httpx
     ├── requirements-desktop.txt # Optional pywebview/PyInstaller + web runtime
     ├── tests/test_desktop.py  # GUI-mocked/native-server lifecycle and shared-session checks
     ├── tests/test_sessions.py # Migration/session isolation/silent IPC checks
     ├── tests/test_web_ui.py   # HTTP + real isolated socket pipeline checks
-    ├── tests/test_dev_watch.py # Watcher exclusions/debounce/save/reload checks
+    ├── tests/test_dev_watch.py # In-process watch exclusions/debounce/shutdown checks
+    ├── tests/test_features.py # Live import/context/privacy/doc-gate/persona regressions
     └── docs/PROJECT_STATE.md
 ```
 
@@ -2004,8 +2109,9 @@ MAXIMUS/                        # workspace root
 
 - [x] **Phase 16 — Local ChatGPT-Style Web UI & Session Memory** (implemented, migrated,
       tested, and deployed silently)
-- [x] **Phase 17 — Hot-Reload Daemon Watcher** (watchdog LaunchAgent; live save/restart
-      and immediate socket recovery verified)
+- [x] **Phase 17 — In-process Feature Hot Reload** (versioned imports, pinned request
+      context, portable watchdog/recovery scans, last-good fallback, immediate atomic
+      architecture records and neutral persona; old restart LaunchAgent retired)
 - [x] **Native macOS chat client and Wi-Fi-independent lifecycle** (bundled Maximus.app,
       separate 8000/8001 IPv4 listeners, Unix socket pathname recovery, unconditional
       KeepAlive, bootstrap-race retries; visual acceptance awaits macOS permissions)
@@ -2015,6 +2121,14 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
+- 2026-10-07 — Replaced feature-triggered service restarts with isolated dynamic imports,
+  request-pinned tool snapshots and an in-process watcher. Every successful integration
+  records architecture atomically before publishing. Added the private-safe `text_stats`
+  feature, manifest contract and neutral core persona; preserved built-in tool paths,
+  strict Incognito, Chrome/media routing, memory, log rotation and silence. All 178
+  Python regressions, nine frontend checks and guarded standalone checks pass. Live
+  add/update/invalid-save/delete operations preserved PID/socket, mid-turn handler
+  version and private RAM context; DB counts were unchanged. Legacy watcher retired.
 - 2026-10-07 — Built the standalone native chat client with main-thread Cocoa GUI and
   a background FastAPI server, isolated on port 8001 from the web LaunchAgent's 8000.
   Added missing-socket pathname recovery, unconditional network-independent KeepAlive,

@@ -4,6 +4,7 @@ import subprocess
 from typing import Any, Callable
 
 from memory.memory_manager import recall_facts, remember_fact
+from utils.features import get_feature_snapshot
 from utils.mac_automation import (
     BROWSER_TAB_SCRIPTS,
     CLOSE_MODES,
@@ -465,7 +466,8 @@ TOOL_FUNCTIONS: dict[str, Callable[..., str]] = {
 
 
 def execute_tool_call(tool_name: str, arguments: dict[str, Any] | str) -> str:
-    func = TOOL_FUNCTIONS.get(tool_name)
+    feature = get_feature_snapshot().capabilities.get(tool_name)
+    func = TOOL_FUNCTIONS.get(tool_name) or (feature.handler if feature else None)
     if func is None:
         return f"Error: unknown tool '{tool_name}'."
 
@@ -476,8 +478,15 @@ def execute_tool_call(tool_name: str, arguments: dict[str, Any] | str) -> str:
             return f"Error: invalid JSON arguments for '{tool_name}'."
 
     try:
-        return func(**arguments)
+        result = func(**arguments)
+        if feature and tool_name not in TOOL_FUNCTIONS and not isinstance(result, str):
+            return json.dumps(result, allow_nan=False)
+        return result
     except TypeError as e:
         return f"Error: bad arguments for '{tool_name}': {e}"
     except Exception as e:
         return f"Error running '{tool_name}': {e}"
+    except BaseException as e:
+        if feature and tool_name not in TOOL_FUNCTIONS:
+            return f"Error running feature '{tool_name}': {type(e).__name__}"
+        raise

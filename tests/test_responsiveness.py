@@ -194,8 +194,8 @@ class LlmLatencyTests(unittest.TestCase):
             command = "Check my system and preferred editor"
             expected_history = db.get_recent_history(5) + [{"role": "user", "content": command}]
             spoken = []
-            self.assertEqual(assistant.process_input(command, spoken.append, modality="voice"), "Sire, all checks finished.")
-            self.assertEqual(spoken, ["Sire, all checks finished."])
+            self.assertEqual(assistant.process_input(command, spoken.append, modality="voice"), "all checks finished.")
+            self.assertEqual(spoken, ["all checks finished."])
             self.assertEqual(len(db.get_recent_history(100)), 22)  # DB retention unchanged.
 
         self.assertEqual(len(requests), assistant_module.MAX_TOOL_ROUNDS + 1)

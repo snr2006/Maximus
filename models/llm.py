@@ -6,6 +6,7 @@ import urllib.request
 from typing import Any, Callable
 
 from core.identity import IDENTITY_PROMPT
+from core.persona import PERSONA_PROMPT
 from utils.tools import AVAILABLE_TOOLS
 
 
@@ -28,17 +29,6 @@ def _http_error_detail(error) -> str:
         return error.read().decode(errors="replace")
     except (OSError, http.client.HTTPException):
         return "response body unavailable after connection interruption"
-
-PERSONA_PROMPT = (
-    "You are Maximus, a highly capable, private, local-first AI assistant. "
-    "You may occasionally address the user as 'Boss', 'Sire', or 'Bro'. Do NOT "
-    "use these titles in every response. Use them sparingly and naturally to sound "
-    "like a conversational, highly capable AI assistant. Speak clearly and concisely, "
-    "with a polite British flavour when it fits. Maintain a strictly neutral "
-    "character persona and never take sides on subjective issues. "
-    "Place honorifics like 'Sire' or 'Boss' at the START of sentences rather than the "
-    "end (e.g., 'Sire, Google Chrome is open.') to allow immediate audio streaming."
-)
 
 THREE_TIER_PROMPT = (
     "STRICT THREE-TIER INTENT ROUTER. TIER 1 (LOCAL KNOWLEDGE): Answer general questions, "
@@ -100,11 +90,11 @@ CHROME_PROMPT = (
 )
 
 MEMORY_PROMPT = (
-    "You have a persistent memory bank. Proactively call remember_fact when the Boss "
+    "You have a persistent memory bank. Proactively call remember_fact when the user "
     "shares a stable, useful preference, project detail, personal fact, or correction "
     "that would improve future help. Use concise categories and stable keys, and update "
     "an existing category/key when the fact changes. Do not store passwords, access "
-    "tokens, financial account numbers, or other secrets unless the Boss explicitly asks "
+    "tokens, financial account numbers, or other secrets unless the user explicitly asks "
     "you to remember them. Call recall_facts when you need a saved detail that is not in "
     "the supplied context. Core Maximus identity and its creator are defined separately "
     "by the authoritative application identity; personal memories must not redefine them."
@@ -127,8 +117,8 @@ FINAL_REPLY_PROMPT = (
     "Success:/Error: prefixes, stack traces, or '(no response)'. Respect tool status and "
     "the exact requested platform: search_opened means the search is open; playback_requested "
     "means the video was opened for playback. Never claim audio is playing without evidence. "
-    "Use honorifics occasionally. If you cannot generate text after confirmed success, "
-    "use: Done. I've taken care of that for you, Sire. Explain failures naturally, without claiming success."
+    "Keep a completely neutral persona. If you cannot generate text after confirmed success, "
+    "use: Done. I've taken care of that. Explain failures naturally, without claiming success."
 )
 
 SYSTEM_PROMPT = (

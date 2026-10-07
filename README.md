@@ -9,8 +9,9 @@ http://127.0.0.1:8000 keeps separate sessions and runs silently by default. Opti
 voice mode listens for spoken wake and sleep phrases with local speech-to-text. Maximus
 unloads the model so your RAM goes back to you — either when you leave it idle or when you tell it to stand down.
 
-Maximus may occasionally call you "Boss", "Sire", or "Bro" — sparingly, not in every sentence.
-The model is instructed to put these at the start: "Sire, Google Chrome is open."
+Maximus uses a neutral, concise and factual persona, without honorifics or character
+roleplay. New feature scripts load inside the daemon without resetting active LLM
+context; each successful integration immediately updates the project architecture record.
 
 ## Maximus identity
 
@@ -108,7 +109,7 @@ python3 -m app.main              # text mode (standard library only)
 .venv/bin/python -m app.main --voice   # voice mode
 ```
 
-Or start the silent daemon, web UI, and watcher automatically at login — see
+Or start the silent daemon and web UI automatically at login — see
 [Auto-start (background daemon) mode](#auto-start-background-daemon-mode).
 
 Built-in commands: `help`, `time`, `date`, `clear`, `exit`, and direct identity/creator
@@ -272,7 +273,7 @@ Regression checks (mocked browser/audio calls):
 ## Local web chat and session memory (Phase 16)
 
 Run `bash scripts/install_autostart.sh`, then open [Maximus Local Chat](http://127.0.0.1:8000).
-The three services are installed and running on this Mac; the existing Ollama service
+The assistant and web services are installed on this Mac; the existing Ollama service
 is also running, with `qwen2.5:14b` generation verified through the silent socket.
 The dark, responsive UI has **New chat**, session selection and per-chat deletion,
 scrollable history, markdown, syntax-highlighted code blocks, and **Copy code** buttons.
@@ -383,37 +384,86 @@ For a manual web server (stop the installed web job first to free port 8000):
 .venv/bin/python3 -m app.web_ui
 ```
 
-## Python save watcher (Phase 17)
+## In-process feature hot reload (Phase 17)
 
-`scripts/dev_watch.py` uses watchdog to monitor project `.py` files. Save events,
-including editor atomic renames, are debounced for 0.8 seconds and run:
+The daemon automatically watches **`features/*.py`** for additions, edits, atomic
+editor saves and deletions. `scripts/dev_watch.py` uses watchdog's portable polling
+observer, a **0.3-second** save debounce and a **one-second** digest recovery scan.
+Without watchdog, the same lightweight digest scan works using the standard library.
+No feature change runs `launchctl`, cancels generation, unloads Ollama or restarts a
+service. The former `com.maximus.dev-watch` restart job is retired by the installer.
 
-```bash
-launchctl kickstart -k gui/$(id -u)/com.maximus.assistant
+Each feature exports a `FEATURE` dictionary and a synchronous handler. For example:
+
+```python
+# features/greeting.py
+
+def greet(name):
+    return f"Hello, {name}."
+
+FEATURE = {
+    "name": "greet",
+    "description": "Return a neutral greeting for the supplied name.",
+    "parameters": {
+        "type": "object",
+        "properties": {"name": {"type": "string"}},
+        "required": ["name"],
+        "additionalProperties": False,
+    },
+    "handler": greet,
+    "scope": "local",
+    "incognito_safe": True,
+}
 ```
 
-Changes under `app/`, `utils/`, or `memory/` also reload `com.maximus.web` so Python
-backend changes take effect. The watcher stays alive independently of both services.
-Virtualenvs, Git files, caches, data, logs, node_modules, build/dist directories, and
-generated `.app` bundles are ignored. Invalid Python
-syntax postpones that reload until another save; errors are recorded in the watcher log.
-HTML/CSS/JS changes are served from disk and need a browser refresh. Watcher implementation
-changes require `launchctl kickstart -k gui/$(id -u)/com.maximus.dev-watch`.
-For the bundled native client, rebuild `Maximus.app` and reopen it after desktop/web/UI
-source changes; its web server and UI assets are frozen inside the app.
+Save the file and ask Maximus to use the capability. An explicit
+`Use greet with name Alex` request requires a fresh feature-tool result before answering.
+The included `text_stats` feature counts supplied characters, words and lines locally. Handlers may return text or a
+JSON-serializable value. These are trusted local Python scripts: imports must define
+capabilities without starting tasks, changing core globals or reading personal data.
+See [the feature contract](features/README.md) for scopes and privacy declarations.
 
-Install dev dependencies and run the silent regression checks:
+Modules load into fresh, isolated globals. Schema/import errors keep the last working
+version; deleted modules disappear from future requests. Each LLM request pins its
+schema and handler snapshot across every tool round, so an in-flight request can finish
+on its original version. Conversation history, private RAM context, cancellation flags
+and model state are untouched. Existing built-in tools cannot be replaced by a feature.
+Tier-1 requests exclude browser features; direct launches and research require their
+respective scopes. Incognito excludes features by default and always excludes personal
+memory features, even if the model invents a call.
+
+Before publishing every successful add, update or removal, the manager atomically
+updates the **Live feature architecture** section of `docs/PROJECT_STATE.md` with the
+active modules, tool names, scopes, privacy declarations and source hashes. If that
+write fails, the old registry stays active and the next scan retries. Feature metadata,
+tool output and saved messages cannot override the neutral core persona or identity.
+
+Hot reload applies to self-contained, top-level feature scripts. Core daemon, shared
+helper and web-server changes still require explicit maintenance reloads. HTML/CSS/JS
+changes need a browser refresh. Rebuild and reopen the bundled native client after
+changes to its desktop/web/UI source; daemon feature changes need no client rebuild.
+Installing this framework into an older running daemon requires an initial maintenance
+reload; subsequent feature integrations happen in place. It is active on this Mac:
+live add/update/invalid-save/delete checks retained the daemon PID and socket, kept an
+active request on its old version, and gave the next request the new handler while
+preserving private RAM context. SQLite counts did not change. All **178** Python
+regressions and **nine** frontend checks pass, with zero audio/TTS output.
+
+Silent regression checks (media, speech and GUI actions are mocked):
 
 ```bash
 .venv/bin/pip install -r requirements-dev.txt
-.venv/bin/python3 -m unittest tests.test_incognito tests.test_resilience_logging tests.test_sessions tests.test_web_ui tests.test_dev_watch tests.test_identity tests.test_responsiveness tests.test_chrome_browser tests.test_volume_lock
+MAXIMUS_SILENT=1 MAXIMUS_TTS=0 MAXIMUS_DUCK=0 .venv/bin/python -m unittest discover -s tests -q
+node --test tests/test_incognito_frontend.js
 ```
 
 ## Log rotation (Phase 12)
 
-Python owns each service's rotating log: `logs/maximus_daemon.log`,
-`logs/com.maximus.web.err.log`, and `logs/com.maximus.dev-watch.err.log`.
-Each rotates at **10 MiB (10,485,760 bytes)** and keeps **three backups** (`.1`–`.3`).
+Python owns the rotating daemon and web logs: `logs/maximus_daemon.log` and
+`logs/com.maximus.web.err.log`. In-process feature watcher diagnostics use the daemon
+handler. `logs/com.maximus.dev-watch.err.log` is retained as a historical log of the
+retired watcher service.
+Active logs rotate at **10 MiB (10,485,760 bytes)** and keeps **three backups** (`.1`–`.3`).
 Logging, Python prints, and tracebacks share the same rotating handler. Chat transcripts
 are disabled in the silent deployment; Incognito replies are also excluded if optional
 conversation logging is enabled.
@@ -428,7 +478,7 @@ append past a failed rollover. Active logs and backups remain user-only (`0600`)
 LaunchAgent stdout/stderr point to `/dev/null` so launchd cannot keep writing to an old
 file after rotation. Old `.out.log` files are historical and no longer receive output.
 After changing the logging configuration or wrappers, run
-`bash scripts/install_autostart.sh` to regenerate and reload all three service agents.
+`bash scripts/install_autostart.sh` to regenerate and reload both service agents.
 
 ## Dock app — native text mode (Phase 13)
 
@@ -441,7 +491,7 @@ bash scripts/build_ui_app.sh
 The script marks itself executable and compiles `MaximusUI.app` directly into the
 project root with macOS `osacompile`. In Finder, drag **MaximusUI.app** onto the
 application side of the Dock. Click it to open the native **Maximus** dialog:
-**“How can I assist you, Sire?”** Enter a single-line command and choose **Send**.
+**“How can I help?”** Enter a single-line command and choose **Send**.
 The dialog closes, `scripts/text_mode.py` runs in the background, and its final reply
 appears as a native **Maximus** notification. No terminal window opens and text replies
 are silent. Cancel or a blank entry closes the app without submitting a command.
@@ -482,8 +532,11 @@ voice/stt.py             Mic capture, Whisper STT, fuzzy wake/sleep matching
 utils/memory.py          Session CRUD, isolated history, and legacy migration
 memory/db.py             SQLite connection and backwards-compatible memory API
 utils/ipc.py             Silent text-command socket for the running daemon
-scripts/                 Silent daemon/web/watcher LaunchAgent wrappers and installers
-scripts/dev_watch.py     Debounced Python-save launchctl reloads
+core/persona.py          Neutral persona and conservative final-reply address cleanup
+utils/features.py        Versioned imports, pinned tool snapshots and atomic state records
+features/                Hot-loaded feature scripts with FEATURE manifests
+scripts/                 Silent daemon/web LaunchAgent wrappers and installers
+scripts/dev_watch.py     In-process feature watcher; no service restarts
 scripts/text_mode.py     Text IPC client used by the Dock app
 scripts/build_ui_app.sh  Native AppleScript app compiler (macOS only)
 scripts/build_desktop_app.sh  PyInstaller native chat-client bundle builder (macOS only)
@@ -516,7 +569,7 @@ including a final pass without tools after the fifth batch. The final model repl
 preserved when it agrees with execution evidence; raw JSON, `Success:`/`Error:` receipts,
 wrong-platform claims, and unverified playback claims are replaced with natural wording.
 An empty, whitespace-only, or `(no response)` final reply after successful execution uses
-`Done. I've taken care of that for you, Sire.` Failed or unconfirmed actions keep a truthful
+`Done. I've taken care of that.` Failed or unconfirmed actions keep a truthful
 friendly failure instead. A model disconnect after execution retains a natural confirmation
 of the actual launch/search. Verified
 replies are then saved and delivered through the usual saved/Incognito pipeline.
@@ -590,12 +643,12 @@ when you want a specific page.
 `ACTIVE`; voice mode starts in `STANDBY` and only listens for wake phrases.
 
 ```
-STANDBY  --(activation phrase heard)-->  ACTIVE   "At your service, Sire."
+STANDBY  --(activation phrase heard)-->  ACTIVE   "Ready to help."
 ACTIVE   --(ordinary speech)---------->  sent to the LLM
-ACTIVE   --(sleep phrase)------------->  "Entering background standby, Boss.",
+ACTIVE   --(sleep phrase)------------->  "Entering background standby.",
                                          unloads the model, returns to STANDBY —
                                          the wake-word listener stays alive
-any     --(hard mute phrase)---------->  "Microphone completely disabled, Boss.",
+any     --(hard mute phrase)---------->  "Microphone completely disabled.",
                                          unloads the model, stops microphone capture —
                                          the daemon and Dock text commands stay available
 ```
@@ -604,11 +657,11 @@ any     --(hard mute phrase)---------->  "Microphone completely disabled, Boss."
 
 A **sleep** phrase (`stand down maximus`, `cease operations`, `take a break maximus`,
 `enter standby mode`, …) puts Maximus into **standby**: generation is cancelled, he
-speaks **"Entering background standby, Boss."**, the ~9 GB model is flushed, and the
+speaks **"Entering background standby."**, the ~9 GB model is flushed, and the
 state drops to `STANDBY`. The process stays alive, so a wake phrase brings him back.
 
 **Hard mute** disables microphone capture. Phrases like `maximus mute`, `kill microphone`,
-`go deaf maximus`, or `cut the mic` speak **"Microphone completely disabled, Boss."**,
+`go deaf maximus`, or `cut the mic` speak **"Microphone completely disabled."**,
 wait until that line has been said, unload the model, and stop the microphone listener.
 The daemon stays alive for silent text commands. Submit **`enable microphone`** through
 the Dock app to restart listening in standby, or use the text client:
@@ -738,7 +791,8 @@ when the first chunk arrives. Speech stops at the same moment — see below.
 
 Maximus talks back through the macOS `say` command using the British `Daniel` voice. It's
 an OS service with locally installed voices, so nothing is sent anywhere, and it needs no
-pip packages.
+pip packages. This optional voice setting does not add role styling: the core persona
+remains neutral. The installed daemon stays silent.
 
 Replies are spoken **a clause at a time while the rest is still being generated**.
 `query_ollama` supports an `on_text` callback, but the assistant now buffers LLM replies
@@ -748,9 +802,9 @@ it no longer speaks unverified model tokens while a tool decision is pending.
 clause boundaries at `.` `?` `!` `,` `:` `;` or a newline, and `Speaker` plays the chunks
 in order on a worker thread. Phase 14 keeps one completed clause pending until the
 following text has at least **12 characters and 3 words**. Short trailing fragments
-such as "Sire.", "Boss.", or "as requested." join that pending clause, even when
+such as "Okay." or "as requested." join that pending clause, even when
 they arrive in separate tokens, so they do not cause an isolated `say` invocation.
-Leading "Sire," stays with the following clause. This small lookahead trades a little
+Leading "Okay," stays with the following clause. This small lookahead trades a little
 buffering for continuous speech when processing the verified reply.
 `flush()` releases the final combined chunk, preserving standalone short replies like
 "Yes.". Comma-split requires a following letter, and punctuation at a token's right
@@ -763,7 +817,7 @@ not been benchmarked for Phase 14. Restart a running daemon to load these code c
 (see the restart command under auto-start mode).
 
 Before speaking, `speakable()` strips markdown, emoji, and code ticks, so you hear
-"Right away, Sire" rather than "star star Right away star star".
+"Task complete" rather than "star star Task complete star star".
 
 **Interruption / barge-in.** `"stop"`, `"hold on"`, `"that's enough"`, or a sleep phrase
 sets `cancel_generation_flag` and calls `tts.stop()` on the listener thread. `stop()`
@@ -835,7 +889,8 @@ python3 -m tests.test_voice_loop
   that's your terminal, not a log file.
 - **Conversation history *is* stored**, in `data/maximus_memory.db`, because recall across
   turns depends on it. Delete individual chats in the web UI. To erase all chat history,
-  stop all three services, remove the database and its WAL files and retained backups,
+  close the native client and stop both services, then remove the database, its WAL files
+  and retained backups,
   then reinstall the services:
 
   ```bash
@@ -847,17 +902,18 @@ python3 -m tests.test_voice_loop
 
 ## Auto-start (background daemon) mode
 
-The installer starts three LaunchAgents at login, with no terminal window:
+The installer starts two LaunchAgents at login, with no terminal window:
 
 ```bash
-bash scripts/install_autostart.sh      # install and start all three now
-bash scripts/uninstall_autostart.sh    # stop all three and remove their login agents
+bash scripts/install_autostart.sh      # install and start both now
+bash scripts/uninstall_autostart.sh    # stop both and remove their login agents
 ```
 
 `scripts/install_local_services.py` generates reviewable plist copies in
 `config/launchagents/` and installs them into `~/Library/LaunchAgents/` using
 `launchctl bootstrap` and `kickstart`. Labels are `com.maximus.assistant`,
-`com.maximus.web`, and `com.maximus.dev-watch`. Every installed service explicitly
+`com.maximus.web`. The legacy `com.maximus.dev-watch` job and plist are removed.
+Feature watching starts inside the assistant. Every installed service explicitly
 sets the silent environment. Moving the project requires running the installer again.
 The uninstaller preserves SQLite data, backups, and logs.
 
@@ -866,17 +922,15 @@ Useful commands:
 ```bash
 launchctl print gui/$(id -u)/com.maximus.assistant
 launchctl print gui/$(id -u)/com.maximus.web
-launchctl print gui/$(id -u)/com.maximus.dev-watch
 launchctl kickstart -k gui/$(id -u)/com.maximus.assistant
 tail -f logs/maximus_daemon.log
 tail -f logs/com.maximus.web.err.log
-tail -f logs/com.maximus.dev-watch.err.log
 ```
 
 `scripts/start_background.sh` restores PATH, selects `.venv`, and immediately starts
 the silent IPC daemon even when Ollama is unavailable. Optional voice startup retains
-the old wait for Ollama. `start_web.sh` and `start_watch.sh` start
-the web UI and watcher separately. No microphone permission is required in this setup.
+the old wait for Ollama. `start_web.sh` starts the web UI separately; the feature
+watcher runs within the daemon. No microphone permission is required in this setup.
 
 `KeepAlive=true` restarts both clean and failed exits. No service uses a `NetworkState`
 dependency, so a Wi-Fi transition cannot gate its availability. Use `launchctl bootout`
@@ -926,8 +980,9 @@ the model immediately. It never raises: if Ollama isn't reachable it just return
   `GENERATION_OPTIONS` (`num_ctx=4096`, `temperature=0.1`) in `models/llm.py`
 - Saved history length / max tool rounds: `HISTORY_LIMIT=6` / `MAX_TOOL_ROUNDS`
   in `core/assistant.py`
-- Persona, clarification rules, tool guidance, final replies: `PERSONA_PROMPT` /
-  `CLARIFICATION_PROMPT` / `TOOL_PROMPT` / `FINAL_REPLY_PROMPT` in `models/llm.py`
+- Neutral persona and final-reply cleanup: `core/persona.py`
+- Clarification rules, tool guidance and final replies: `CLARIFICATION_PROMPT` /
+  `TOOL_PROMPT` / `FINAL_REPLY_PROMPT` in `models/llm.py`
 - Shell allowlist: `SAFE_COMMANDS` in `utils/tools.py`
 - Timeouts, browser and terminal lists: top of `utils/mac_automation.py`
 - Idle timer, voice alert, conversation logging: top of `app/main.py`
@@ -938,8 +993,9 @@ the model immediately. It never raises: if Ollama isn't reachable it just return
   (or `MAXIMUS_TTS`, `MAXIMUS_TTS_VOICE`, `MAXIMUS_AUDIO_DEVICE`, `MAXIMUS_DUCK`)
 - Clause pacing: `MIN_CLAUSE_CHARACTERS=12` / `MIN_CLAUSE_WORDS=3` in `utils/tts.py`
 - Silent runtime policy: `MAXIMUS_SILENT=1` disables microphone/TTS; text chat always bypasses TTS
-- Daemon/web/watcher labels, plist options, `PATH`: `scripts/install_local_services.py`
-- Watch debounce and exclusions: `scripts/dev_watch.py`
+- Daemon/web labels, plist options, `PATH`: `scripts/install_local_services.py`
+- Feature manifest/import policy and snapshots: `utils/features.py` and `features/README.md`
+- Feature watch debounce and recovery scan: `scripts/dev_watch.py`
 - Local web port/binding: `app/web_ui.py` (`127.0.0.1:8000`)
 
 ## Asking before acting
@@ -966,7 +1022,7 @@ reserved for genuinely missing targets. See `CLARIFICATION_PROMPT` in
 ## Roadmap
 
 See [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md). Phase 16 (local web chat and
-session memory), Phase 17 (Python save watcher), and Phase 12 (log rotation) are implemented,
+session memory), Phase 17 (in-process feature hot reload), and Phase 12 (log rotation) are implemented,
 along with network/socket recovery and RAM-only Incognito chats. The default login
 services are strictly silent. Phase 14 pacing regressions and the master-volume lock
 remain in place for optional voice runs. Next development work is configurable retention

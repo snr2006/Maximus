@@ -82,7 +82,7 @@ class ActionVerificationTests(unittest.TestCase):
                   patch.object(assistant_module, "execute_tool_call", return_value=receipt) as execute):
                 reply = self.answer("Please open nykaa", callback, modality=modality,
                                     history=[{"role": "assistant", "content": "Nykaa is already open."}])
-                self.assertEqual(reply, "I've opened the Google search results in Chrome for you, Sire.")
+                self.assertEqual(reply, "I've opened the Google search results in Chrome.")
                 execute.assert_called_once_with("smart_open", {"query": "nykaa", "intent": "website"})
                 self.assertTrue(all(c.kwargs["on_text"] is None for c in model.call_args_list))
                 if modality == "text":
@@ -102,14 +102,14 @@ class ActionVerificationTests(unittest.TestCase):
         with (patch.object(assistant_module, "query_ollama", side_effect=[
                   call(query="exams mlrit", intent="website"), {"content": "I opened the portal."}]),
               patch.object(assistant_module, "execute_tool_call", return_value=failure)):
-            self.assertEqual(self.answer("Open exams mlrit"), "I couldn't complete that request just now. Please try again, Sire.")
+            self.assertEqual(self.answer("Open exams mlrit"), "I couldn't complete that request just now. Please try again.")
 
     def test_search_receipt_cannot_be_rewritten_as_started_playback(self):
         receipt = "Success: Opened YouTube results in Google Chrome. Select a video to start playback."
         with (patch.object(assistant_module, "query_ollama", side_effect=[
                   call(query="favorite song", intent="music"), {"content": "Your song is playing now."}]),
               patch.object(assistant_module, "execute_tool_call", return_value=receipt)):
-            self.assertEqual(self.answer("Play favorite song"), "I've opened the YouTube search results in Chrome for you, Sire.")
+            self.assertEqual(self.answer("Play favorite song"), "I've opened the YouTube search results in Chrome.")
 
     def test_missing_target_can_be_clarified_without_fabrication_or_execution(self):
         with (patch.object(assistant_module, "query_ollama", return_value={"content": "Which song would you like?"}),
@@ -122,7 +122,7 @@ class ActionVerificationTests(unittest.TestCase):
         with (patch.object(assistant_module, "query_ollama", side_effect=[
                   call(query="nykaa", intent="website"), llm.OllamaError("disconnected")]),
               patch.object(assistant_module, "execute_tool_call", return_value=receipt)):
-            self.assertEqual(self.answer("Open nykaa"), "I've opened the Google search results in Chrome for you, Sire.")
+            self.assertEqual(self.answer("Open nykaa"), "I've opened the Google search results in Chrome.")
 
 
 if __name__ == "__main__":

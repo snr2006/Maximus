@@ -5,6 +5,8 @@ from typing import Any, Callable
 
 from core.commands import execute_command
 from core.identity import get_identity_response
+from core.persona import neutral_reply
+from utils.features import get_feature_snapshot, pin_features
 from memory.db import init_db, get_recent_history
 from memory.memory_manager import init_memory_bank, recall_facts
 from models.llm import SYSTEM_PROMPT, OllamaError, query_ollama
@@ -120,7 +122,7 @@ def _browser_tool_allowed(name: str, arguments: dict | str, tier: int) -> bool:
 OPEN_TOOLS = {"smart_open", "open_url", "open_target", "open_app", "open_new_tab"}
 ACTION_TOOLS = OPEN_TOOLS | {"search_web", "fetch_web_info", "control_media",
                              "play_media", "close_app_or_window", "install_or_update_app", "run_shell_command"}
-EMPTY_REPLY_FALLBACK = "Done. I've taken care of that for you, Sire."
+EMPTY_REPLY_FALLBACK = "Done. I've taken care of that."
 PLATFORM_LABELS = {"youtube": "YouTube", "youtube music": "YouTube Music",
                    "spotify": "Spotify", "apple music": "Apple Music"}
 ACTION_REQUEST = re.compile(
@@ -164,27 +166,27 @@ def _natural_tool_reply(results: list[tuple[str, str]]) -> str:
     """Keep a truthful human-readable receipt if generation fails or parrots a tool."""
     if any(_tool_failed(result) for _, result in results):
         if all(_tool_failed(result) for _, result in results):
-            return "I couldn't complete that request just now. Please try again, Sire."
-        return "I completed part of your request, but couldn't finish everything. Please try again, Sire."
+            return "I couldn't complete that request just now. Please try again."
+        return "I completed part of your request, but couldn't finish everything. Please try again."
     replies = []
     for name, result in results:
         receipt = _media_receipt(result) if name == "play_media" else {}
         if receipt:
             query, platform = receipt["query"], PLATFORM_LABELS[receipt["platform"]]
             if receipt.get("action") == "search_opened":
-                replies.append(f"I've opened a search for {query} in {platform} for you, Sire.")
+                replies.append(f"I've opened a search for {query} in {platform}.")
             else:
-                replies.append(f"I've opened {query} on {platform} for you, Sire.")
+                replies.append(f"I've opened {query} on {platform}.")
         elif name in OPEN_TOOLS or name == "play_media":
             if "search results" in result.lower() or "results in Google Chrome" in result:
                 site = "YouTube" if "YouTube" in result else "Google"
-                replies.append(f"I've opened the {site} search results in Chrome for you, Sire.")
+                replies.append(f"I've opened the {site} search results in Chrome.")
             else:
                 target = re.search(r"https?://[^\s]+", result)
                 if target:
-                    replies.append(f"I've opened {target[0]} in Chrome for you, Sire.")
+                    replies.append(f"I've opened {target[0]} in Chrome.")
                 else:
-                    replies.append("I've opened that for you, Sire.")
+                    replies.append("I've opened that.")
     return " ".join(dict.fromkeys(replies)) or EMPTY_REPLY_FALLBACK
 
 
@@ -313,14 +315,17 @@ class MaximusAssistant:
 
         return reply
 
+    @pin_features
     def _ask_llm(self, user_input: str, on_text: Callable[[str], None] | None = None,
                  *, session_id: str | None = None, incognito: bool = False,
                  context: list[dict] | None = None) -> str:
         saved_facts = "Personal memory is disabled for this temporary chat." if incognito else recall_facts(user_input)
         tier = classify_web_intent(user_input)
+        features = get_feature_snapshot()
         tools = [tool for tool in AVAILABLE_TOOLS
                  if _browser_tool_allowed(tool["function"]["name"], {}, tier)
                  and not (incognito and tool["function"]["name"] in {"remember_fact", "recall_facts"})]
+        tools += features.schemas(tier, incognito)
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {
@@ -355,9 +360,29 @@ class MaximusAssistant:
             expected_tools = {"play_media"} if media_request else OPEN_TOOLS
         elif tier == 3:
             expected_tools = {"search_web", "fetch_web_info"}
+        if expected_tools is not None and not media_request:
+            scope = "web_launch" if tier == 2 else "web_research"
+            expected_tools = set(expected_tools) | {item.name for item in features.capabilities.values()
+                if item.scope == scope and features.allowed(item, tier, incognito)}
+        requested_feature = re.match(r"(?:use|call|invoke|run)\s+(?:the\s+)?(?:(?:feature|tool)\s+)?"
+                                     r"([a-z][a-z0-9_]*)\b", _request_text(user_input))
+        if requested_feature and not media_request:
+            name = requested_feature[1]
+            item = features.capabilities.get(name)
+            if item is not None and features.allowed(item, tier, incognito):
+                action_required, expected_tools = True, {name}
+                messages.append({"role": "system", "content": (
+                    f"The user explicitly requested the feature tool {name}. Invoke it for this turn "
+                    "before answering. Earlier conversation results are not evidence of its current "
+                    "version or current result. Use the returned data for your neutral final reply."
+                )})
         repair_requested = False
 
         def deliver(reply: str) -> str:
+            reply = neutral_reply(reply)
+            if not reply.strip():
+                reply = (_natural_tool_reply(action_results) if action_results else
+                         "I couldn't generate a response. Please try again.")
             if on_text is not None:
                 on_text(reply)
             return reply
@@ -415,11 +440,14 @@ class MaximusAssistant:
                         result = f"Error: browser tool '{name}' is forbidden in Tier {tier}. Follow the active intent tier."
                     elif incognito and name in {"remember_fact", "recall_facts"}:
                         result = "Error: personal memory is disabled in Incognito Mode."
+                    elif features.policy_error(name, tier, incognito):
+                        result = features.policy_error(name, tier, incognito)
                     else:
                         result = execute_tool_call(name, arguments)
                     # A forbidden call is not execution evidence and must not replace
                     # a subsequent valid local explanation with a policy error.
-                    if allowed and not (incognito and name in {"remember_fact", "recall_facts"}):
+                    if (allowed and not (incognito and name in {"remember_fact", "recall_facts"})
+                            and not features.policy_error(name, tier, incognito)):
                         action_results.append((name, result))
                     messages.append({"role": "tool", "content": result, "tool_name": name})
 
@@ -435,9 +463,7 @@ class MaximusAssistant:
                 if receipt:
                     return deliver(receipt)
             reply = f"{get_response(user_input)} (offline mode: {e})"
-            if on_text is not None:
-                on_text(reply)
-            return reply
+            return deliver(reply)
 
     def get_history(self, limit: int = 5, session_id: str | None = None) -> list[dict[str, str]]:
         return get_recent_history(limit, session_id)

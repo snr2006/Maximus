@@ -61,7 +61,7 @@ end reopen
 
 on promptForCommand()
     activate
-    set userInput to text returned of (display dialog "How can I assist you, Sire?" default answer "" with title "Maximus" buttons {"Cancel", "Send"} default button "Send" cancel button "Cancel")
+    set userInput to text returned of (display dialog "How can I help?" default answer "" with title "Maximus" buttons {"Cancel", "Send"} default button "Send" cancel button "Cancel")
     if not my startRequest(userInput) then quit
 end promptForCommand
 

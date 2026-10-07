@@ -185,7 +185,7 @@ class SafeAutoplayTests(unittest.TestCase):
                       patch.object(automation.urllib.request, "urlopen", return_value=io.BytesIO(b'watch?v=abcdefghijk')),
                       patch.object(automation.subprocess, "run", return_value=completed())):
                     reply = assistant.process_input("Play piano", modality=modality, session_id="incognito-" + str(uuid.uuid4()), incognito=True, history=[])
-                    self.assertEqual(reply, "I've opened piano on YouTube for you, Sire.")
+                    self.assertEqual(reply, "I've opened piano on YouTube.")
                     self.assertNotIn("is playing", reply)
                     self.assertEqual(response["tool_calls"][0]["function"]["name"], "play_media")
                     self.assertEqual(response["tool_calls"][0]["function"]["arguments"], {"query": "piano", "platform": "youtube"})

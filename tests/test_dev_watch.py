@@ -7,8 +7,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from watchdog.events import FileMovedEvent
-from scripts.dev_watch import ReloadHandler
+from scripts.dev_watch import FeatureWatcher
 from scripts.install_local_services import SERVICES, bootstrap_service, service_config
 
 
@@ -17,57 +16,56 @@ class WatchTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.runner = Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))
-        self.handler = ReloadHandler(self.root, delay=0.04, runner=self.runner)
-        self.addCleanup(self.handler.close)
+        self.manager = Mock(directory=self.root)
+        self.handler = FeatureWatcher(self.manager, delay=0.04, interval=100, use_watchdog=False)
+        self.addCleanup(self.handler.stop)
 
-    def test_save_burst_is_one_daemon_restart(self):
-        source = self.root / "example.py"
-        source.write_text("value = 1\n")
+    def test_save_burst_debounces_to_one_in_process_reload(self):
+        self.handler.start()
+        self.manager.reload_changed.reset_mock()
         for _ in range(4):
-            self.handler.notify(source)
+            self.handler.notify(self.root / 'example.py')
         deadline = time.monotonic() + 2
-        while not self.runner.called and time.monotonic() < deadline:
+        while not self.manager.reload_changed.called and time.monotonic() < deadline:
             time.sleep(0.02)
-        self.runner.assert_called_once()
-        self.assertEqual(self.runner.call_args.args[0][1:3], ["kickstart", "-k"])
-        self.assertTrue(self.runner.call_args.args[0][-1].endswith("/com.maximus.assistant"))
+        time.sleep(0.1)
+        self.manager.reload_changed.assert_called_once()
 
-    def test_atomic_move_ignored_paths_and_web_reload(self):
-        source = self.root / "app" / "web_ui.py"
-        source.parent.mkdir()
-        source.write_text("value = 1\n")
-        self.handler.on_any_event(FileMovedEvent(str(self.root / "save.tmp"), str(source)))
-        self.handler.flush()
-        self.assertEqual(self.runner.call_count, 2)
-        self.assertTrue(self.runner.call_args.args[0][-1].endswith("/com.maximus.web"))
-        self.runner.reset_mock()
-        for name in (".venv/lib/module.py", "data/test.py", "__pycache__/test.py", "logs/a.py", "README.md",
-                     "build/desktop/module.py", "dist/Maximus.app/Contents/Resources/module.py",
-                     "Maximus.app/Contents/Resources/module.py"):
+    def test_atomic_move_and_non_feature_paths(self):
+        self.handler.start()
+        self.manager.reload_changed.reset_mock()
+        for name in ('app/web_ui.py', '__pycache__/test.py', '_helper.py', 'README.md', 'dist/Maximus.app/a.py'):
             self.handler.notify(self.root / name)
-        self.handler.flush()
-        self.runner.assert_not_called()
+        time.sleep(0.08)
+        self.manager.reload_changed.assert_not_called()
+        self.handler.notify(self.root / 'feature.py')
+        deadline = time.monotonic() + 2
+        while not self.manager.reload_changed.called and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.manager.reload_changed.assert_called_once()
 
-    def test_invalid_python_and_shutdown_do_not_restart(self):
-        source = self.root / "invalid.py"
-        source.write_text("def broken(\n")
-        self.handler.notify(source)
-        with self.assertLogs("maximus.watch", level="ERROR"):
-            self.handler.flush()
-        self.runner.assert_not_called()
-        self.handler.close()
-        source.write_text("value = 2\n")
-        self.handler.notify(source)
-        self.handler.flush()
-        self.runner.assert_not_called()
+    def test_shutdown_and_scan_failure_never_restart_processes(self):
+        self.manager.reload_changed.side_effect = [None, OSError('temporary'), None]
+        with patch('subprocess.run') as launch:
+            self.handler.start()
+            self.handler.notify(self.root / 'feature.py')
+            deadline = time.monotonic() + 2
+            while self.manager.reload_changed.call_count < 2 and time.monotonic() < deadline:
+                time.sleep(0.02)
+            self.handler.stop()
+            count = self.manager.reload_changed.call_count
+            self.handler.notify(self.root / 'feature.py')
+            time.sleep(0.08)
+            self.assertEqual(self.manager.reload_changed.call_count, count)
+            launch.assert_not_called()
 
-    def test_every_service_has_silent_environment(self):
+    def test_every_service_has_silent_environment_and_old_watcher_is_retired(self):
+        self.assertNotIn('com.maximus.dev-watch', SERVICES)
         for label, wrapper in SERVICES.items():
             config = service_config(label, wrapper)
-            self.assertEqual(config["EnvironmentVariables"]["MAXIMUS_SILENT"], "1")
-            self.assertEqual(config["EnvironmentVariables"]["MAXIMUS_TTS"], "0")
-            self.assertEqual(config["EnvironmentVariables"]["MAXIMUS_DUCK"], "0")
+            self.assertEqual(config['EnvironmentVariables']['MAXIMUS_SILENT'], '1')
+            self.assertEqual(config['EnvironmentVariables']['MAXIMUS_TTS'], '0')
+            self.assertEqual(config['EnvironmentVariables']['MAXIMUS_DUCK'], '0')
 
 
 class LaunchdBootstrapTests(unittest.TestCase):

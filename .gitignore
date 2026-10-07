@@ -44,6 +44,8 @@ secrets.json
 MaximusUI.app/
 Maximus.app/
 config/launchagents/
+docs/.feature-state.lock
+docs/.feature-state-*
 
 # Local verification screenshots may contain conversations
 docs/*.png
