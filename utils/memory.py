@@ -115,12 +115,16 @@ def get_all_sessions() -> list[dict]:
 
 
 def get_session(session_id: str) -> dict | None:
+    if is_incognito_session(session_id):
+        return None
     with closing(db._connect()) as conn:
         row = conn.execute("SELECT * FROM sessions WHERE session_id=?", (session_id,)).fetchone()
     return dict(row) if row else None
 
 
 def get_session_messages(session_id: str) -> list[dict]:
+    if is_incognito_session(session_id):
+        return []
     with closing(db._connect()) as conn:
         rows = conn.execute(
             "SELECT * FROM messages WHERE session_id=? ORDER BY id", (session_id,)
@@ -129,6 +133,8 @@ def get_session_messages(session_id: str) -> list[dict]:
 
 
 def get_recent_history(limit: int = 5, session_id: str | None = None) -> list[dict[str, str]]:
+    if is_incognito_session(session_id):
+        return []
     session_id = session_id or ensure_default_session()
     with closing(db._connect()) as conn:
         rows = conn.execute(
@@ -140,6 +146,8 @@ def get_recent_history(limit: int = 5, session_id: str | None = None) -> list[di
 
 def add_message(session_id: str, role: str, content: str, modality: str = "text",
                 *, incognito: bool = False) -> int | None:
+    if not isinstance(incognito, bool):
+        raise ValueError("incognito must be a boolean")
     if modality not in {"text", "voice"}:
         raise ValueError("modality must be text or voice")
     if role not in {"user", "assistant", "system", "tool"}:
@@ -167,6 +175,8 @@ def add_message(session_id: str, role: str, content: str, modality: str = "text"
 
 
 def delete_session(session_id: str) -> bool:
+    if is_incognito_session(session_id):
+        return False
     with closing(db._connect()) as conn, conn:
         return conn.execute("DELETE FROM sessions WHERE session_id=?", (session_id,)).rowcount > 0
 

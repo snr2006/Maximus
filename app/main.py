@@ -42,10 +42,9 @@ MUTE_REPLY = "Microphone completely disabled, Boss."
 # exiting (a clean exit would not be restarted by the LaunchAgent).
 DAEMON_MODE = os.environ.get("MAXIMUS_DAEMON") == "1"
 
-# Privacy: under launchd, stdout is appended to logs/maximus_daemon.log, so conversation
-# text written there would be a permanent transcript of everything said in the room.
-# Nothing the user says is ever printed in either mode; replies are additionally withheld
-# in daemon mode, where Maximus speaks them aloud instead of anyone reading a log.
+# Privacy: Python routes daemon output through the shared 10 MiB rotating handler
+# with restart-lock recovery. Prompts are never printed; daemon and Incognito replies
+# are withheld too. The default silent deployment disables microphone and TTS.
 LOG_CONVERSATION = not DAEMON_MODE
 
 

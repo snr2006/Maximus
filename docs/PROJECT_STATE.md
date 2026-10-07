@@ -7,6 +7,49 @@
 
 ## Current Status
 
+**Phase 12 restart-safe log rotation and Strict Incognito amnesia complete
+(2026-10-07).** All service logging remains centralized in `utils/logging_config.py`
+using `RotatingFileHandler` with **10,485,760 bytes / three backups** for daemon, web,
+and watcher logs. The handler now opens lazily, coordinates writers with a `0600`
+sidecar advisory lock, detects externally rotated files, and recovers silently from
+temporary open/rollover/write locks. Up to 64 records wait in RAM for the next log event;
+the queue is bounded and does not block requests or recursively log its own I/O failures.
+LaunchAgent output remains `/dev/null`, so shell descriptors cannot bypass rotation.
+
+Incognito now skips saved-history, fact-recall, and message-storage helpers entirely.
+It starts with no prior-session context, then uses only the current temporary chat's
+bounded browser RAM context. Both personal-memory tools remain disabled, including
+invented/unadvertised calls. Temporary IDs also bypass session/history/deletion DB
+helpers. Normal mode still retrieves its selected SQLite history and saves both turns;
+native/system/shell/browser/media tool implementations and dispatch remain unchanged.
+
+The sidebar switch now explains amnesia, hides saved chats while active, and preserves
+the existing theme/layout. Delayed normal history/refresh results cannot disable
+Incognito or populate its view. New private chats and page exit/reset discard RAM;
+late replies to cleared temporary chats are ignored. Payloads explicitly use
+`incognito: true` or `false`; the existing IPC boolean default is false. Static creator
+identity and application tool policies remain available without retrieving personal facts.
+
+**Verification:** all **132** discovered Python regressions, the standalone mocked
+macOS automation checks, and **nine** Node frontend race/payload/clearing checks pass.
+Private requests are tested with SQLite, fact-recall, history, and storage helpers made
+to fail if accessed; normal saved context and unchanged non-memory dispatch are verified.
+Real log rotation, simulated permission locks, advisory-lock contention, bounded queues,
+and overlapping writers are covered. No new runtime dependencies, migrations, native
+tool changes, or audio/TTS output.
+
+**Live deployment:** both requested assistant/web `launchctl kickstart -k` commands
+completed; the watcher was also reloaded for the shared logging update. The assistant
+LaunchAgent was initially unregistered, so its existing verified silent plist was
+bootstrapped before the successful restart. Started the already installed Ollama service
+after finding its API stopped. Web/Ollama IPv4 endpoints return HTTP 200; all three
+Maximus services run with silent/TTS/duck **1/0/0**. Live private web chat recalled a
+temporary code supplied only in RAM, while a fresh private thread answered **“No code
+was provided.”** Database counts stayed at **7 sessions / 465 messages / 0 durable facts**.
+Active logs and sidecar locks are `0600`, and log sizes remain within 10 MiB. Zero audio/TTS
+was emitted; native/media actions were tested only with mocks. Refresh the web tab to
+load the new frontend and reconnect after the web service restart.
+
 **Universal Media Router and conversational final replies implemented (2026-10-07).**
 The new `play_media(query, platform)` tool requires both arguments and supports
 `youtube`, `youtube music`, `spotify`, and `apple music`. The current user's explicit
@@ -962,6 +1005,32 @@ Known caveats:
 
 ## Architecture Changes
 
+### Strict Incognito and restart-safe rotation (2026-10-07)
+
+- `utils/logging_config.py`: `PrivateRotatingFileHandler` remains a
+  `logging.handlers.RotatingFileHandler` subclass with the requested 10 MiB/three-backup
+  defaults. Adds delayed opens, nonblocking `fcntl` sidecar locks, active-file identity
+  checks, a 64-record RAM retry queue, quiet I/O failure handling, and descriptor cleanup.
+  `app/main.py`, `app/web_ui.py`, and `scripts/dev_watch.py` all use this common setup.
+- `core/assistant.py`: private turns never invoke `add_message`; saved-history/fact
+  retrieval is bypassed. Private context defaults to the current input only and includes
+  a strict-amnesia instruction; subsequent context comes only from the current RAM chat.
+  The existing tool loop and all non-memory executors remain intact.
+- `utils/memory.py`: temporary session IDs short-circuit session/history/deletion reads
+  before opening SQLite; private writes remain no-ops and flags must be booleans.
+- `app/web_ui.py`: documents the existing strict boolean/default-false request contract.
+  The Incognito API branch validates temporary context without looking up saved sessions.
+  `app/main.py` continues suppressing private transcript logging and all text TTS.
+- `ui/templates/chat.html`, `ui/static/chat.css`, and `chat.js`: existing styled switch
+  gains an accessible amnesia hint, private sidebar note, hidden saved chats, guarded
+  asynchronous session refreshes, and stale private reply/error suppression.
+- Python tests cover memory retrieval/storage amnesia, private IDs, retained normal
+  memory, unchanged system-tool dispatch, private logging, and log-lock/restart recovery.
+  `tests/test_incognito_frontend.js` executes nine DOM/async tests in Node's VM with
+  mocked network/storage, requiring no npm packages or browser/audio operations.
+- README explains strict amnesia, native tool behavior, normal-mode restoration, and
+  bounded log-lock recovery. No application runtime dependencies or DB schema changed.
+
 ### Universal platform media and final replies (2026-10-07)
 
 - `utils/mac_automation.py`: `MEDIA_PLATFORMS`, `normalize_media_platform`, and
@@ -1756,6 +1825,8 @@ UI/theme controls, the enforced 800px column, three-tier Chrome intent routing, 
 backend YouTube video-ID extraction/direct watch links, direct-site resolution, and
 current-turn action verification; preserve RAM-only Incognito,
 rotating service logs, IPv4/socket recovery, the Chrome lock, creator identity, and silence.
+Keep strict saved-history/fact amnesia, frontend stale-view guards, and nonblocking
+log-lock recovery when adding retention controls.
 Keep exact 11-character ID boundaries and first-valid-result ordering when changing media lookup.
 Preserve explicit platform selection, native-search limits, and natural final replies
 with truthful failure handling and the empty-success fallback.
@@ -1837,7 +1908,7 @@ MAXIMUS/                        # workspace root
 - [x] **Phase 11 — Audio ducking and output routing** (now media pause/resume only;
       automatic master-volume changes permanently disabled)
 - [x] **Phase 12 — Log Rotation** (all three service logs: 10 MiB, three backups;
-      Python output routing and 0600 rollover permissions verified)
+      0600 permissions, bounded lock recovery, and overlapping restart writers verified)
 - [x] **Phase 13 — Native macOS UI & Dock Integration** (built and integration-tested;
       visual desktop acceptance check pending)
 - [x] **Phase 14 — Responsiveness & TTS Pacing Optimization** (regressions pass;
@@ -1848,10 +1919,16 @@ MAXIMUS/                        # workspace root
 - [x] **Phase 17 — Hot-Reload Daemon Watcher** (watchdog LaunchAgent; live save/restart
       and immediate socket recovery verified)
 - [x] **Network/socket resiliency and Incognito Mode** (IPv4/proxy-free inference,
-      dead-socket recovery, private RAM context, and no private SQLite/fact writes)
+      dead-socket recovery, strict saved-history/fact amnesia, private RAM context,
+      no private SQLite/fact storage, and frontend race isolation)
 
 ## Changelog
 
+- 2026-10-07 — Completed strict Incognito amnesia and hardened Phase 12 rotation for
+  restart locks. Private retrieval/storage helpers are bypassed, native tool paths stay
+  intact, and delayed saved-history/private replies cannot leak into a new private view.
+  Shared rotating logs add nonblocking locks, active-file reopen, and bounded RAM retries.
+  All 132 Python regressions and nine frontend race checks pass with zero audio/TTS.
 - 2026-10-07 — Added two-argument `play_media` for YouTube, YouTube Music, Spotify,
   and Apple Music, with enforced current-request platform selection. Fixed raw tool-text
   parroting and empty/placeholder final replies while preserving execution verification,

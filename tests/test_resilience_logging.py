@@ -1,6 +1,7 @@
 """Network interruption, dead sockets, and real file rollover checks; no audio."""
 
 import errno
+import fcntl
 import http.client
 import io
 import json
@@ -17,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from models import llm
 from scripts.install_local_services import SERVICES, service_config
 from utils import ipc
-from utils.logging_config import MAX_LOG_BYTES, LOG_BACKUP_COUNT, LogStream, setup_service_logging
+from utils.logging_config import MAX_LOG_BYTES, LOG_BACKUP_COUNT, LogStream, PrivateRotatingFileHandler, setup_service_logging
 
 
 def request(path):
@@ -143,6 +144,95 @@ class SocketTests(unittest.TestCase):
 
 
 class RotationTests(unittest.TestCase):
+    def make_logger(self, path):
+        logger = logging.Logger("isolated.rotation", logging.INFO)
+        handler = PrivateRotatingFileHandler(path, maxBytes=100, backupCount=3, encoding="utf-8")
+        logger.addHandler(handler)
+        self.addCleanup(handler.close)
+        return logger, handler
+
+    def test_locked_rollover_keeps_service_alive_and_retries_queued_records(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "service.log"
+            logger, handler = self.make_logger(path)
+            logger.info("x" * 70)
+            with patch.object(handler, "rotate", side_effect=PermissionError("locked during restart")), patch("sys.stderr", io.StringIO()) as errors:
+                logger.info("waiting record " + "y" * 50)
+                self.assertEqual(errors.getvalue(), "")
+                self.assertLessEqual(path.stat().st_size, 100)
+            logger.info("recovered")
+            self.assertEqual(len(handler._pending), 0)
+            contents = "".join(file.read_text() for file in Path(directory).glob("service.log*.*") if not file.name.endswith("lock")) + path.read_text()
+            self.assertIn("waiting record", contents)
+            self.assertIn("recovered", contents)
+
+    def test_log_open_lock_is_delayed_and_recovers_without_stderr_recursion(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "service.log"
+            with patch.object(PrivateRotatingFileHandler, "_open", side_effect=PermissionError("temporarily locked")):
+                logger, handler = self.make_logger(path)
+                with patch("sys.stderr", io.StringIO()) as errors:
+                    logger.info("queued at startup")
+                    self.assertEqual(errors.getvalue(), "")
+            logger.info("filesystem recovered")
+            self.assertIn("queued at startup", path.read_text())
+            self.assertIn("filesystem recovered", path.read_text())
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_advisory_restart_lock_is_nonblocking_and_pending_records_are_bounded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "service.log"
+            logger, handler = self.make_logger(path)
+            with path.with_name("service.log.lock").open("w") as owner:
+                fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                for index in range(90):
+                    logger.info("record %d", index)
+                self.assertFalse(path.exists())
+                self.assertEqual(len(handler._pending), 64)
+                fcntl.flock(owner, fcntl.LOCK_UN)
+            logger.info("lock released")
+            self.assertEqual(len(handler._pending), 0)
+            self.assertIn("lock released", path.read_text())
+            self.assertFalse(path.with_name("service.log.4").exists())
+
+    def test_restarting_writer_reopens_the_active_log_after_another_writer_rotates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "service.log"
+            old_logger, old = self.make_logger(path)
+            new_logger, new = self.make_logger(path)
+            old_logger.info("old startup " + "a" * 55)
+            old_inode = path.stat().st_ino
+            new_logger.info("new writer " + "b" * 55)
+            self.assertNotEqual(path.stat().st_ino, old_inode)
+            old_logger.info("old shutting down")
+            self.assertIn("old shutting down", path.read_text())
+            self.assertEqual(old.stream.fileno() >= 0, True)
+
+    def test_write_and_flush_locks_retain_records_until_the_next_log_event(self):
+        for operation in ("write", "flush"):
+            with self.subTest(operation=operation), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / "service.log"
+                logger, handler = self.make_logger(path)
+                handler.maxBytes = 1000
+                logger.info("startup")
+                stream = handler.stream
+
+                class LockedStream:
+                    def __getattr__(self, name):
+                        if name == operation:
+                            def fail(*_args):
+                                raise PermissionError("restart lock")
+                            return fail
+                        return getattr(stream, name)
+
+                handler.stream = LockedStream()
+                logger.info("retained record")
+                self.assertEqual(len(handler._pending), 1)
+                logger.info("recovered")
+                self.assertEqual(len(handler._pending), 0)
+                self.assertIn("retained record", path.read_text())
+                self.assertIn("recovered", path.read_text())
+
     def test_each_service_rotates_prints_and_errors_with_three_backups(self):
         root_logger = logging.getLogger()
         old_handlers, old_level = root_logger.handlers[:], root_logger.level

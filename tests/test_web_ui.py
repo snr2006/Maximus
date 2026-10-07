@@ -44,6 +44,7 @@ class WebTests(unittest.TestCase):
         response = self.client.post(f"/api/sessions/{sid}/messages", json={"command": "time"}, headers=self.headers)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["session_id"], sid)
+        self.assertFalse(response.json()["incognito"])
         messages = self.client.get(f"/api/sessions/{sid}/messages", headers=self.headers).json()
         self.assertEqual([m["role"] for m in messages], ["user", "assistant"])
         self.assertTrue(all(m["modality"] == "text" for m in messages))

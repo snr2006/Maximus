@@ -277,6 +277,8 @@ class MaximusAssistant:
         """Answer one input; optional voice receives only the verified final reply."""
         if not isinstance(incognito, bool):
             raise ValueError("incognito must be a boolean")
+        if modality not in {"text", "voice"}:
+            raise ValueError("modality must be text or voice")
         if incognito:
             if not is_incognito_session(session_id):
                 raise ValueError("Incognito requires a separate temporary session ID.")
@@ -291,7 +293,8 @@ class MaximusAssistant:
         # Text requests must never acquire a speech callback, even from a stale caller.
         if modality == "text":
             on_text = None
-        add_message(session_id, "user", user_input, modality, incognito=incognito)
+        if not incognito:
+            add_message(session_id, "user", user_input, modality)
 
         command_result = execute_command(user_input)
 
@@ -305,8 +308,8 @@ class MaximusAssistant:
             if reply is not None and on_text is not None:
                 on_text(reply)
 
-        if reply is not None:
-            add_message(session_id, "assistant", reply, modality, incognito=incognito)
+        if reply is not None and not incognito:
+            add_message(session_id, "assistant", reply, modality)
 
         return reply
 
@@ -332,12 +335,15 @@ class MaximusAssistant:
                     f"application identity):\n{saved_facts}"
                 ),
             },
-            *(context if incognito else get_recent_history(HISTORY_LIMIT, session_id)),
+            *((context if context is not None else private_context([], user_input, HISTORY_LIMIT))
+              if incognito else get_recent_history(HISTORY_LIMIT, session_id)),
         ]
         if incognito:
             messages[0]["content"] += (
                 " Incognito Mode is active. Conversation context exists only in RAM. "
-                "Personal memory tools are disabled; do not claim to have saved any facts."
+                "Strict amnesia: no saved chats or personal facts are loaded or stored. "
+                "Only the current temporary chat is available. Personal memory tools are "
+                "disabled; do not claim to remember past sessions or have saved any facts."
             )
 
         action_results: list[tuple[str, str]] = []

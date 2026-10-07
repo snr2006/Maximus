@@ -123,7 +123,7 @@ class ConversationalLoopTests(unittest.TestCase):
                       patch.object(assistant_module, "add_message") as save):
                     reply = self.answer("Play 500 Miles on " + platform, modality=modality, on_text=callback)
                     execute.assert_called_once_with("play_media", {"query": "500 Miles", "platform": platform})
-                    self.assertTrue(all(call.kwargs["incognito"] for call in save.call_args_list))
+                    save.assert_not_called()
                     if modality == "text":
                         callback.assert_not_called()
                     else:

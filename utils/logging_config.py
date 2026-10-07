@@ -1,10 +1,12 @@
-"""Bounded, single-writer service logs; no chat transcripts are logged here."""
+"""Bounded service logs with nonblocking restart locks; no chat transcripts."""
 
+import fcntl
 import io
 import logging
 import os
 import sys
 import threading
+from collections import deque
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -20,12 +22,101 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class PrivateRotatingFileHandler(RotatingFileHandler):
-    """Keep every newly opened file user-only, including files created on rollover."""
+    """Private rotation that tolerates overlapping restarts and temporary I/O locks.
+
+    All writers cooperate through a stable sidecar lock. Busy/unavailable files queue
+    at most 64 records in RAM and retry on the next emit, without blocking chat or
+    recursively reporting an I/O error to the same log.
+    """
+
+    def __init__(self, *args, **kwargs):
+        kwargs["delay"] = True  # A locked log must not prevent a service starting.
+        super().__init__(*args, **kwargs)
+        self._lock_fd = None
+        self._pending = deque(maxlen=64)
+        self._io_failed = False
 
     def _open(self):
         stream = super()._open()
-        os.fchmod(stream.fileno(), 0o600)
+        try:
+            os.fchmod(stream.fileno(), 0o600)
+        except OSError:
+            stream.close()
+            raise
         return stream
+
+    def _discard_stream(self):
+        if self.stream is not None:
+            try:
+                self.stream.close()
+            except OSError:
+                pass
+            self.stream = None
+
+    def emit(self, record):
+        self._pending.append(record)
+        locked = False
+        try:
+            if self._lock_fd is None:
+                Path(self.baseFilename).parent.mkdir(parents=True, exist_ok=True)
+                fd = os.open(self.baseFilename + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
+                try:
+                    os.fchmod(fd, 0o600)
+                except OSError:
+                    os.close(fd)
+                    raise
+                self._lock_fd = fd
+            fcntl.flock(self._lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            locked = True
+            if self.stream is not None:
+                # Another process may have rotated while this writer was stopping.
+                try:
+                    current = os.stat(self.baseFilename)
+                    opened = os.fstat(self.stream.fileno())
+                    changed = (current.st_dev, current.st_ino) != (opened.st_dev, opened.st_ino)
+                except FileNotFoundError:
+                    changed = True
+                if changed:
+                    self._discard_stream()
+            while self._pending:
+                self._io_failed = False
+                super().emit(self._pending[0])
+                if self._io_failed:
+                    self._discard_stream()
+                    break
+                self._pending.popleft()
+        except OSError:
+            self._discard_stream()
+        finally:
+            if locked:
+                try:
+                    fcntl.flock(self._lock_fd, fcntl.LOCK_UN)
+                except OSError:
+                    pass
+
+    def handleError(self, record):
+        # RotatingFileHandler catches rollover/write errors here. Retain I/O-failed
+        # records for retry; malformed logging records must not poison the queue.
+        self._io_failed = isinstance(sys.exc_info()[1], OSError)
+
+    def flush(self):
+        try:
+            super().flush()
+        except OSError:
+            self._io_failed = True
+            self._discard_stream()
+
+    def close(self):
+        self.acquire()
+        try:
+            self._discard_stream()
+            if self._lock_fd is not None:
+                os.close(self._lock_fd)
+                self._lock_fd = None
+            self._pending.clear()
+            super().close()
+        finally:
+            self.release()
 
 
 class LogStream(io.TextIOBase):
@@ -76,7 +167,10 @@ class LogStream(io.TextIOBase):
 
 def setup_service_logging(service: str, *, root: Path = ROOT, capture_output: bool = True):
     path = root / "logs" / LOG_FILES[service]
-    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass  # The delayed handler retries when the filesystem becomes available.
     logger = logging.getLogger()
     # One writer per service. Do not leave Uvicorn's stderr handlers competing with it.
     for handler in logger.handlers[:]:

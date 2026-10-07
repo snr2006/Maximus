@@ -127,6 +127,7 @@ kbd { margin-left: auto; font-family: inherit; font-size: 11px; color: var(--sub
 .sidebar-control input:checked::after { transform: translateX(14px); }
 .sidebar-control input:disabled { opacity: .45; cursor: wait; }
 .history-label { font-size: 10px; letter-spacing: 1.7px; color: var(--subtle); margin: 28px 10px 12px; }
+.history-note { margin: 0 10px; font-size: 12px; line-height: 1.6; color: var(--subtle); }
 #sessions { flex: 1; min-height: 0; overflow-y: auto; }
 .session-row { display: flex; align-items: center; border-radius: 10px; margin-bottom: 4px; min-width: 0; transition: background-color .2s ease; }
 .session-row.active { background: var(--active); }

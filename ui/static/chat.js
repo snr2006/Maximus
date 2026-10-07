@@ -25,7 +25,7 @@ function closeMenu() {
 }
 function drawSessions() {
   el('sessions').replaceChildren();
-  for (const session of sessions) {
+  for (const session of incognito ? [] : sessions) {
     const row = document.createElement('div'); row.className = 'session-row' + (!incognito && session.session_id === activeId ? ' active' : '');
     const select = document.createElement('button'); select.className = 'session-select'; select.textContent = session.title; select.title = session.title;
     select.disabled = busy;
@@ -35,18 +35,28 @@ function drawSessions() {
     remove.setAttribute('aria-label', `Delete ${session.title}`);
     remove.onclick = async () => {
       if (!confirm(`Delete “${session.title}” and its messages?`)) return;
+      const version = viewVersion;
       try {
         await api(`/api/sessions/${encodeURIComponent(session.session_id)}`, {method: 'DELETE'});
         if (activeId === session.session_id) activeId = null;
+        sessions = sessions.filter(item => item.session_id !== session.session_id);
+        if (version !== viewVersion || incognito) { drawSessions(); return; }
         await refreshSessions();
+        if (version !== viewVersion || incognito) return;
         if (!activeId) await selectSession(sessions[0]?.session_id || null); else drawSessions();
-      } catch (error) { showError(error); }
+      } catch (error) { if (version === viewVersion) showError(error); }
     };
     row.append(select, remove); el('sessions').append(row);
   }
   el('chat-title').textContent = incognito ? 'Incognito chat' : sessions.find(s => s.session_id === activeId)?.title || 'New chat';
 }
-async function refreshSessions() { sessions = await api('/api/sessions'); drawSessions(); }
+async function refreshSessions() {
+  if (incognito) return;
+  const version = viewVersion;
+  const rows = await api('/api/sessions');
+  if (version !== viewVersion || incognito) return;
+  sessions = rows; drawSessions();
+}
 function appendMessage(message, animate = true) {
   const row = document.createElement('article'); row.className = `message ${message.role === 'user' ? 'user' : 'assistant'}${animate ? ' entering' : ''}`;
   const avatar = document.createElement('div'); avatar.className = 'avatar'; avatar.textContent = message.role === 'user' ? 'You' : 'M';
@@ -60,7 +70,7 @@ function appendMessage(message, animate = true) {
   body.append(meta, content); row.append(avatar, body); el('messages').append(row);
 }
 async function selectSession(id, animateLatest = false) {
-  if (incognito) { el('input').value = ''; el('input').style.height = 'auto'; }
+  if (incognito) { el('input').value = ''; el('input').style.height = 'auto'; el('error').hidden = true; el('error').textContent = ''; }
   incognito = false; privateId = null; privateMessages = []; updateMode();
   activeId = id; const version = ++viewVersion;
   if (id) localStorage.setItem('maximus.activeSession', id); else localStorage.removeItem('maximus.activeSession');
@@ -74,8 +84,12 @@ async function selectSession(id, animateLatest = false) {
 }
 async function newChat() {
   if (incognito) { startPrivateChat(); el('input').focus(); return; }
+  const version = viewVersion;
   const session = await api('/api/sessions', {method: 'POST', body: JSON.stringify({title: 'New chat'})});
-  await refreshSessions(); await selectSession(session.session_id); el('input').focus();
+  if (version !== viewVersion || incognito) return;
+  await refreshSessions();
+  if (version !== viewVersion || incognito) return;
+  await selectSession(session.session_id); el('input').focus();
 }
 function setBusy(value) {
   busy = value; el('send').disabled = busy; el('input').disabled = busy;
@@ -85,15 +99,17 @@ function setBusy(value) {
 function updateMode() {
   el('incognito-toggle').checked = incognito;
   el('mode-badge').textContent = incognito ? 'INCOGNITO · SILENT' : 'LOCAL · SILENT';
-  el('privacy-status').textContent = incognito ? 'Messages and personal memories are not saved' : 'Stored on this Mac · No voice output';
-  el('welcome-note').textContent = incognito ? 'This chat stays in memory only. Leaving Incognito Mode, refreshing, or closing this page clears it.' : 'Think it through, get things done, or start something new. Your conversations stay right here on your Mac.';
+  el('history-label').textContent = incognito ? 'TEMPORARY CHAT' : 'CONVERSATIONS';
+  el('incognito-note').hidden = !incognito;
+  el('privacy-status').textContent = incognito ? 'Saved memory is off · Nothing is saved' : 'Stored on this Mac · No voice output';
+  el('welcome-note').textContent = incognito ? 'A fresh start: no saved chats or personal memories are used. This conversation stays in RAM only and clears when you leave Incognito Mode, refresh, or close this page.' : 'Think it through, get things done, or start something new. Your conversations stay right here on your Mac.';
   el('compose-status').textContent = incognito ? 'Temporary chat · not saved' : 'Ready when you are';
   drawSessions();
 }
 function startPrivateChat() {
   incognito = true; privateId = 'incognito-' + crypto.randomUUID(); privateMessages = [];
   ++viewVersion; el('messages').replaceChildren(); el('welcome').hidden = false;
-  el('error').hidden = true; el('input').value = ''; el('input').style.height = 'auto';
+  el('error').hidden = true; el('error').textContent = ''; el('input').value = ''; el('input').style.height = 'auto';
   updateMode(); closeMenu();
 }
 function privateContext() {
@@ -117,6 +133,7 @@ el('incognito-toggle').onchange = async () => {
 el('composer').onsubmit = async event => {
   event.preventDefault(); const command = el('input').value.trim(); if (!command || busy) return;
   el('error').hidden = true; setBusy(true); let submittedId, receivedReply = false;
+  const submittedVersion = viewVersion;
   try {
     if (!incognito && !activeId) { const session = await api('/api/sessions', {method: 'POST', body: JSON.stringify({})}); activeId = session.session_id; }
     submittedId = incognito ? privateId : activeId;
@@ -128,6 +145,7 @@ el('composer').onsubmit = async event => {
     const thinking = document.createElement('p'); thinking.className = 'thinking'; thinking.textContent = 'Maximus is thinking'; el('messages').append(thinking);
     el('conversation').scrollTop = el('conversation').scrollHeight;
     const response = await api(`/api/sessions/${encodeURIComponent(submittedId)}/messages`, {method: 'POST', body: JSON.stringify(payload)});
+    if (submittedVersion !== viewVersion) return;
     receivedReply = true;
     if (incognito) {
       thinking.remove();
@@ -135,11 +153,16 @@ el('composer').onsubmit = async event => {
       privateMessages.push(message); appendMessage(message);
       el('conversation').scrollTop = el('conversation').scrollHeight;
     }
-  } catch (error) { showError(error); }
+  } catch (error) { if (submittedVersion === viewVersion) showError(error); }
   finally {
     setBusy(false);
     if (incognito) el('messages').querySelector('.thinking')?.remove();
-    else { try { await refreshSessions(); await selectSession(activeId, receivedReply); } catch (error) { showError(error); } }
+    else if (submittedVersion === viewVersion) {
+      try {
+        await refreshSessions();
+        if (submittedVersion === viewVersion && !incognito) await selectSession(activeId, receivedReply);
+      } catch (error) { showError(error); }
+    }
     el('input').focus();
   }
 };
@@ -161,7 +184,15 @@ el('messages').addEventListener('click', async event => {
   catch (_) { showError(new Error('Clipboard access was denied. Select the code to copy it.')); }
 });
 window.addEventListener('pagehide', () => {
-  if (incognito) { privateId = null; privateMessages = []; el('messages').replaceChildren(); el('input').value = ''; }
+  if (incognito) { ++viewVersion; privateId = null; privateMessages = []; el('messages').replaceChildren(); el('input').value = ''; el('error').hidden = true; el('error').textContent = ''; }
 });
 window.addEventListener('pageshow', () => { if (incognito && !privateId) startPrivateChat(); });
-(async () => { try { await refreshSessions(); if (!sessions.some(s => s.session_id === activeId)) activeId = sessions[0]?.session_id || null; await selectSession(activeId); } catch (error) { showError(error); } })();
+(async () => {
+  const version = viewVersion;
+  try {
+    await refreshSessions();
+    if (version !== viewVersion || incognito) return;
+    if (!sessions.some(s => s.session_id === activeId)) activeId = sessions[0]?.session_id || null;
+    await selectSession(activeId);
+  } catch (error) { showError(error); }
+})();

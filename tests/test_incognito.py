@@ -55,6 +55,88 @@ class IncognitoTests(unittest.TestCase):
             {"role": "user", "content": "PRIVATE-TEXT-MARKER"}])
         self.assertIn("Incognito Mode", context[0]["content"])
 
+    def test_fresh_private_chat_has_amnesia_and_never_calls_any_saved_memory_helper(self):
+        saved = memory.create_session()
+        memory.add_message(saved, "user", "SAVED-CONVERSATION-SECRET")
+        memory.add_message(saved, "assistant", "OLD-ASSISTANT-SECRET")
+        before = self.snapshot()
+        with (patch.object(db, "_connect", side_effect=AssertionError("SQLite accessed")),
+              patch.object(assistant_module, "get_recent_history", side_effect=AssertionError("History retrieved")),
+              patch.object(assistant_module, "recall_facts", side_effect=AssertionError("Facts retrieved")),
+              patch.object(assistant_module, "add_message", side_effect=AssertionError("Storage called")),
+              patch.object(assistant_module, "query_ollama", return_value={"content": "Fresh private answer"}) as query):
+            self.assistant.process_input("What do you remember about me?", session_id=self.private_id, incognito=True)
+        messages = query.call_args.args[0]
+        self.assertEqual([message for message in messages if message["role"] != "system"],
+                         [{"role": "user", "content": "What do you remember about me?"}])
+        self.assertIn("Strict amnesia", messages[0]["content"])
+        self.assertNotIn("SAVED-CONVERSATION-SECRET", str(messages))
+        self.assertNotIn("OLD-ASSISTANT-SECRET", str(messages))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_private_ids_bypass_history_session_and_delete_database_helpers(self):
+        with patch.object(db, "_connect", side_effect=AssertionError("SQLite accessed")):
+            self.assertIsNone(memory.get_session(self.private_id))
+            self.assertEqual(memory.get_session_messages(self.private_id), [])
+            self.assertEqual(memory.get_recent_history(session_id=self.private_id), [])
+            self.assertEqual(self.assistant.get_history(session_id=self.private_id), [])
+            self.assertFalse(memory.delete_session(self.private_id))
+            self.assertIsNone(memory.add_message(self.private_id, "user", "PRIVATE", incognito=True))
+            with self.assertRaises(ValueError):
+                memory.add_message(self.private_id, "user", "PRIVATE", incognito="true")
+            with self.assertRaises(ValueError):
+                self.assistant.process_input("PRIVATE", session_id=self.private_id, incognito=True, modality="invalid")
+
+    def test_retrieval_tool_is_blocked_even_if_model_invents_a_private_memory_call(self):
+        with (patch.object(assistant_module, "query_ollama", side_effect=[
+                  {"tool_calls": [{"function": {"name": "recall_facts", "arguments": {"query": "about me"}}}]},
+                  {"content": "I can only use the current temporary conversation."}]) as query,
+              patch.object(assistant_module, "execute_tool_call") as execute,
+              patch.object(assistant_module, "recall_facts", side_effect=AssertionError("Fact recall accessed"))):
+            self.assistant.process_input("What do you remember?", session_id=self.private_id, incognito=True)
+        execute.assert_not_called()
+        self.assertIn("disabled", query.call_args.args[0][-1]["content"])
+
+    def test_normal_mode_keeps_saved_context_and_private_mode_preserves_other_tool_dispatch(self):
+        saved = memory.create_session()
+        memory.add_message(saved, "user", "SAVED-PROJECT-DETAIL")
+        memory.add_message(saved, "assistant", "Prior normal reply")
+        for private in (False, True):
+            with (self.subTest(private=private),
+                  patch.object(assistant_module, "query_ollama", side_effect=[
+                      {"tool_calls": [{"function": {"name": "get_system_status", "arguments": {}}}]},
+                      {"content": "Your Mac is running well."}]) as query,
+                  patch.object(assistant_module, "execute_tool_call", return_value="CPU usage: 12%") as execute,
+                  patch.object(assistant_module, "recall_facts", return_value="SAVED-PERSONAL-FACT") as recall):
+                before = self.snapshot()
+                self.assistant.process_input("Check my Mac's system status", session_id=self.private_id if private else saved, incognito=private)
+                execute.assert_called_once_with("get_system_status", {})
+                context = str(query.call_args_list[0].args[0])
+                names = {item["function"]["name"] for item in query.call_args_list[0].kwargs["tools"]}
+                if private:
+                    recall.assert_not_called()
+                    self.assertNotIn("SAVED-PROJECT-DETAIL", context)
+                    self.assertNotIn("SAVED-PERSONAL-FACT", context)
+                    self.assertEqual(self.snapshot(), before)
+                    self.assertFalse(names.intersection({"remember_fact", "recall_facts"}))
+                else:
+                    recall.assert_called_once()
+                    self.assertIn("SAVED-PROJECT-DETAIL", context)
+                    self.assertIn("SAVED-PERSONAL-FACT", context)
+                    self.assertTrue({"remember_fact", "recall_facts"}.issubset(names))
+                    self.assertEqual([row["content"] for row in memory.get_session_messages(saved)][-2:],
+                                     ["Check my Mac's system status", "Your Mac is running well."])
+
+    def test_private_replies_never_enter_logs_even_when_conversation_logging_is_enabled(self):
+        from app import main
+        assistant = Mock()
+        assistant.process_input.return_value = "PRIVATE-REPLY-SECRET"
+        with (patch.object(main, "LOG_CONVERSATION", True), patch("builtins.print") as output,
+              patch.object(main.tts, "speak", side_effect=AssertionError("TTS called"))):
+            self.assertEqual(main._respond(assistant, "PRIVATE-PROMPT", source="text", session_id=self.private_id,
+                                           incognito=True, history=[]), "PRIVATE-REPLY-SECRET")
+        output.assert_not_called()
+
     def test_personal_memory_writes_are_blocked_even_for_unadvertised_tool_calls(self):
         with (
             patch.object(assistant_module, "query_ollama", side_effect=[
@@ -112,8 +194,9 @@ class IncognitoTests(unittest.TestCase):
         ):
             headers = {"X-Maximus-Token": web_ui.TOKEN}
             before = self.snapshot()
-            response = client.post(f"/api/sessions/{self.private_id}/messages", headers=headers,
-                json={"command": "who created you", "incognito": True, "history": []})
+            with patch.object(db, "_connect", side_effect=AssertionError("Private API accessed SQLite")):
+                response = client.post(f"/api/sessions/{self.private_id}/messages", headers=headers,
+                    json={"command": "who created you", "incognito": True, "history": []})
             self.assertEqual(response.status_code, 200)
             self.assertTrue(response.json()["incognito"])
             self.assertIn("Snehith Reddy", response.json()["response"])

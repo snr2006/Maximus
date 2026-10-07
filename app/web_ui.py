@@ -89,7 +89,7 @@ class ContextMessage(BaseModel):
 
 class ChatInput(BaseModel):
     command: str = Field(min_length=1, max_length=16000)
-    incognito: StrictBool = False
+    incognito: StrictBool = Field(default=False, description="Strict amnesia: no saved history or personal memory; RAM chat only.")
     history: list[ContextMessage] | None = Field(default=None, max_length=6)
 
 

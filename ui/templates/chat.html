@@ -22,10 +22,11 @@
       <input id="theme-toggle" type="checkbox" role="switch" aria-label="Light theme" aria-describedby="theme-hint" autocomplete="off">
     </label>
     <label class="sidebar-control incognito-control" for="incognito-toggle">
-      <span>Incognito Mode<small>Keep this chat in memory only</small></span>
-      <input id="incognito-toggle" type="checkbox" role="switch" autocomplete="off">
+      <span>Incognito Mode<small id="incognito-hint">Start fresh · No saved memory</small></span>
+      <input id="incognito-toggle" type="checkbox" role="switch" aria-describedby="incognito-hint" autocomplete="off">
     </label>
-    <div class="history-label">CONVERSATIONS</div>
+    <div id="history-label" class="history-label">CONVERSATIONS</div>
+    <p id="incognito-note" class="history-note" hidden>Saved chats are hidden and unused. This conversation stays in RAM only.</p>
     <nav id="sessions" aria-label="Sessions"></nav>
     <footer class="sidebar-footer"><span class="status-dot"></span><div>Private by design<small id="privacy-status">Stored on this Mac · No voice output</small></div></footer>
   </aside>

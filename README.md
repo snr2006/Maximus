@@ -288,9 +288,13 @@ After a web service restart, refresh the page to obtain its new token.
 
 Turn on **Incognito Mode** in the sidebar to start a separate temporary chat. Its
 messages stay in the page's RAM; no session, prompt, response, title, or timestamp is
-written to SQLite or browser storage. Saved chats remain separate. **New chat** while
+written to SQLite or browser storage. **Strict amnesia:** Maximus does not retrieve
+saved conversations or personal facts. Saved chats are hidden and unused while the
+switch is on; delayed saved-history loads cannot replace the private view. **New chat** while
 Incognito is active clears the temporary conversation and starts another private chat.
-Turning the switch off, selecting a saved chat, refreshing, or closing the page clears it.
+Turning the switch off, refreshing, or closing the page clears it. Turning it off restores
+the selected saved chat and normal SQLite history/storage; temporary messages are never
+copied into that chat. Late replies to a cleared temporary chat are discarded.
 
 Each private request includes `incognito: true`, an `incognito-<UUID>` session ID, and
 bounded RAM history. The daemon uses up to six messages with a 12,000-character limit
@@ -299,6 +303,12 @@ A web server restart requires a refresh, which clears the private conversation.
 Personal fact recall and saving are disabled during Incognito chats. Creator identity
 and the Chrome-only browser policy still apply. Files or browser history produced by
 explicit tool actions follow those tools' normal behavior.
+
+Normal requests explicitly send `incognito: false` (also the backend default). Incognito
+requests skip SQLite retrieval and storage helpers altogether; only the current page's
+temporary history is passed to the model. Native/system/browser/media tools retain their
+normal execution paths in both modes. Frontend race regressions can be run with
+`node tests/test_incognito_frontend.js` using Node.js, without npm packages.
 
 ### Network and sleep recovery
 
@@ -349,6 +359,13 @@ Each rotates at **10 MiB (10,485,760 bytes)** and keeps **three backups** (`.1`â
 Logging, Python prints, and tracebacks share the same rotating handler. Chat transcripts
 are disabled in the silent deployment; Incognito replies are also excluded if optional
 conversation logging is enabled.
+
+The shared `RotatingFileHandler` opens logs lazily and uses a user-only `.lock` sidecar
+to coordinate overlapping restarts. It reopens the current log if another writer rotated
+it. A busy or temporarily inaccessible file does not block service startup or chat:
+up to **64 records** wait in RAM and retry on the next log event; older queued records
+are dropped if the queue fills. Rotation/write errors never recurse through stderr or
+append past a failed rollover. Active logs and backups remain user-only (`0600`).
 
 LaunchAgent stdout/stderr point to `/dev/null` so launchd cannot keep writing to an old
 file after rotation. Old `.out.log` files are historical and no longer receive output.
@@ -891,6 +908,7 @@ along with network/socket recovery and RAM-only Incognito chats. The default log
 services are strictly silent. Phase 14 pacing regressions and the master-volume lock
 remain in place for optional voice runs. Next development work is configurable retention
 for saved sessions and a separate, explicit policy for durable personal facts.
+Strict Incognito amnesia and restart-safe rotation are complete.
 Manual voice latency and native Dock notification acceptance remain
 optional follow-ups outside silent operation.
 
