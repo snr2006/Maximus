@@ -197,17 +197,33 @@ class DesktopServerTests(unittest.TestCase):
 
 
 class DesktopWindowTests(unittest.TestCase):
+    def setUp(self):
+        services = patch.object(desktop, "DesktopServices")
+        self.services_factory = services.start()
+        self.addCleanup(services.stop)
+        controller = patch.object(desktop, "OverlayController")
+        self.controller_factory = controller.start()
+        self.addCleanup(controller.stop)
+
     def mocked_window(self, failure=None):
         calls = []
         handlers = []
 
         class LoadedEvent:
+            def __init__(self, loaded=True):
+                self.loaded = loaded
+                self.handlers = []
+
             def __iadd__(self, callback):
-                calls.append("attach_links")
-                handlers.append(callback)
+                self.handlers.append(callback)
+                if self.loaded:
+                    calls.append("attach_links")
+                    handlers.append(callback)
                 return self
 
-        window = Mock(events=types.SimpleNamespace(loaded=LoadedEvent()))
+        window = Mock(events=types.SimpleNamespace(loaded=LoadedEvent(),
+                      before_show=LoadedEvent(False), shown=LoadedEvent(False),
+                      closing=LoadedEvent(False)))
         backend = Mock(url="http://127.0.0.1:8765")
         backend.start.side_effect = lambda: calls.append("server_start")
         backend.stop.side_effect = lambda: calls.append("server_stop")
@@ -222,6 +238,8 @@ class DesktopWindowTests(unittest.TestCase):
         def gui_start(**_kwargs):
             self.assertIs(threading.current_thread(), threading.main_thread())
             calls.append("gui_start")
+            for handler in window.events.before_show.handlers:
+                handler()
             for handler in handlers:
                 handler()
             if failure:
@@ -244,14 +262,25 @@ class DesktopWindowTests(unittest.TestCase):
         logging_setup.assert_called_once_with("web", root=root)
         args, kwargs = fake_webview.create_window.call_args
         self.assertEqual(args, ("Maximus", "http://127.0.0.1:8765"))
-        self.assertEqual((kwargs["width"], kwargs["height"], kwargs["frameless"]), (1000, 800, False))
+        self.assertEqual((kwargs["width"], kwargs["height"], kwargs["frameless"]), (1000, 800, True))
+        self.assertTrue(kwargs["on_top"])
+        self.assertFalse(kwargs["easy_drag"])
         self.assertFalse(kwargs["zoomable"])
         self.assertIsInstance(kwargs["js_api"], desktop.DesktopLinks)
+        bridge = kwargs["js_api"]
+        self.assertFalse(hasattr(bridge, "controller"))
+        self.assertEqual({name for name in dir(bridge) if not name.startswith('_')},
+                         {"open_external", "hide_window"})
         self.assertFalse(fake_webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"])
         self.assertFalse(fake_webview.settings["ALLOW_DOWNLOADS"])
         fake_webview.start.assert_called_once_with(private_mode=False, storage_path=str(root / "data" / "desktop-profile"))
-        window.run_js.assert_called_once_with(desktop.CHROME_LINKS)
+        self.assertEqual(window.run_js.call_args_list, [unittest.mock.call(desktop.CHROME_LINKS),
+                         unittest.mock.call(desktop.OVERLAY_CHROME)])
         window.evaluate_js.assert_not_called()
+        self.services_factory.return_value.ensure_running.assert_called_once()
+        self.controller_factory.return_value.start.assert_called_once_with()
+        self.assertEqual(window.events.shown.handlers, [])
+        self.controller_factory.return_value.stop.assert_called_once()
         backend.stop.assert_called_once()
 
     def test_gui_exception_always_stops_owned_backend(self):

@@ -5,7 +5,8 @@ Maximus chats through a local LLM (Ollama),
 remembers conversations in SQLite, and can call tools to inspect your Mac, run safe
 terminal commands, control media playback, open apps and websites, close apps,
 windows and browser tabs, and install or update apps. Open **Maximus.app from
-Applications** for its native macOS chat window, separate sessions and silent operation.
+Applications** for its floating native chat and resident **M** menu-bar assistant.
+Use **Cmd + Option + M** to summon/hide it; conversations and tools remain silent.
 The browser interface at `127.0.0.1:8000` is optional. Optional voice mode listens for spoken wake and sleep phrases with local speech-to-text. Maximus
 unloads the model so your RAM goes back to you — either when you leave it idle or when you tell it to stand down.
 
@@ -108,8 +109,9 @@ Open **Applications → Maximus**, or run:
 open "/Applications/Maximus.app"
 ```
 
-Drag the native app to the Dock for quick access. This opens its own macOS window;
-a browser URL opens the optional browser interface instead.
+The **M** icon stays in the macOS menu bar. The running app stays out of the Dock.
+Click **Show Maximus**, or press **Cmd + Option + M**, to bring its own window forward;
+press the shortcut again while it is focused to hide it. Browser access remains optional.
 
 For terminal mode, from this directory (`Maximus/`):
 
@@ -142,16 +144,35 @@ You > update all my apps
 
 If Ollama isn't running, Maximus falls back to simple offline replies.
 
-## Native macOS desktop chat
+## Background menu-bar assistant and native chat
 
-Maximus now has a native **1000 × 800** resizable macOS chat window with the same
+Maximus has a native **1000 × 800** resizable floating macOS chat window with the same
 sessions, theme, 800px chat column, silent text tools, and strict Incognito controls
 as the web interface. The Cocoa GUI runs on the main thread. A separate daemon thread
 starts FastAPI on `127.0.0.1:8001`, leaving the web LaunchAgent's port 8000 available
 through daemon/web restarts. Both interfaces share the same saved DB and Unix IPC.
 The thread reuses a verified Maximus server already on its selected port.
-Closing the window stops only a server started by that desktop process; the existing
-LaunchAgents and daemon stay available.
+The title bar is hidden and the window floats above other apps, including across Spaces.
+Drag its header to move it. The red close control and the header hide button both **hide**
+the existing window; its WebKit page, active requests and private RAM context stay alive.
+The **M** menu-bar icon remains available even when the window is hidden.
+
+The menu contains **Show Maximus**, **Restart Daemon**, and **Quit Completely**.
+Restart is an explicit maintenance action and leaves the chat page intact. Complete quit
+unloads the Maximus assistant/web KeepAlive jobs, removes the menu/hotkey, and closes the
+client; private RAM is discarded only on actual quit/reset. Installed plists and the shared
+Ollama service remain intact. Next app launch restores verified silent Maximus jobs; loaded
+jobs are left untouched. No Unix socket is manually unlinked by desktop controls.
+
+**Global shortcut:** Cmd + Option + M. Allow **Maximus** in System Settings → Privacy &
+Security → **Accessibility** and **Input Monitoring**. The menu shows when permission is
+needed and remains usable; the listener starts automatically after permission is granted.
+The shortcut is listen-only and never suppresses, injects or logs keys. Only its modifier
+states and physical M key are retained briefly; physical matching also handles Option+M
+being translated into “µ”. Cocoa work is dispatched to the main thread, with asynchronous
+input focus. Hiding or summoning never reloads the page or restarts the daemon.
+The installed build currently reports that the shortcut needs those macOS permissions;
+**Show Maximus** remains available while they are disabled.
 
 Install the desktop dependencies and run from source:
 
@@ -161,10 +182,9 @@ cd /Applications/MAXIMUS/Maximus
 .venv/bin/python -m app.desktop
 ```
 
-Build and install the standalone native **chat client**, then launch it:
+Rebuild and install the native **menu-bar client**, then launch it:
 
 ```bash
-bash scripts/build_desktop_app.sh
 bash scripts/install_desktop_app.sh
 open "/Applications/Maximus.app"
 ```
@@ -172,19 +192,24 @@ open "/Applications/Maximus.app"
 The installed app is **`/Applications/Maximus.app`**. The installer verifies the bundle
 signature before replacing an earlier native client and refuses an unrelated app with
 the same name. Use `bash scripts/install_desktop_app.sh "$HOME/Applications"` for a
-user-only Applications directory that already exists. Re-run the installer after rebuilding.
+user-only Applications directory that already exists. The installer rebuilds current source
+by default; `--skip-build` installs an already verified menu-bar bundle. Its signed plist
+contains `LSUIElement=true` before signing, with the same native `.app` structure.
 The app renders the local UI inside its own Cocoa/WebKit window; the internal loopback
 address is an implementation detail, and startup never opens Chrome or Safari. The
 external-link bridge uses `run_js` directly, retaining the strict CSP without `unsafe-eval`.
-The installed bundle passes signature/self-test and all 20 focused desktop checks;
-live native-to-Unix Incognito transport also passes without saving test messages.
+Headless signature/resource checks and mocked lifecycle, hotkey, launchd and installer
+regressions cover the native client without producing audio or changing system controls.
+Menu installation runs in Cocoa's synchronous pre-show hook, after its native window
+exists. It uses the installed rumps menu API without replacing pywebview's app delegate.
 
 `Maximus.app` bundles its Python, Cocoa/WebKit dependencies, and local HTML/CSS/JS.
 The client can run without activating `.venv`; the installed background assistant,
 local Ollama model, and Google Chrome for internet tools remain required. The build
 contains no conversations, credentials, model weights, or runtime logs. Private DB/log
 files remain in the existing installation. The app is ad-hoc signed for local use;
-distribution signing/notarization is not included. The older `MaximusUI.app` Dock
+distribution signing/notarization is not included. Desktop dependencies include `rumps`
+for menu items and `pynput` for the Darwin chord listener. The older `MaximusUI.app` Dock
 notification launcher remains available.
 
 The packaged client defaults to `/Applications/MAXIMUS/Maximus` for mutable files.
@@ -197,7 +222,7 @@ Headless packaging checks can run without opening a window:
 
 ```bash
 dist/Maximus.app/Contents/MacOS/Maximus --self-test
-.venv/bin/python -m unittest tests.test_desktop tests.test_dev_watch
+.venv/bin/python -m unittest tests.test_desktop tests.test_menu_bar tests.test_desktop_services tests.test_desktop_packaging
 ```
 
 Desktop theme and saved-session selection persist in the native WebKit profile.

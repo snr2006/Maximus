@@ -3,9 +3,65 @@
 > Project save state. Read this first at the start of every session; update it at the end
 > of every completed task (see `AGENTS.md` and `.cursor/rules/context-preservation.mdc`).
 
-**Last updated:** 2026-10-07
+**Last updated:** 2026-10-08
 
 ## Current Status
+
+**Background Menu Bar Assistant and Global Summon implemented (2026-10-08).**
+`app/desktop.py` now retains its Cocoa/WebKit window when closed: the red close
+control and native header hide button cancel destruction and hide the window.
+Its page, private RAM context, background HTTP server, daemon and menu remain alive.
+The floating, titleless `on_top` overlay is summoned from the permanent **M** menu
+or **Cmd + Option + M**; a focused window toggles back to hidden. Input focus is
+asynchronous on Cocoa, without `eval`, page reloads or a second GUI event loop.
+The red close button is restored after frameless creation, and the header is draggable.
+
+`app/menu_bar.py` attaches `rumps` menu items/status item to pywebview’s existing
+main-thread Cocoa loop and tracks only modifier state/physical M for a `pynput`
+listen-only shortcut. This avoids Option+M → µ translation and repeat toggles.
+Permission denial/dead event taps leave the menu usable, with permission status
+and bounded retry. Accessibility and Input Monitoring grants must come from macOS
+user settings; no key text is retained/logged and no keys are suppressed/injected.
+
+Menu actions: **Show Maximus**, **Restart Daemon**, **Quit Completely**.
+`app/desktop_services.py` performs bounded worker-thread launchctl operations.
+Complete quit bootouts both exact Maximus KeepAlive jobs, preserves their plists
+and shared Ollama, then removes the listener/menu and closes the client. Reopening
+restores validated silent jobs only if unloaded. Explicit daemon restart retains
+the page; hide/summon never touches services or Unix socket paths. Existing loaded
+jobs keep their current LLM context. `app/main.py` requires no change.
+
+Dependencies installed: **rumps 0.4.0 / pynput 1.8.2**, retaining the existing
+PyObjC 12.2.2 stack. The same `.app` structure now includes Darwin backends and
+**LSUIElement=true** in its pre-signing plist (native version **1.1.0**).
+`scripts/install_desktop_app.sh` rebuilds by default, preserves guarded/rollback
+installation and accepts `--skip-build` only for a verified menu-bar bundle.
+The desktop bridge exposes only link opening and hide, not service/controller APIs.
+
+**Verified deployment:** all **251** Python regressions and **nine** frontend
+checks pass, including bridge isolation, startup ordering, private RAM retention,
+modifier matching, permission denial/revocation, service failures and installer rollback.
+Rebuilt, ad-hoc signed and installed **/Applications/Maximus.app**; installed signature
+and headless dependency/resource checks pass. Its resident client **PID 7117** reports
+successful menu installation and serves the native interface on 8001 (HTTP 200).
+A native HTTP → Unix IPC Incognito identity query passed with saved counts unchanged
+at **7 sessions / 483 messages**. Strict CSP and silent/TTS/duck **1/0/0** remain intact.
+
+Live startup caught and corrected two integration issues: menu creation now uses the
+synchronous Cocoa `before_show` hook after `window.native` exists, and imports the
+actual rumps 0.4 `Menu` class from `rumps.rumps` rather than an unexported package name.
+Both are covered by the updated mocks; no second event loop or blocking main-thread
+JavaScript call is introduced. Logs confirm the shortcut is **permission_required**:
+the user must allow Maximus in macOS **Accessibility / Input Monitoring** before it
+can listen. The menu works independently of those permissions. Actual native visual,
+button and physical-hotkey acceptance remains pending; no keys were injected or
+captured for verification. GUI startup was only the requested final deployment.
+
+Daemon **PID 2085**, optional web job **PID 947**, and owned `0600` Unix socket inode
+**5327531** stayed unchanged, preserving the active daemon context. Scanner, three-tier
+router, Unix IPC, Incognito and backend media source paths are unchanged. All OS/key/
+service actions in tests are mocked; no audio/TTS, microphone, media or system-control
+action occurred. Use **Applications → Maximus**, then the **M** menu, to access it.
 
 **Native application entry point corrected (2026-10-07).**
 The primary user entry point is **Applications → Maximus**, installed at
@@ -1195,6 +1251,28 @@ Known caveats:
 
 ## Architecture Changes
 
+### Resident menu-bar lifecycle and global summon (2026-10-08)
+
+- `app/menu_bar.py`: `OverlayController`, `CocoaMenuBar`, and `SummonChord`;
+  one Cocoa loop, close cancellation/hiding, actual focus-state toggle, native
+  asynchronous input focus, rumps status/menu retention and listener cleanup.
+  Modifier/physical M state only; denied/dead taps retry without blocking the menu.
+- `app/desktop_services.py`: restore verified silent installed jobs, explicit
+  daemon kickstart, complete Maximus bootout; no Ollama changes, plist deletion,
+  socket unlinking or hide-triggered restart. Worker results return to Cocoa.
+- `app/desktop.py`: frameless/on_top overlay with controlled header dragging,
+  closing/synchronous-before-show lifecycle hooks, private controller reference and a hide-only
+  JS bridge addition. `ui/static/chat.css` gives only the native brand close-button
+  clearance; browser layout and strict CSP are unchanged. No `app/main.py` edit.
+- Desktop dependencies: rumps/pynput plus their Darwin ApplicationServices
+  frameworks. Build generates plist metadata before signing; same bundle
+  identifier/resources/runtime arrangement, LSUIElement=true, version 1.1.0.
+  Installer rebuilds automatically; --skip-build requires updated signed output.
+- `tests/test_menu_bar.py` (27), `tests/test_desktop_services.py` (17),
+  `tests/test_desktop_packaging.py` (10) add mocked lifecycle/chord/privacy,
+  asynchronous service/quit and guarded installer checks. Existing desktop
+  regressions enforce frameless/topmost/threading and bridge API isolation.
+
 ### Native Applications entry and CSP-safe bridge (2026-10-07)
 
 - `scripts/install_desktop_app.sh`: signed bundle staging and installation
@@ -2128,7 +2206,9 @@ scanning, native-only desktop launches, app/site disambiguation, the additive sy
 controls and the existing permanent master-volume lock when adding retention controls.
 Preserve the completed native
 desktop client, independent 8000/8001 listeners, and unconditional network-independent
-LaunchAgent restarts. Keep Applications → Maximus as the primary entry point.
+LaunchAgent restarts. Keep Applications → Maximus and the M menu / Cmd+Option+M summon as the primary
+entry points. Preserve hide-not-destroy, private RAM retention, one Cocoa loop and the
+permission-aware listen-only shortcut. Only explicit complete quit unloads services.
 Rebuild `dist/Maximus.app` after desktop/backend/UI source changes, then run
 `scripts/install_desktop_app.sh` to update `/Applications/Maximus.app`;
 complete native visual acceptance when the user grants macOS screen/accessibility access.

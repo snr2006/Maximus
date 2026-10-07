@@ -2,3 +2,6 @@
 -r requirements-web.txt
 pywebview>=6.2,<7
 pyinstaller>=6.22,<7
+# Cocoa status menu and a non-suppressing Darwin global shortcut listener.
+rumps>=0.4,<0.5
+pynput>=1.8,<2

@@ -14,6 +14,9 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from app.desktop_services import DesktopServices
+from app.menu_bar import OverlayController
+
 
 HOST = "127.0.0.1"
 # Keep the native server separate from the web LaunchAgent's permanent port.
@@ -127,6 +130,13 @@ class DesktopServer:
 class DesktopLinks:
     """The only native bridge: open explicitly clicked HTTP links in Chrome."""
 
+    def __init__(self):
+        self._controller = None
+
+    def hide_window(self) -> None:
+        if self._controller is not None:
+            self._controller.hide()
+
     def open_external(self, url: str) -> bool:
         if not isinstance(url, str) or len(url) > 16000 or any(ord(c) < 32 for c in url):
             return False
@@ -163,6 +173,24 @@ CHROME_LINKS = """
 })();
 """
 
+OVERLAY_CHROME = """
+(() => {
+  if (document.getElementById('desktop-hide')) return;
+  const header = document.querySelector('.topbar');
+  if (!header) return;
+  const button = document.createElement('button');
+  button.id = 'desktop-hide';
+  button.className = 'icon-button';
+  button.type = 'button';
+  button.textContent = '−';
+  button.title = 'Hide Maximus · Cmd + Option + M';
+  button.setAttribute('aria-label', 'Hide Maximus');
+  button.addEventListener('click', () => window.pywebview.api.hide_window());
+  header.appendChild(button);
+  document.documentElement.dataset.maximusDesktop = 'true';
+})();
+"""
+
 
 def run_desktop(port: int = DEFAULT_PORT) -> None:
     if threading.current_thread() is not threading.main_thread():
@@ -172,20 +200,42 @@ def run_desktop(port: int = DEFAULT_PORT) -> None:
     setup_service_logging("web", root=root)
     import webview
     backend = DesktopServer(port)
+    services = DesktopServices(root)
+    controller = None
     try:
+        try:
+            services.ensure_running()
+        except RuntimeError as error:
+            LOG.warning("Could not restore Maximus services: %s", error)
         backend.start()
         # The existing interface stays intact; the desktop's explicit-link bridge
         # prevents pywebview's default-browser fallback from selecting Safari.
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = False
         webview.settings["ALLOW_DOWNLOADS"] = False
+        webview.settings["DRAG_REGION_SELECTOR"] = ".topbar"
+        links = DesktopLinks()
         window = webview.create_window("Maximus", backend.url, width=1000, height=800,
-                                       frameless=False, text_select=True, zoomable=False,
-                                       background_color="#17191e", js_api=DesktopLinks())
+                                       frameless=True, on_top=True, easy_drag=False,
+                                       text_select=True, zoomable=False,
+                                       background_color="#17191e", js_api=links)
+        controller = OverlayController(window, services)
+        links._controller = controller
+        window.events.closing += controller.on_closing
+        # Cocoa emits before_show synchronously after assigning window.native.
+        # Install the resident menu on that main thread, before its event loop
+        # starts; asynchronous shown handlers can lose their startup dispatch.
+        window.events.before_show += controller.start
         # No result is needed. evaluate_js wraps code in eval(), which the UI's
         # strict CSP intentionally forbids; run_js sends the trusted code as-is.
-        window.events.loaded += lambda: window.run_js(CHROME_LINKS)
+        def loaded():
+            window.run_js(CHROME_LINKS)
+            window.run_js(OVERLAY_CHROME)
+            controller.show()
+        window.events.loaded += loaded
         webview.start(private_mode=False, storage_path=str(root / "data" / "desktop-profile"))
     finally:
+        if controller is not None:
+            controller.stop()
         backend.stop()
 
 
@@ -197,7 +247,8 @@ def self_test() -> dict:
     from utils.ipc import SOCKET_PATH
     # Importing the Cocoa renderer initializes NSApplication. Check availability
     # here instead, keeping this diagnostic safe in a terminal without a GUI.
-    for module in ("webview.platforms.cocoa", "AppKit", "WebKit", "Foundation", "objc", "uvicorn"):
+    for module in ("webview.platforms.cocoa", "AppKit", "WebKit", "Foundation", "objc", "uvicorn",
+                   "rumps", "pynput", "ApplicationServices", "Quartz"):
         if importlib.util.find_spec(module) is None:
             raise RuntimeError(f"Missing desktop dependency: {module}")
     for asset in ("templates/chat.html", "static/chat.js", "static/chat.css", "static/theme.js"):
@@ -205,7 +256,8 @@ def self_test() -> dict:
             raise RuntimeError(f"Missing bundled UI resource: {asset}")
     return {"status": "ok", "project_root": str(root), "database": str(db.DB_PATH),
             "resources": str(web_ui.ROOT / "ui"), "host": HOST, "socket": str(SOCKET_PATH),
-            "silent": os.environ["MAXIMUS_SILENT"], "tts": os.environ["MAXIMUS_TTS"]}
+            "silent": os.environ["MAXIMUS_SILENT"], "tts": os.environ["MAXIMUS_TTS"],
+            "menu_bar": True, "hotkey": "Cmd + Option + M", "close_action": "hide"}
 
 
 def main() -> None:
