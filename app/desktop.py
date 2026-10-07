@@ -181,7 +181,9 @@ def run_desktop(port: int = DEFAULT_PORT) -> None:
         window = webview.create_window("Maximus", backend.url, width=1000, height=800,
                                        frameless=False, text_select=True, zoomable=False,
                                        background_color="#17191e", js_api=DesktopLinks())
-        window.events.loaded += lambda: window.evaluate_js(CHROME_LINKS)
+        # No result is needed. evaluate_js wraps code in eval(), which the UI's
+        # strict CSP intentionally forbids; run_js sends the trusted code as-is.
+        window.events.loaded += lambda: window.run_js(CHROME_LINKS)
         webview.start(private_mode=False, storage_path=str(root / "data" / "desktop-profile"))
     finally:
         backend.stop()

@@ -7,6 +7,37 @@
 
 ## Current Status
 
+**Native application entry point corrected (2026-10-07).**
+The primary user entry point is **Applications → Maximus**, installed at
+`/Applications/Maximus.app`; browser URLs are optional browser access only.
+The already packaged standalone Cocoa client had remained in `dist/` and the
+last response incorrectly linked to the browser interface. The new
+`scripts/install_desktop_app.sh` verifies and stages the signed native bundle,
+refuses an unrelated same-name app, and installs it into Applications.
+Private memory/profile/log paths remain in the existing project installation.
+
+A real launch exposed a CSP conflict in the native external-link bridge:
+`evaluate_js` wraps scripts in `eval`, which the UI correctly forbids.
+`app/desktop.py` now uses `run_js` for its result-free bridge injection;
+the strict CSP remains intact. GUI main-thread ordering and background
+IPv4 server threading, neutral persona, Incognito, Unix IPC, media/tools,
+hot reload and rotating logs are unchanged. No daemon restart is needed.
+**Verified deployment:** rebuilt and ad-hoc signed the client, then installed it into
+Applications. Signature and installed-bundle headless checks pass. All **20** focused
+desktop regressions pass; installer checks preserve unrelated, invalid and symlink
+targets. The native process is running from `/Applications/Maximus.app` at **PID 3020**
+with its embedded 8001 service healthy. A live native HTTP → Unix IPC Incognito
+identity check passed with counts unchanged at **7 sessions / 479 messages /
+0 durable facts** and no CSP eval permission added. The daemon remains at **PID 2085**
+with silent/TTS/duck **1/0/0**; no assistant or browser-service restart was performed.
+No browser URL, media tool, microphone or audio/TTS was used during this task.
+Native visual inspection remains pending the existing screen/accessibility permission;
+process, dependency, signature, assets and native transport checks are confirmed.
+Open **Applications → Maximus** or `open "/Applications/Maximus.app"`; pin this
+native icon to the Dock instead of using a localhost browser bookmark. The initial
+automatic-review test-launch rejection was resolved by separating headless verification
+from the authorized final native-app launch; no approval remains blocked.
+
 **Universal Dynamic App Scanner implemented (2026-10-07).**
 `resolve_mac_app()` discovers actual `.app` bundles on every request from `/Applications`,
 `/System/Applications`, its Utilities folder, `~/Applications` and CoreServices (including
@@ -1162,6 +1193,20 @@ Known caveats:
 
 ## Architecture Changes
 
+### Native Applications entry and CSP-safe bridge (2026-10-07)
+
+- `scripts/install_desktop_app.sh`: signed bundle staging and installation
+  into `/Applications/Maximus.app` (or an existing supplied Applications folder),
+  with unrelated-target protection and copy-before-replace behavior. No browser/GUI
+  launch occurs in the installer. Reinstall after rebuilding the native client.
+- `app/desktop.py`: `window.run_js(CHROME_LINKS)` avoids the `eval` wrapper
+  prohibited by the unchanged web CSP; native link clicks still force Chrome.
+- `tests/test_desktop.py`: main-thread window/bridge regression now asserts
+  raw `run_js` use and forbids `evaluate_js`. README promotes the native app
+  as the primary launch method, with browser access explicitly optional.
+- `scripts/build_desktop_app.sh`: build output now gives the install command
+  and stable Applications launch path. No GUI launch occurs during a build.
+
 ### Universal installed-app discovery and intent disambiguation (2026-10-07)
 
 - `utils/mac_automation.py`: `_mac_app_directories()`, `_scan_mac_apps()`,
@@ -2081,7 +2126,9 @@ scanning, native-only desktop launches, app/site disambiguation, the additive sy
 controls and the existing permanent master-volume lock when adding retention controls.
 Preserve the completed native
 desktop client, independent 8000/8001 listeners, and unconditional network-independent
-LaunchAgent restarts. Rebuild `dist/Maximus.app` after desktop/backend/UI source changes;
+LaunchAgent restarts. Keep Applications → Maximus as the primary entry point.
+Rebuild `dist/Maximus.app` after desktop/backend/UI source changes, then run
+`scripts/install_desktop_app.sh` to update `/Applications/Maximus.app`;
 complete native visual acceptance when the user grants macOS screen/accessibility access.
 Keep the completed balanced
 UI/theme controls, the enforced 800px column, three-tier Chrome intent routing, safe
@@ -2200,6 +2247,11 @@ MAXIMUS/                        # workspace root
       no private SQLite/fact storage, and frontend race isolation)
 
 ## Changelog
+
+- 2026-10-07 — Installed the signed standalone native client as `/Applications/Maximus.app`,
+  made Applications the primary documented entry, and fixed its CSP-blocked link bridge
+  with raw `run_js`. Twenty desktop checks, signature/self-test, installer target
+  protections and live private native-to-Unix transport pass. No audio/TTS or daemon restart.
 
 - 2026-10-07 — Added real-time installed-app discovery, typo/alias resolution and native-
   only `open_mac_app`, with app/site tool-call disambiguation and preserved legacy APIs.

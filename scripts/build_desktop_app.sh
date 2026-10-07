@@ -57,5 +57,6 @@ MAXIMUS_SILENT=1 MAXIMUS_TTS=0 MAXIMUS_DUCK=0 "${BUILD_PYTHON}" -m PyInstaller \
 /usr/bin/plutil -lint "${APP_PATH}/Contents/Info.plist"
 /usr/bin/codesign --verify --deep --strict "${APP_PATH}"
 printf '\nBuilt: %s\n' "${APP_PATH}"
-printf '%s\n' "Launch: open \"${APP_PATH}\""
+printf '%s\n' "Install: bash \"${SCRIPT_DIR}/install_desktop_app.sh\""
+printf '%s\n' 'Launch: open "/Applications/Maximus.app"'
 printf '%s\n' 'The installed Maximus daemon and local Ollama service remain required.'

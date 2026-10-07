@@ -4,9 +4,9 @@ A local, private AI assistant for macOS, created by **Snehith Reddy**.
 Maximus chats through a local LLM (Ollama),
 remembers conversations in SQLite, and can call tools to inspect your Mac, run safe
 terminal commands, control media playback, open apps and websites, close apps,
-windows and browser tabs, and install or update apps. Its local web chat at
-http://127.0.0.1:8000 keeps separate sessions and runs silently by default. Optional
-voice mode listens for spoken wake and sleep phrases with local speech-to-text. Maximus
+windows and browser tabs, and install or update apps. Open **Maximus.app from
+Applications** for its native macOS chat window, separate sessions and silent operation.
+The browser interface at `127.0.0.1:8000` is optional. Optional voice mode listens for spoken wake and sleep phrases with local speech-to-text. Maximus
 unloads the model so your RAM goes back to you — either when you leave it idle or when you tell it to stand down.
 
 Maximus uses a neutral, concise and factual persona, without honorifics or character
@@ -102,7 +102,16 @@ git push origin main
 
 ## Run
 
-From this directory (`Maximus/`):
+Open **Applications → Maximus**, or run:
+
+```bash
+open "/Applications/Maximus.app"
+```
+
+Drag the native app to the Dock for quick access. This opens its own macOS window;
+a browser URL opens the optional browser interface instead.
+
+For terminal mode, from this directory (`Maximus/`):
 
 ```bash
 python3 -m app.main              # text mode (standard library only)
@@ -152,12 +161,23 @@ cd /Applications/MAXIMUS/Maximus
 .venv/bin/python -m app.desktop
 ```
 
-Build the standalone native **chat client** and launch the app already built on this Mac:
+Build and install the standalone native **chat client**, then launch it:
 
 ```bash
 bash scripts/build_desktop_app.sh
-open "/Applications/MAXIMUS/Maximus/dist/Maximus.app"
+bash scripts/install_desktop_app.sh
+open "/Applications/Maximus.app"
 ```
+
+The installed app is **`/Applications/Maximus.app`**. The installer verifies the bundle
+signature before replacing an earlier native client and refuses an unrelated app with
+the same name. Use `bash scripts/install_desktop_app.sh "$HOME/Applications"` for a
+user-only Applications directory that already exists. Re-run the installer after rebuilding.
+The app renders the local UI inside its own Cocoa/WebKit window; the internal loopback
+address is an implementation detail, and startup never opens Chrome or Safari. The
+external-link bridge uses `run_js` directly, retaining the strict CSP without `unsafe-eval`.
+The installed bundle passes signature/self-test and all 20 focused desktop checks;
+live native-to-Unix Incognito transport also passes without saving test messages.
 
 `Maximus.app` bundles its Python, Cocoa/WebKit dependencies, and local HTML/CSS/JS.
 The client can run without activating `.venv`; the installed background assistant,
@@ -270,9 +290,10 @@ Regression checks (mocked browser/audio calls):
 .venv/bin/python -m tests.test_mac_automation
 ```
 
-## Local web chat and session memory (Phase 16)
+## Optional browser chat and shared session memory (Phase 16)
 
-Run `bash scripts/install_autostart.sh`, then open [Maximus Local Chat](http://127.0.0.1:8000).
+Use **Applications → Maximus** for the desktop application. For optional browser access,
+run `bash scripts/install_autostart.sh`, then open [Maximus Local Chat](http://127.0.0.1:8000).
 The assistant and web services are installed on this Mac; the existing Ollama service
 is also running, with `qwen2.5:14b` generation verified through the silent socket.
 The dark, responsive UI has **New chat**, session selection and per-chat deletion,

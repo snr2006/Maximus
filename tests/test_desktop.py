@@ -250,7 +250,8 @@ class DesktopWindowTests(unittest.TestCase):
         self.assertFalse(fake_webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"])
         self.assertFalse(fake_webview.settings["ALLOW_DOWNLOADS"])
         fake_webview.start.assert_called_once_with(private_mode=False, storage_path=str(root / "data" / "desktop-profile"))
-        window.evaluate_js.assert_called_once_with(desktop.CHROME_LINKS)
+        window.run_js.assert_called_once_with(desktop.CHROME_LINKS)
+        window.evaluate_js.assert_not_called()
         backend.stop.assert_called_once()
 
     def test_gui_exception_always_stops_owned_backend(self):
