@@ -9,9 +9,10 @@ from core.persona import neutral_reply
 from utils.features import get_feature_snapshot, pin_features
 from memory.db import init_db, get_recent_history
 from memory.memory_manager import init_memory_bank, recall_facts
-from models.llm import SYSTEM_PROMPT, OllamaError, query_ollama
+from models.llm import SYSTEM_PROMPT, OLLAMA_UNAVAILABLE_REPLY, OllamaError, query_ollama
 from utils.mac_automation import BROWSER_ALIASES, KNOWN_WEB_APPS, app_launch_hint, normalize_media_platform, resolve_mac_app
-from utils.tools import AVAILABLE_TOOLS, execute_tool_call
+from utils.tools import (AVAILABLE_TOOLS, OFFLINE_TOOLS, ONLINE_TOOLS, OFFLINE_REPLY,
+                         SYSTEM_OFFLINE_ERROR, execute_tool_call, is_online, network_aware_tools)
 from utils.memory import add_message, ensure_default_session, get_session, is_incognito_session, private_context
 
 
@@ -190,11 +191,15 @@ def _media_receipt(result: str) -> dict:
 
 
 def _tool_failed(result: str) -> bool:
-    return result.lstrip().casefold().startswith(("error", "failed")) or _media_receipt(result).get("status") == "error"
+    return (result.lstrip().casefold().startswith(("error", "failed", "system_offline_error:"))
+            or _media_receipt(result).get("status") == "error")
 
 
 def _natural_tool_reply(results: list[tuple[str, str]]) -> str:
     """Keep a truthful human-readable receipt if generation fails or parrots a tool."""
+    if any(result.lstrip().startswith("SYSTEM_OFFLINE_ERROR:") for _, result in results):
+        prefix = "I completed part of your request. " if any(not _tool_failed(result) for _, result in results) else ""
+        return prefix + OFFLINE_REPLY
     if any(_tool_failed(result) for _, result in results):
         if all(_tool_failed(result) for _, result in results):
             return "I couldn't complete that request just now. Please try again."
@@ -244,6 +249,12 @@ def _verified_action_reply(content: str, required: bool, results: list[tuple[str
                  or bool(re.search(r"(?:^|[,;\n]\s*)(?:Success:|Error:|Failed:|\{\s*\"status\")", content, re.I)))
     failed = any(_tool_failed(result) for _, result in results)
     if failed:
+        if any(result.lstrip().startswith("SYSTEM_OFFLINE_ERROR:") for _, result in results):
+            if (content and not raw_reply and not ACTION_CLAIM.search(content)
+                    and re.search(r"\b(?:offline|no internet|web features.{0,30}(?:disabled|unavailable))\b", content, re.I)
+                    and re.search(r"\b(?:local|apps|code|settings)\b", content, re.I)):
+                return content
+            return _natural_tool_reply(results)
         # Empty replies and positive claims must not turn a failed call into Done.
         if (content and not raw_reply and not ACTION_CLAIM.search(content)
                 and re.search(r"\b(?:couldn't|could not|unable|failed|can't|cannot|sorry)\b", content, re.I)):
@@ -413,8 +424,8 @@ class MaximusAssistant:
                 )})
         repair_requested = False
 
-        def deliver(reply: str) -> str:
-            reply = neutral_reply(reply)
+        def deliver(reply: str, *, service_status: bool = False) -> str:
+            reply = reply if service_status else neutral_reply(reply)
             if not reply.strip():
                 reply = (_natural_tool_reply(action_results) if action_results else
                          "I couldn't generate a response. Please try again.")
@@ -422,11 +433,30 @@ class MaximusAssistant:
                 on_text(reply)
             return reply
 
+        def unavailable() -> str:
+            # Preserve truthful receipts if a final generation fails after execution.
+            if any(not _tool_failed(result) for _, result in action_results):
+                receipt = _verified_action_reply(_natural_tool_reply(action_results), action_required,
+                                                  action_results, expected_tools)
+                if receipt:
+                    return deliver(receipt)
+            return deliver(OLLAMA_UNAVAILABLE_REPLY, service_status=True)
+
+        network_available = None
+
+        def network_allowed() -> bool:
+            nonlocal network_available
+            if network_available is None:
+                network_available = is_online()
+            return network_available
+
         try:
             for _ in range(MAX_TOOL_ROUNDS):
                 # Models can emit prose before tool_calls. Buffer it so an invented
                 # action cannot reach text or optional voice before verification.
                 response = query_ollama(messages, tools=tools, on_text=None)
+                if response.get("ollama_unavailable"):
+                    return unavailable()
                 tool_calls = response.get("tool_calls")
 
                 if not tool_calls:
@@ -502,7 +532,17 @@ class MaximusAssistant:
                     elif features.policy_error(name, tier, incognito):
                         result = features.policy_error(name, tier, incognito)
                     else:
-                        result = execute_tool_call(name, arguments)
+                        feature = features.capabilities.get(name)
+                        needs_network = (name in ONLINE_TOOLS or
+                                         (name not in OFFLINE_TOOLS and feature is not None
+                                          and feature.scope in {"web_launch", "web_research"}))
+                        if needs_network and not network_allowed():
+                            result = SYSTEM_OFFLINE_ERROR
+                        else:
+                            # Legacy app/target tools attempt native work without a
+                            # probe, then check lazily only if they need a web branch.
+                            with network_aware_tools(network_allowed):
+                                result = execute_tool_call(name, arguments)
                     # A forbidden call is not execution evidence and must not replace
                     # a subsequent valid local explanation with a policy error.
                     if (allowed and system_allowed and not (incognito and name in {"remember_fact", "recall_facts"})
@@ -511,18 +551,15 @@ class MaximusAssistant:
                     messages.append({"role": "tool", "content": result, "tool_name": name})
 
             response = query_ollama(messages, tools=None, on_text=None)
+            if response.get("ollama_unavailable"):
+                return unavailable()
             # Even the last permitted tool batch receives a final generation pass.
             reply = _verified_action_reply((response.get("content") or "").strip(),
                                            action_required, action_results, expected_tools)
             return deliver(reply or "I couldn't complete that action. No action was confirmed.")
 
-        except OllamaError as e:
-            if action_results:
-                receipt = _verified_action_reply(_natural_tool_reply(action_results), action_required, action_results, expected_tools)
-                if receipt:
-                    return deliver(receipt)
-            reply = f"{get_response(user_input)} (offline mode: {e})"
-            return deliver(reply)
+        except OllamaError:
+            return unavailable()
 
     def get_history(self, limit: int = 5, session_id: str | None = None) -> list[dict[str, str]]:
         return get_recent_history(limit, session_id)

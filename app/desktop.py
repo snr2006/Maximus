@@ -15,7 +15,7 @@ import urllib.request
 from pathlib import Path
 
 from app.desktop_services import DesktopServices
-from app.menu_bar import OverlayController
+from app.desktop_hotkey import DesktopController
 
 
 HOST = "127.0.0.1"
@@ -38,6 +38,7 @@ def configure_runtime() -> Path:
     root = project_root()
     if not root.is_dir():
         raise RuntimeError("The Maximus installation is missing. Set MAXIMUS_PROJECT_ROOT to its directory.")
+    os.chdir(root)
     if getattr(sys, "frozen", False):
         # UI resources live in the signed bundle; private mutable files never do.
         from memory import db
@@ -212,18 +213,17 @@ def run_desktop(port: int = DEFAULT_PORT) -> None:
         # prevents pywebview's default-browser fallback from selecting Safari.
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = False
         webview.settings["ALLOW_DOWNLOADS"] = False
-        webview.settings["DRAG_REGION_SELECTOR"] = ".topbar"
         links = DesktopLinks()
         window = webview.create_window("Maximus", backend.url, width=1000, height=800,
-                                       frameless=True, on_top=True, easy_drag=False,
+                                       frameless=False, on_top=True, easy_drag=False,
                                        text_select=True, zoomable=False,
                                        background_color="#17191e", js_api=links)
-        controller = OverlayController(window, services)
+        controller = DesktopController(window, services)
         links._controller = controller
         window.events.closing += controller.on_closing
         # Cocoa emits before_show synchronously after assigning window.native.
-        # Install the resident menu on that main thread, before its event loop
-        # starts; asynchronous shown handlers can lose their startup dispatch.
+        # Restore native controls on that thread; the hotkey monitor itself
+        # runs on a daemon worker and never owns an application event loop.
         window.events.before_show += controller.start
         # No result is needed. evaluate_js wraps code in eval(), which the UI's
         # strict CSP intentionally forbids; run_js sends the trusted code as-is.
@@ -232,7 +232,12 @@ def run_desktop(port: int = DEFAULT_PORT) -> None:
             window.run_js(OVERLAY_CHROME)
             controller.show()
         window.events.loaded += loaded
-        webview.start(private_mode=False, storage_path=str(root / "data" / "desktop-profile"))
+        from webview.menu import Menu, MenuAction
+        native_menu = [Menu("__app__", [MenuAction("Show Maximus", controller.show),
+                       MenuAction("Restart Daemon", controller.restart_daemon),
+                       MenuAction("Quit Completely", controller.quit_completely)])]
+        webview.start(private_mode=False, storage_path=str(root / "data" / "desktop-profile"),
+                      menu=native_menu)
     finally:
         if controller is not None:
             controller.stop()
@@ -248,7 +253,7 @@ def self_test() -> dict:
     # Importing the Cocoa renderer initializes NSApplication. Check availability
     # here instead, keeping this diagnostic safe in a terminal without a GUI.
     for module in ("webview.platforms.cocoa", "AppKit", "WebKit", "Foundation", "objc", "uvicorn",
-                   "rumps", "pynput", "ApplicationServices", "Quartz"):
+                   "pynput", "ApplicationServices", "Quartz"):
         if importlib.util.find_spec(module) is None:
             raise RuntimeError(f"Missing desktop dependency: {module}")
     for asset in ("templates/chat.html", "static/chat.js", "static/chat.css", "static/theme.js"):
@@ -257,7 +262,8 @@ def self_test() -> dict:
     return {"status": "ok", "project_root": str(root), "database": str(db.DB_PATH),
             "resources": str(web_ui.ROOT / "ui"), "host": HOST, "socket": str(SOCKET_PATH),
             "silent": os.environ["MAXIMUS_SILENT"], "tts": os.environ["MAXIMUS_TTS"],
-            "menu_bar": True, "hotkey": "Cmd + Option + M", "close_action": "hide"}
+            "menu_bar": False, "native_controls": True, "hotkey": "Cmd + Option + M",
+            "close_action": "hide"}
 
 
 def main() -> None:

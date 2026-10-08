@@ -1,17 +1,28 @@
+import configparser
+from contextlib import contextmanager
+from contextvars import ContextVar
 import json
+from pathlib import Path
+import plistlib
+import re
 import shlex
+import socket
 import subprocess
 from typing import Any, Callable
+from urllib.parse import quote_plus
 
 from memory.memory_manager import recall_facts, remember_fact
 from utils.features import get_feature_snapshot
 from utils.mac_automation import (
     BROWSER_TAB_SCRIPTS,
+    BROWSER_ALIASES,
     CLOSE_MODES,
     DEFAULT_BROWSER,
     MEDIA_ACTIONS,
     MEDIA_PLATFORMS,
+    KNOWN_WEB_APPS,
     SUPPORTED_BROWSERS,
+    URL_SCHEME_PATTERN,
     close_app_or_window,
     control_mac_system,
     control_media,
@@ -43,6 +54,41 @@ SAFE_COMMANDS = {
 
 COMMAND_TIMEOUT = 10
 MAX_OUTPUT_CHARS = 4000
+
+# Network probes belong only to requested internet actions, never local inference.
+ONLINE_TOOLS = frozenset({"search_web", "fetch_web_info", "open_url", "smart_open",
+                          "play_media", "install_or_update_app"})
+OFFLINE_TOOLS = frozenset({"open_mac_app", "control_mac_system", "get_system_status",
+                           "run_shell_command", "control_media", "close_app_or_window",
+                           "remember_fact", "recall_facts", "open_app", "open_target",
+                           "open_new_tab"})
+SYSTEM_OFFLINE_ERROR = (
+    "SYSTEM_OFFLINE_ERROR: The Mac has no internet connection. Please suggest a local alternative."
+)
+OFFLINE_REPLY = (
+    "Web features are temporarily unavailable because the Mac is offline. "
+    "I can still help with local apps, code, and system settings."
+)
+_network_policy = ContextVar("maximus_tool_network_policy", default=None)
+
+
+@contextmanager
+def network_aware_tools(check: Callable[[], bool]):
+    """Inject a lazy request-local check without changing public tool arguments."""
+    token = _network_policy.set(check)
+    try:
+        yield
+    finally:
+        _network_policy.reset(token)
+
+
+def is_online() -> bool:
+    """A bounded numeric-IP TCP probe; no DNS, HTTP, system changes or chat data."""
+    try:
+        with socket.create_connection(("1.1.1.1", 53), timeout=1.5):
+            return True
+    except OSError:
+        return False
 
 
 AVAILABLE_TOOLS: list[dict[str, Any]] = [
@@ -501,6 +547,85 @@ TOOL_FUNCTIONS: dict[str, Callable[..., str]] = {
 }
 
 
+def _legacy_app_open(arguments: dict[str, Any], check: Callable[[], bool]) -> str:
+    """Attempt native launch once; only a subsequent web fallback needs internet."""
+    app_name = arguments.get("app_name")
+    if (not isinstance(app_name, str) or not app_name.strip()
+            or any(char in app_name for char in '\"\\\n\r')
+            or set(arguments) - {"app_name", "local_only"}):
+        return TOOL_FUNCTIONS["open_app"](**arguments)
+    app_name = app_name.strip()
+    key = re.sub(r"[^a-z0-9]+", "", app_name.casefold().removesuffix(".app"))
+    native_arguments = {**arguments, "local_only": True}
+    result = TOOL_FUNCTIONS["open_app"](**native_arguments)
+    if (not result.lstrip().casefold().startswith(("error", "failed"))
+            or arguments.get("local_only")
+            or key in BROWSER_ALIASES
+            or app_name.startswith(("/", "~", "./", "../"))
+            or app_name.casefold().endswith(".app")):
+        return result
+    if not check():
+        return SYSTEM_OFFLINE_ERROR
+    mapped_url = KNOWN_WEB_APPS.get(key)
+    target = mapped_url or "https://www.google.com/search?q=" + quote_plus(app_name)
+    web_result = TOOL_FUNCTIONS["open_url"](url=target)
+    if web_result.lstrip().casefold().startswith(("error", "failed")):
+        if mapped_url:
+            return f"Error: local and mapped-web opening failed for '{app_name}'. {web_result}"
+        return f"Error: local opening and web search failed for '{app_name}'. {result} {web_result}"
+    if mapped_url:
+        return f"Opened {app_name} in Google Chrome via its web service."
+    return f"Opened a Google Chrome web search for {app_name}."
+
+
+def _legacy_target_open(arguments: dict[str, Any], check: Callable[[], bool]) -> str:
+    """Keep local targets offline and guard only URL or legacy app fallback branches."""
+    target = arguments.get("target")
+    if not isinstance(target, str) or not target.strip() or set(arguments) != {"target"}:
+        return TOOL_FUNCTIONS["open_target"](**arguments)
+    target = target.strip()
+    if URL_SCHEME_PATTERN.match(target) or target.startswith("//"):
+        return (TOOL_FUNCTIONS["open_target"](**arguments) if check()
+                else SYSTEM_OFFLINE_ERROR)
+    candidate = Path(target).expanduser()
+    if candidate.exists():
+        if candidate.is_file() and candidate.suffix.casefold() in {".webloc", ".url"}:
+            # Read once: a shortcut cannot change its URL between gating and launch.
+            try:
+                with candidate.open("rb") as source:
+                    data = source.read(1_048_577)
+                if len(data) > 1_048_576:
+                    return "Error: web shortcut is too large."
+                if candidate.suffix.casefold() == ".webloc":
+                    url = plistlib.loads(data)["URL"]
+                else:
+                    shortcut = configparser.ConfigParser(interpolation=None)
+                    shortcut.read_string(data.decode("utf-8-sig"))
+                    url = shortcut["InternetShortcut"]["URL"]
+                if not isinstance(url, str) or not url.strip():
+                    return "Error: web shortcut has no valid URL."
+            except (OSError, ValueError, KeyError, TypeError, configparser.Error) as error:
+                return f"Error reading web shortcut '{candidate}': {error}"
+            return TOOL_FUNCTIONS["open_url"](url=url) if check() else SYSTEM_OFFLINE_ERROR
+        # HTML, app bundles, documents and folders are local even when Chrome renders them.
+        return TOOL_FUNCTIONS["open_target"](**arguments)
+    browser_key = re.sub(r"[^a-z0-9]+", "", target.casefold().removesuffix(".app"))
+    if browser_key in BROWSER_ALIASES:
+        return TOOL_FUNCTIONS["open_target"](**arguments)
+    if target.casefold().endswith(".app"):
+        return _legacy_app_open({"app_name": target}, check)
+    authority = re.split(r"[/?#]", target, maxsplit=1)[0]
+    key = re.sub(r"[^a-z0-9]+", "", authority.casefold())
+    if (not target.startswith(("~", "/", "./", "../"))
+            and ("." in authority or re.search(r":\d+$", authority)
+                 or (authority != target and key in KNOWN_WEB_APPS))):
+        return (TOOL_FUNCTIONS["open_target"](**arguments) if check()
+                else SYSTEM_OFFLINE_ERROR)
+    if target.startswith(("~", "/", "./", "../")) or "/" in target:
+        return TOOL_FUNCTIONS["open_target"](**arguments)
+    return _legacy_app_open({"app_name": target}, check)
+
+
 def execute_tool_call(tool_name: str, arguments: dict[str, Any] | str) -> str:
     feature = get_feature_snapshot().capabilities.get(tool_name)
     func = TOOL_FUNCTIONS.get(tool_name) or (feature.handler if feature else None)
@@ -514,7 +639,13 @@ def execute_tool_call(tool_name: str, arguments: dict[str, Any] | str) -> str:
             return f"Error: invalid JSON arguments for '{tool_name}'."
 
     try:
-        result = func(**arguments)
+        check = _network_policy.get()
+        if check is not None and isinstance(arguments, dict) and tool_name == "open_app":
+            result = _legacy_app_open(arguments, check)
+        elif check is not None and isinstance(arguments, dict) and tool_name == "open_target":
+            result = _legacy_target_open(arguments, check)
+        else:
+            result = func(**arguments)
         if feature and tool_name not in TOOL_FUNCTIONS and not isinstance(result, str):
             return json.dumps(result, allow_nan=False)
         return result

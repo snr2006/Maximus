@@ -5,7 +5,7 @@ Maximus chats through a local LLM (Ollama),
 remembers conversations in SQLite, and can call tools to inspect your Mac, run safe
 terminal commands, control media playback, open apps and websites, close apps,
 windows and browser tabs, and install or update apps. Open **Maximus.app from
-Applications** for its floating native chat and resident **M** menu-bar assistant.
+Applications** for its floating native chat, macOS window controls and Dock icon.
 Use **Cmd + Option + M** to summon/hide it; conversations and tools remain silent.
 The browser interface at `127.0.0.1:8000` is optional. Optional voice mode listens for spoken wake and sleep phrases with local speech-to-text. Maximus
 unloads the model so your RAM goes back to you — either when you leave it idle or when you tell it to stand down.
@@ -109,9 +109,19 @@ Open **Applications → Maximus**, or run:
 open "/Applications/Maximus.app"
 ```
 
-The **M** icon stays in the macOS menu bar. The running app stays out of the Dock.
-Click **Show Maximus**, or press **Cmd + Option + M**, to bring its own window forward;
-press the shortcut again while it is focused to hide it. Browser access remains optional.
+Maximus appears in the Dock with its own icon. Click the Dock icon or choose
+**Maximus → Show Maximus** to bring its window forward. **Cmd + Option + M** also
+summons it; pressing the shortcut while it is focused hides it. Browser access is optional.
+
+After **Quit Completely**, double-click **Maximus on your Desktop** to reopen the native
+app and restore its stopped Maximus services. This shortcut remains available when the
+app and global hotkey are no longer running. It points to the installed app,
+opens no browser or Terminal window, and keeps working after the app is reinstalled
+at the same Applications path. To recreate it:
+
+```bash
+bash scripts/install_desktop_shortcut.sh
+```
 
 For terminal mode, from this directory (`Maximus/`):
 
@@ -142,37 +152,39 @@ You > install visual-studio-code
 You > update all my apps
 ```
 
-If Ollama isn't running, Maximus falls back to simple offline replies.
+Local tasks work without Wi-Fi. Refused Ollama connections trigger a bounded, silent
+auto-revive and one retry; unavailable web tools return a friendly local alternative.
 
-## Background menu-bar assistant and native chat
+## Native desktop assistant
 
-Maximus has a native **1000 × 800** resizable floating macOS chat window with the same
-sessions, theme, 800px chat column, silent text tools, and strict Incognito controls
-as the web interface. The Cocoa GUI runs on the main thread. A separate daemon thread
-starts FastAPI on `127.0.0.1:8001`, leaving the web LaunchAgent's port 8000 available
-through daemon/web restarts. Both interfaces share the same saved DB and Unix IPC.
-The thread reuses a verified Maximus server already on its selected port.
-The title bar is hidden and the window floats above other apps, including across Spaces.
-Drag its header to move it. The red close control and the header hide button both **hide**
-the existing window; its WebKit page, active requests and private RAM context stay alive.
-The **M** menu-bar icon remains available even when the window is hidden.
+Maximus has a native **1000 × 800** resizable floating macOS chat window with the
+standard red, yellow and green title-bar controls, a custom **M** application icon,
+and Dock access. Its sessions, theme, 800px chat column and strict Incognito controls
+match the web interface. **pywebview alone owns the main-thread Cocoa event loop**;
+there is no rumps or pystray runtime. FastAPI and the permission-aware pynput hotkey
+supervisor run in background daemon threads. FastAPI binds `127.0.0.1:8001`, leaving
+the web LaunchAgent's independent port 8000 available. Both interfaces share the
+existing saved DB and Unix IPC; an already verified server can be reused.
 
-The menu contains **Show Maximus**, **Restart Daemon**, and **Quit Completely**.
-Restart is an explicit maintenance action and leaves the chat page intact. Complete quit
-unloads the Maximus assistant/web KeepAlive jobs, removes the menu/hotkey, and closes the
-client; private RAM is discarded only on actual quit/reset. Installed plists and the shared
-Ollama service remain intact. Next app launch restores verified silent Maximus jobs; loaded
-jobs are left untouched. No Unix socket is manually unlinked by desktop controls.
+The red close control and header hide button **hide** the window. The WebKit page,
+active requests and private RAM context remain alive. Yellow minimizes; green uses
+the normal native window behavior. The window remains above other apps when shown.
+Click its Dock icon or use **Maximus → Show Maximus** to restore a hidden window.
+
+The native application menu contains **Show Maximus**, **Restart Daemon**, and
+**Quit Completely**. Restart leaves the chat page intact. Complete quit (also Cmd+Q)
+unloads the exact Maximus assistant/web KeepAlive jobs, stops the hotkey and closes
+the client. Installed plists and shared Ollama remain intact. Reopening restores
+verified silent jobs if they are unloaded; existing loaded jobs are left untouched.
+Desktop controls never manually unlink the Unix socket.
 
 **Global shortcut:** Cmd + Option + M. Allow **Maximus** in System Settings → Privacy &
-Security → **Accessibility** and **Input Monitoring**. The menu shows when permission is
-needed and remains usable; the listener starts automatically after permission is granted.
-The shortcut is listen-only and never suppresses, injects or logs keys. Only its modifier
-states and physical M key are retained briefly; physical matching also handles Option+M
-being translated into “µ”. Cocoa work is dispatched to the main thread, with asynchronous
-input focus. Hiding or summoning never reloads the page or restarts the daemon.
-The installed build currently reports that the shortcut needs those macOS permissions;
-**Show Maximus** remains available while they are disabled.
+Security → **Accessibility** and **Input Monitoring**. The listener starts automatically
+after permission is granted; Dock and menu access work without these permissions.
+The shortcut is listen-only: no keys are suppressed, injected or logged. It retains
+only modifier state and the physical M key, handling Option+M's “µ” translation.
+Cocoa work is dispatched to the main thread with asynchronous input focus. Hiding
+or summoning does not reload the page or restart the daemon.
 
 Install the desktop dependencies and run from source:
 
@@ -182,7 +194,7 @@ cd /Applications/MAXIMUS/Maximus
 .venv/bin/python -m app.desktop
 ```
 
-Rebuild and install the native **menu-bar client**, then launch it:
+Rebuild and install the native client, then launch it:
 
 ```bash
 bash scripts/install_desktop_app.sh
@@ -193,26 +205,33 @@ The installed app is **`/Applications/Maximus.app`**. The installer verifies the
 signature before replacing an earlier native client and refuses an unrelated app with
 the same name. Use `bash scripts/install_desktop_app.sh "$HOME/Applications"` for a
 user-only Applications directory that already exists. The installer rebuilds current source
-by default; `--skip-build` installs an already verified menu-bar bundle. Its signed plist
-contains `LSUIElement=true` before signing, with the same native `.app` structure.
+by default; `--skip-build` installs an already verified native-controls bundle. Before
+signing, the build sets `LSUIElement=false` and `CFBundleIconFile=AppIcon.icns` in its
+standard `Contents/Info.plist`. A code-drawn icon is resized into all ten macOS iconset
+sizes with `sips` and compiled using `iconutil` into `Contents/Resources/AppIcon.icns`.
 The app renders the local UI inside its own Cocoa/WebKit window; the internal loopback
 address is an implementation detail, and startup never opens Chrome or Safari. The
 external-link bridge uses `run_js` directly, retaining the strict CSP without `unsafe-eval`.
-Headless signature/resource checks and mocked lifecycle, hotkey, launchd and installer
-regressions cover the native client without producing audio or changing system controls.
-Menu installation runs in Cocoa's synchronous pre-show hook, after its native window
-exists. It uses the installed rumps menu API without replacing pywebview's app delegate.
+The installed 1.2.0 client passes signature/resource and launch checks. All 303 Python
+regressions and nine frontend checks pass; native HTTP-to-Unix Incognito verification
+leaves saved row counts unchanged. Lifecycle, hotkey, recovery and OS/media behavior
+are tested with mocks or guarded fake executables, without audio or system controls.
+Native controls are configured in Cocoa's synchronous pre-show hook. A narrow
+pywebview delegate extension preserves restoration behavior and handles Dock reopen
+and complete quit without introducing another GUI loop.
 
 `Maximus.app` bundles its Python, Cocoa/WebKit dependencies, and local HTML/CSS/JS.
 The client can run without activating `.venv`; the installed background assistant,
 local Ollama model, and Google Chrome for internet tools remain required. The build
 contains no conversations, credentials, model weights, or runtime logs. Private DB/log
 files remain in the existing installation. The app is ad-hoc signed for local use;
-distribution signing/notarization is not included. Desktop dependencies include `rumps`
-for menu items and `pynput` for the Darwin chord listener. The older `MaximusUI.app` Dock
+distribution signing/notarization is not included. `pynput` supplies the background
+Darwin chord listener. The older `MaximusUI.app` Dock
 notification launcher remains available.
 
-The packaged client defaults to `/Applications/MAXIMUS/Maximus` for mutable files.
+The signed native executable changes its working directory to the validated project
+root before launching workers or the GUI. The packaged client defaults to
+`/Applications/MAXIMUS/Maximus` for mutable files.
 For an installation in another directory, set `MAXIMUS_PROJECT_ROOT` when launching
 its executable. Reinstall the LaunchAgents from that checkout as usual. An occupied
 port belonging to a different server is rejected; `--port <number>` selects another
@@ -222,7 +241,7 @@ Headless packaging checks can run without opening a window:
 
 ```bash
 dist/Maximus.app/Contents/MacOS/Maximus --self-test
-.venv/bin/python -m unittest tests.test_desktop tests.test_menu_bar tests.test_desktop_services tests.test_desktop_packaging
+.venv/bin/python -m unittest tests.test_desktop tests.test_desktop_hotkey tests.test_desktop_services tests.test_desktop_packaging
 ```
 
 Desktop theme and saved-session selection persist in the native WebKit profile.
@@ -409,6 +428,30 @@ temporary history is passed to the model. Native/system/browser/media tools reta
 normal execution paths in both modes. Frontend race regressions can be run with
 `node tests/test_incognito_frontend.js` using Node.js, without npm packages.
 
+### Offline-First routing and Ollama auto-revive
+
+Local inference, app launches, system/shell controls, current-player controls, files,
+and local feature tools do not depend on internet connectivity. Requested internet
+searches, site reading/opening, named online media and installations use a numeric-IP
+TCP check with a 1.5-second limit; offline requests get a friendly local-alternative
+reply. The probe runs only for permitted online tools, once per request. Existing
+intent and Incognito guards run first. Legacy app openers try their native launch
+without a probe; an online fallback is gated separately. Ordinary local files and
+HTML stay available offline, while internet shortcuts follow the web gate. Local
+tools retain their existing handlers.
+
+If the initial local Ollama connection is refused, Maximus attempts one silent server
+launch bound to IPv4 loopback, waits two cancellable seconds and retries once. A process
+and cooldown guard prevent launch storms. It never replays partial streams or executed
+actions, and does not revive during idle model unload. If recovery fails, it returns the
+requested clean service-unavailable status instead of raw connection errors. Other
+model errors also produce a clean UI response. Core generated replies remain neutral.
+
+Recovery tests mock server spawning and connectivity; they do not stop Ollama, switch
+Wi-Fi, launch media or produce audio. Physical Wi-Fi switching is not part of the
+automated acceptance checks. The numeric-IP probe is a bounded connectivity signal,
+not a guarantee that a particular internet service is reachable.
+
 ### Network and sleep recovery
 
 Use the explicit `127.0.0.1` address above; the web server accepts that Host only.
@@ -566,7 +609,9 @@ manual desktop check; the development session lacked Computer Use permission.
 ```
 app/main.py              CLI / silent daemon / optional voice, state and idle optimizer
 app/web_ui.py            Loopback FastAPI + Jinja2 session chat and local markdown renderer
-app/desktop.py           Main-thread Cocoa chat window, background loopback web server
+app/desktop.py           Main-thread framed Cocoa chat window, background loopback web server
+app/desktop_hotkey.py    Listen-only background hotkey and retained native-window lifecycle
+app/desktop_services.py  Silent LaunchAgent restoration, restart and complete quit workers
 ui/templates/chat.html   Responsive dark web interface
 ui/static/              Local browser JS/CSS assets
 core/assistant.py        MaximusAssistant: commands → LLM + tool-calling loop → SQLite
@@ -585,7 +630,10 @@ scripts/                 Silent daemon/web LaunchAgent wrappers and installers
 scripts/dev_watch.py     In-process feature watcher; no service restarts
 scripts/text_mode.py     Text IPC client used by the Dock app
 scripts/build_ui_app.sh  Native AppleScript app compiler (macOS only)
-scripts/build_desktop_app.sh  PyInstaller native chat-client bundle builder (macOS only)
+scripts/build_desktop_app.sh  Signed PyInstaller native chat client and standard plist
+scripts/generate_desktop_icon.py  Original PNG drawing, sips/iconutil native ICNS builder
+scripts/install_desktop_app.sh  Guarded native app rebuild/install with rollback
+scripts/install_desktop_shortcut.sh  Persistent Desktop shortcut to installed app
 dist/Maximus.app/        Generated standalone chat client; private files stay outside
 MaximusUI.app/           Generated Dock launcher; rebuild when project paths change
 tests/test_triggers.py   Fuzzy matching corpus
@@ -1116,7 +1164,8 @@ services are strictly silent. Phase 14 pacing regressions and the master-volume 
 remain in place for optional voice runs. Next development work is configurable retention
 for saved sessions and a separate, explicit policy for durable personal facts.
 Strict Incognito amnesia, restart-safe rotation, Wi-Fi-independent IPC recovery, and
-the native macOS desktop chat client, dynamic app scanner and app/site routing are complete.
+the native macOS desktop client, framed controls/Dock icon, bounded Ollama auto-revive,
+Offline-First router, dynamic app scanner and app/site routing are complete.
 Manual voice latency and native Dock notification acceptance remain
 optional follow-ups outside silent operation.
 

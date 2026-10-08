@@ -201,7 +201,7 @@ class DesktopWindowTests(unittest.TestCase):
         services = patch.object(desktop, "DesktopServices")
         self.services_factory = services.start()
         self.addCleanup(services.stop)
-        controller = patch.object(desktop, "OverlayController")
+        controller = patch.object(desktop, "DesktopController")
         self.controller_factory = controller.start()
         self.addCleanup(controller.stop)
 
@@ -229,6 +229,9 @@ class DesktopWindowTests(unittest.TestCase):
         backend.stop.side_effect = lambda: calls.append("server_stop")
         fake_webview = types.ModuleType("webview")
         fake_webview.settings = {}
+        fake_webview.__path__ = []
+        from webview import menu as real_menu
+        fake_webview.menu = real_menu
 
         def create_window(*_args, **_kwargs):
             self.assertIs(threading.current_thread(), threading.main_thread())
@@ -262,7 +265,7 @@ class DesktopWindowTests(unittest.TestCase):
         logging_setup.assert_called_once_with("web", root=root)
         args, kwargs = fake_webview.create_window.call_args
         self.assertEqual(args, ("Maximus", "http://127.0.0.1:8765"))
-        self.assertEqual((kwargs["width"], kwargs["height"], kwargs["frameless"]), (1000, 800, True))
+        self.assertEqual((kwargs["width"], kwargs["height"], kwargs["frameless"]), (1000, 800, False))
         self.assertTrue(kwargs["on_top"])
         self.assertFalse(kwargs["easy_drag"])
         self.assertFalse(kwargs["zoomable"])
@@ -273,7 +276,12 @@ class DesktopWindowTests(unittest.TestCase):
                          {"open_external", "hide_window"})
         self.assertFalse(fake_webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"])
         self.assertFalse(fake_webview.settings["ALLOW_DOWNLOADS"])
-        fake_webview.start.assert_called_once_with(private_mode=False, storage_path=str(root / "data" / "desktop-profile"))
+        start_kwargs = fake_webview.start.call_args.kwargs
+        self.assertFalse(start_kwargs["private_mode"])
+        self.assertEqual(start_kwargs["storage_path"], str(root / "data" / "desktop-profile"))
+        self.assertEqual(start_kwargs["menu"][0].title, "__app__")
+        self.assertEqual([item.title for item in start_kwargs["menu"][0].items],
+                         ["Show Maximus", "Restart Daemon", "Quit Completely"])
         self.assertEqual(window.run_js.call_args_list, [unittest.mock.call(desktop.CHROME_LINKS),
                          unittest.mock.call(desktop.OVERLAY_CHROME)])
         window.evaluate_js.assert_not_called()
@@ -326,6 +334,19 @@ class DesktopWindowTests(unittest.TestCase):
 
 
 class DesktopLinksAndRuntimeTests(unittest.TestCase):
+    def setUp(self):
+        cwd = os.getcwd()
+        self.addCleanup(os.chdir, cwd)
+
+    def test_launcher_changes_to_validated_root_before_ui_and_worker_imports(self):
+        with tempfile.TemporaryDirectory(dir="/tmp") as directory, \
+                patch.object(sys, "frozen", True, create=True), \
+                patch.dict(os.environ, {"MAXIMUS_PROJECT_ROOT": directory}), \
+                patch.object(db, "PROJECT_ROOT"), patch.object(db, "DB_PATH"):
+            root = desktop.configure_runtime()
+            self.assertEqual(Path.cwd(), root)
+            os.chdir(desktop.INSTALLED_ROOT)
+
     def test_explicit_user_links_launch_only_chrome(self):
         link = "https://example.com/watch?q=a%20b&v=123"
         with patch.object(desktop.subprocess, "run") as launch:

@@ -7,6 +7,7 @@ PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 BUILD_PYTHON="${PROJECT_DIR}/.venv/bin/python"
 APP_PATH="${PROJECT_DIR}/dist/Maximus.app"
 SPEC_PATH="${PROJECT_DIR}/build/desktop/Maximus.spec"
+ICON_PATH="${PROJECT_DIR}/build/desktop/AppIcon.icns"
 
 if [[ "$(uname -s)" != Darwin ]]; then
     echo "ERROR: Maximus.app must be built on macOS." >&2
@@ -20,34 +21,38 @@ if [[ ! -f "${PROJECT_DIR}/app/desktop.py" || ! -f "${PROJECT_DIR}/ui/templates/
     echo "ERROR: desktop entry point or chat resources are missing." >&2
     exit 1
 fi
-if ! "${BUILD_PYTHON}" -c 'import importlib.util, sys; sys.exit(any(importlib.util.find_spec(name) is None for name in ("PyInstaller", "webview", "fastapi", "uvicorn", "WebKit", "rumps", "pynput", "ApplicationServices", "Quartz")))'; then
+if ! "${BUILD_PYTHON}" -c 'import importlib.util, sys; sys.exit(any(importlib.util.find_spec(name) is None for name in ("PyInstaller", "webview", "fastapi", "uvicorn", "WebKit", "pynput", "ApplicationServices", "Quartz")))'; then
     echo "ERROR: run ${BUILD_PYTHON} -m pip install -r ${PROJECT_DIR}/requirements-desktop.txt first." >&2
     exit 1
 fi
+
+# Produce all ten native iconset sizes with sips, then compile AppIcon.icns with
+# iconutil. The generator uses a code-drawn M tile, never private chat imagery.
+"${BUILD_PYTHON}" "${SCRIPT_DIR}/generate_desktop_icon.py" --output "${ICON_PATH}"
 
 # Build a single-process Cocoa .app with its own Python runtime. Collect only UI
 # assets: no data/, logs/, credentials, model weights, or launchd files are copied.
 # Cocoa and pynput's Darwin backends are selected dynamically. The pynput root
 # imports both keyboard and mouse, even though Maximus observes only its hotkey.
 # Other platforms/renderers and voice/ML packages remain excluded.
-# Generate and annotate the spec BEFORE building so the menu-bar plist metadata
+# Generate and annotate the spec BEFORE building so the native plist and icon
 # is included in PyInstaller's resource seal and signing operation.
 PYINSTALLER_CONFIG_DIR="${PROJECT_DIR}/build/desktop/cache" \
 MAXIMUS_SILENT=1 MAXIMUS_TTS=0 MAXIMUS_DUCK=0 "${BUILD_PYTHON}" -m PyInstaller.utils.cliutils.makespec \
     --onedir --windowed \
     --name Maximus --osx-bundle-identifier com.maximus.desktop \
+    --icon "${ICON_PATH}" \
     --specpath "${PROJECT_DIR}/build/desktop" \
     --paths "${PROJECT_DIR}" \
     --add-data "${PROJECT_DIR}/ui:ui" \
     --collect-data webview --copy-metadata pywebview \
     --hidden-import webview.platforms.cocoa \
     --hidden-import app.web_ui \
-    --hidden-import rumps \
     --hidden-import pynput.keyboard._darwin \
     --hidden-import pynput.mouse._darwin \
     --hidden-import pynput._util.darwin \
     --hidden-import ApplicationServices --hidden-import Quartz \
-    --copy-metadata rumps --copy-metadata pynput \
+    --copy-metadata pynput \
     --collect-submodules uvicorn \
     --collect-submodules pygments.lexers \
     --exclude-module PyQt5 --exclude-module PyQt6 \
@@ -73,11 +78,14 @@ anchor = "    bundle_identifier='com.maximus.desktop',\n"
 if source.count(anchor) != 1:
     raise SystemExit("ERROR: unexpected generated BUNDLE spec; refusing to build.")
 metadata = {
-    "LSUIElement": True,
+    "LSUIElement": False,
     "CFBundleDisplayName": "Maximus",
     "CFBundleName": "Maximus",
-    "CFBundleShortVersionString": "1.1.0",
-    "CFBundleVersion": "20261008.1",
+    "CFBundlePackageType": "APPL",
+    "CFBundleExecutable": "Maximus",
+    "CFBundleIconFile": "AppIcon.icns",
+    "CFBundleShortVersionString": "1.2.0",
+    "CFBundleVersion": "20261008.2",
     "NSHighResolutionCapable": True,
 }
 source = source.replace(anchor, anchor + f"    info_plist={metadata!r},\n")

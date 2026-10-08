@@ -85,6 +85,9 @@ class IntentTierBoundaryTests(unittest.TestCase):
 
 class IntentTierExecutionTests(unittest.TestCase):
     def setUp(self):
+        online = patch.object(assistant_module, "is_online", return_value=True)
+        online.start()
+        self.addCleanup(online.stop)
         self.assistant = object.__new__(assistant_module.MaximusAssistant)
         self.private_id = "incognito-" + str(uuid.uuid4())
 

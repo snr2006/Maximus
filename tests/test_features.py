@@ -32,6 +32,9 @@ FEATURE = {{
 
 class FeaturesTests(unittest.TestCase):
     def setUp(self):
+        online = patch.object(assistant_module, "is_online", return_value=True)
+        online.start()
+        self.addCleanup(online.stop)
         directory = tempfile.TemporaryDirectory(dir="/tmp")
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)

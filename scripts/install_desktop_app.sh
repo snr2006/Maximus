@@ -14,7 +14,7 @@ for argument in "$@"; do
         --skip-build) SKIP_BUILD=true ;;
         --help|-h)
             printf 'Usage: bash %s [--skip-build] [existing Applications directory]\n' "$0"
-            printf '%s\n' 'Rebuilds current source before installing; --skip-build requires a verified menu-bar bundle.'
+            printf '%s\n' 'Rebuilds current source and native icon before installing; --skip-build requires a verified native-controls bundle.'
             exit 0
             ;;
         --*)
@@ -55,6 +55,8 @@ validate_target() {
 
 validate_target
 if [[ "${SKIP_BUILD}" == false ]]; then
+    # The build constructs standard Info.plist metadata and renders AppIcon.icns
+    # with generate_desktop_icon.py's sips/iconutil pipeline BEFORE code signing.
     bash "${SCRIPT_DIR}/build_desktop_app.sh"
 fi
 
@@ -66,8 +68,21 @@ if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "${SOURCE_APP}/C
     echo "ERROR: build output is not the native Maximus client." >&2
     exit 1
 fi
-if [[ "$(/usr/libexec/PlistBuddy -c 'Print :LSUIElement' "${SOURCE_APP}/Contents/Info.plist" 2>/dev/null || true)" != true ]]; then
-    echo "ERROR: build output is not the updated menu-bar app; rebuild without --skip-build." >&2
+if [[ "$(/usr/libexec/PlistBuddy -c 'Print :LSUIElement' "${SOURCE_APP}/Contents/Info.plist" 2>/dev/null || true)" != false ]]; then
+    echo "ERROR: build output is not the updated native-controls app; rebuild without --skip-build." >&2
+    exit 1
+fi
+if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundlePackageType' "${SOURCE_APP}/Contents/Info.plist" 2>/dev/null || true)" != APPL ||
+      "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${SOURCE_APP}/Contents/Info.plist" 2>/dev/null || true)" != Maximus ||
+      ! -x "${SOURCE_APP}/Contents/MacOS/Maximus" ]]; then
+    echo "ERROR: build output has no standard native application entry point; rebuild without --skip-build." >&2
+    exit 1
+fi
+ICON_FILE="${SOURCE_APP}/Contents/Resources/AppIcon.icns"
+if [[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "${SOURCE_APP}/Contents/Info.plist" 2>/dev/null || true)" != AppIcon.icns ||
+      ! -f "${ICON_FILE}" || -L "${ICON_FILE}" ||
+      "$(/usr/bin/head -c 4 "${ICON_FILE}" 2>/dev/null || true)" != icns ]]; then
+    echo "ERROR: build output has no native AppIcon.icns; rebuild without --skip-build." >&2
     exit 1
 fi
 /usr/bin/codesign --verify --deep --strict "${SOURCE_APP}"

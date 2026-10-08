@@ -7,7 +7,87 @@
 
 ## Current Status
 
-**Background Menu Bar Assistant and Global Summon implemented (2026-10-08).**
+**Network resiliency, Offline-First routing, native controls and icon deployed (2026-10-08).**
+Maximus **1.2.0** is rebuilt, ad-hoc signed, installed at `/Applications/Maximus.app`
+and running as native client **PID 3686**. `pywebview` alone owns the main-thread
+Cocoa loop. `frameless=False` / `easy_drag=False` restores the standard red, yellow
+and green controls; regular activation and `LSUIElement=false` restore Dock access.
+The red close button still hides the retained page/RAM; Dock reopen and the native
+**Maximus → Show Maximus / Restart Daemon / Quit Completely** menu remain available.
+Cmd+Q completes the existing explicit service shutdown. There is no rumps/pystray
+runtime or menu-bar icon. The background permission-aware pynput supervisor retains
+**Cmd + Option + M**, without recording text, injecting/suppressing keys or owning
+another GUI loop. Its live status is **permission_required**; the user must grant
+Maximus Accessibility and Input Monitoring in macOS Settings. Dock/menu access works
+without these grants. The previous menu-bar architecture below is historical.
+
+The installed bundle now contains an original slate/ivory **M** `AppIcon.icns`, all
+ten macOS iconset sizes generated using `sips`/`iconutil`, and standard pre-signing
+Info.plist metadata. Icon structure, converted PNG, installed signature and headless
+resources/dependencies were checked. The signed Mach-O entry changes to its validated
+project root before workers/GUI; launching the installed executable from `/private/tmp`
+passed its self-test, and live `lsof` confirms `/Applications/MAXIMUS/Maximus` as cwd.
+The Desktop shortcut still points to the installed app and works after complete quit.
+
+Ollama initial connection refusal triggers one silent IPv4-bound `ollama serve`, a
+two-second cancellable binding delay and one retry. Existing-server/cooldown/concurrent
+spawn guards prevent restart storms; cancellation is checked again before spawning.
+Partial streams and completed tool actions are never replayed; API/model errors and
+idle unload do not revive. Unavailability returns the requested clean fixed status,
+without raw traces or repeated action-repair calls. Ordinary persona remains neutral;
+the earlier user-specified hardcoded service status is the explicit honorific exception.
+Live logs observed a daemon-owned auto-revive of Ollama **PID 4206**, whose IPv4 API
+is healthy; shared Ollama was not killed or restarted for testing/deployment.
+
+Permitted internet tools use a lazy numeric-IP TCP probe (`1.1.1.1:53`, 1.5 seconds),
+once per request. Pure local tools and local knowledge never probe. Legacy app openers
+try native work once without a probe and gate only a later web fallback; URL/domain
+and valid web-shortcut branches also follow the gate. Local documents, HTML, folders,
+browser launches and explicit native errors remain connectivity-free. Offline receipts
+reach the final model pass, count as failures and cannot become false success claims.
+Web-scoped feature tools inherit the gate. Existing intent/privacy guards run first.
+
+**Verified:** all **303 Python unittest regressions**, **nine frontend Incognito checks**,
+**168 trigger cases**, **eight guarded fake-voice groups**, and standalone memory-bank,
+macOS-automation and Unix-IPC checks pass. Network recovery/OS/key/media actions are
+mocked in tests. The legacy voice fixture explicitly whitelists fake executables so
+strict silence remains enforced. Shell syntax, dependency consistency and diff checks
+pass. Native control installation is confirmed in live logs; visual traffic-light and
+physical-hotkey acceptance still await macOS permissions. Physical Wi-Fi switching was
+not exercised; the TCP probe is a bounded signal, not a service-reachability guarantee.
+
+Restarted only the silent assistant job to load reviewed source (**PID 4296**); optional
+web **PID 728** and native **PID 3686** remain healthy on independent ports 8000/8001.
+Both KeepAlive settings remain unconditional true, silent/TTS/duck remain **1/0/0**,
+and `/tmp/maximus.sock` remains an owned `0600` Unix socket (inode **5439414**).
+A live native HTTP → Unix Incognito creator-identity request passed, with counts unchanged
+across that check at **7 sessions / 527 messages / 1 durable fact** and strict CSP intact.
+No real speech/TTS, microphone, media, browser-launch or system-control action occurred.
+`utils/mac_automation.py`, Unix IPC, Incognito retrieval/storage, three-tier rules,
+feature hot reload, and rotating logging implementations remain unchanged. README is
+updated; the prior pending Offline-First validation/deployment is resolved.
+
+**Persistent Desktop access created (2026-10-08).** The user now has
+`~/Desktop/Maximus.app`, a verified shortcut to `/Applications/Maximus.app`. Double-click
+it after **Quit Completely** to launch the native client and let its existing
+service-restoration logic restore unloaded silent Maximus jobs. The Desktop entry remains
+available when the app-owned hotkey and client have stopped. It launches no browser,
+Terminal window or duplicate app bundle. `scripts/install_desktop_shortcut.sh` recreates
+it idempotently, validates the native bundle and preserves unrelated Desktop items.
+Shell syntax/help and the actual shortcut target/bundle identity were verified; no app
+quit/restart, LLM query, tool execution or audio/TTS was needed for the shortcut.
+The later deployment above completes the previously pending Offline-First work.
+
+**Earlier native launch checkpoint (2026-10-08).** Opened `/Applications/Maximus.app`
+through macOS LaunchServices. No source, configuration or architecture change, and no
+explicit daemon restart or completion of Offline-First validation at that checkpoint.
+The later rebuild and deployment above resolves the previously interrupted step.
+
+**Earlier Offline-First source checkpoint (2026-10-08) — resolved.**
+The initial validation was interrupted before deployment. The later full regression
+run, hybrid opener review and silent restart recorded above complete this work.
+
+**Earlier Background Menu Bar Assistant (2026-10-08) — superseded by native-controls 1.2.0 above.**
 `app/desktop.py` now retains its Cocoa/WebKit window when closed: the red close
 control and native header hide button cancel destruction and hide the window.
 Its page, private RAM context, background HTTP server, daemon and menu remain alive.
@@ -1251,7 +1331,64 @@ Known caveats:
 
 ## Architecture Changes
 
-### Resident menu-bar lifecycle and global summon (2026-10-08)
+### Native controls, main-thread launcher and macOS icon (2026-10-08)
+
+- `app/desktop_hotkey.py` replaces deleted `app/menu_bar.py`: `DesktopController`,
+  `CocoaWindow`, `HotkeyMonitor`, `SummonChord` and a narrow inherited application
+  delegate retain hide/private-RAM behavior, Dock reopen, service workers and complete
+  quit. The listen-only monitor/imports run in a named daemon thread with bounded retries.
+- `app/desktop.py`: normal framed/topmost window, no header dragging, supported native
+  application menu, synchronous Cocoa pre-show initialization, and validated `os.chdir`
+  before workers/GUI. Headless diagnostics report native_controls=true/menu_bar=false.
+- `requirements-desktop.txt`: removes rumps; pynput and existing Cocoa dependencies remain.
+  rumps 0.4.0 was uninstalled from the project environment; pystray is absent.
+- `scripts/generate_desktop_icon.py`: standard-library original 1024px PNG drawing,
+  ten sips conversions, iconutil compilation and validated atomic ICNS replacement.
+- `scripts/build_desktop_app.sh`: native icon and normal APPL plist generated before
+  signing; version 1.2.0/build 20261008.2, LSUIElement=false, CFBundleIconFile=AppIcon.icns.
+  Frozen Python runtime/executable and private-data exclusions remain unchanged.
+- `scripts/install_desktop_app.sh`: rebuilds source/icon by default and verifies native
+  controls metadata, executable/icon and signature before guarded staging/rollback.
+- `tests/test_desktop_hotkey.py` replaces deleted menu-bar tests; updated desktop and
+  packaging checks cover main-thread ordering, native controls, permission denial,
+  retained RAM, Dock/quit delegate behavior, icon structure and installer protections.
+- README promotes Applications/Desktop/Dock access and documents the native controls,
+  shortcut grants, icon build, working-directory fix and Offline-First behavior.
+
+### Persistent native Desktop shortcut (2026-10-08)
+
+- `scripts/install_desktop_shortcut.sh`: standard-library bundle validation and a
+  Desktop symlink to the installed native app; optional `--app` / `--desktop` paths,
+  repeat-safe creation and preservation of existing files/apps/links. An occupied
+  `Maximus.app` name uses `Open Maximus.app`; both occupied names produce a clean error.
+- Installed `~/Desktop/Maximus.app` points to `/Applications/Maximus.app`, keeping private
+  data in its original location and using the unchanged app/service startup path.
+- README documents reopening after full quit and recreating the shortcut. No new
+  dependency, schema, socket, watcher, native bundle or daemon configuration changes.
+
+### Offline-First router and bounded local inference recovery (deployed, 2026-10-08)
+
+- `models/llm.py`: `_connection_refused`, `_revive_ollama`, `_open_chat`, cancellable
+  binding delay, child IPv4 host, server/cooldown guards, and unavailable response marker.
+  HTTP error responses now close after reading. Existing streaming/cancellation and
+  non-replay behavior remain; `OFFLINE_PROMPT` appends network-independent identity.
+- `utils/tools.py`: explicit online/offline categories, `is_online`, offline tool receipt
+  and conversational fallback constants. `network_aware_tools` injects a request-local
+  ContextVar callback; `_legacy_app_open` / `_legacy_target_open` gate only hybrid web
+  branches while preserving public tool signatures and the macOS automation functions.
+- `core/assistant.py`: lazy internet gate after existing intent/privacy checks, dynamic
+  web-feature gating, failed offline-receipt recognition, final reply synthesis and clean
+  model-unavailable delivery. The exact specified status bypasses honorific normalization;
+  normal model replies still use the existing neutralizer.
+- `tests/test_offline_first.py`: 38 mock-only cases for recovery, process guards, cancellation,
+  stream non-replay, status handling, local bypass, web blocking, privacy and feature scope.
+  Eight existing intent/tool test fixtures now mock connectivity explicitly. Guarded
+  fake speech fixtures run independently of deployment silence; production voice code
+  is unchanged. Normal saved-context and strict private-context checks both pass.
+- No new network dependency or DB migration. The verified silent daemon was restarted;
+  the native client was separately rebuilt for the controls/icon changes above.
+
+### Earlier resident menu-bar lifecycle (retired by native-controls 1.2.0, 2026-10-08)
 
 - `app/menu_bar.py`: `OverlayController`, `CocoaMenuBar`, and `SummonChord`;
   one Cocoa loop, close cancellation/hiding, actual focus-state toggle, native
@@ -1320,7 +1457,7 @@ Capabilities are imported into isolated module versions in the daemon. Each requ
 
 - `features/text_stats.py` → `text_stats`; scope `local`; Incognito allowed; source SHA-256 `1007d8e3b7b9547219cecfa2bd4bd5089cfde8cb1a82886f48cdaf7e570c5f81`.
 
-Last successful integration: 2026-10-07T17:31:48+00:00
+Last successful integration: 2026-10-08T14:48:41+00:00
 <!-- MAXIMUS_DYNAMIC_FEATURES_END -->
 
 ### Versioned capability imports, context-safe watcher and neutral persona (2026-10-07)
@@ -2206,8 +2343,10 @@ scanning, native-only desktop launches, app/site disambiguation, the additive sy
 controls and the existing permanent master-volume lock when adding retention controls.
 Preserve the completed native
 desktop client, independent 8000/8001 listeners, and unconditional network-independent
-LaunchAgent restarts. Keep Applications → Maximus and the M menu / Cmd+Option+M summon as the primary
-entry points. Preserve hide-not-destroy, private RAM retention, one Cocoa loop and the
+LaunchAgent restarts. Keep Applications/Desktop → Maximus, Dock reopen and the native application menu /
+Cmd+Option+M summon as the primary entry points. Preserve frameless=False, all native
+traffic-light controls, the generated ICNS and pywebview as the only main-thread loop.
+Do not reintroduce rumps/pystray or remove the validated startup working-directory fix. Preserve hide-not-destroy, private RAM retention, one Cocoa loop and the
 permission-aware listen-only shortcut. Only explicit complete quit unloads services.
 Rebuild `dist/Maximus.app` after desktop/backend/UI source changes, then run
 `scripts/install_desktop_app.sh` to update `/Applications/Maximus.app`;
@@ -2243,7 +2382,9 @@ MAXIMUS/                        # workspace root
     ├── .venv/                  # Voice virtualenv (~1.2 GB, not for version control)
     ├── app/main.py             # CLI + silent IPC daemon + optional voice + idle optimizer
     ├── app/web_ui.py           # Loopback FastAPI/Jinja2 session chat + markdown/highlighting
-    ├── app/desktop.py          # Main-thread Cocoa window; separate IPv4 web-server thread
+    ├── app/desktop.py          # Main-thread framed Cocoa window; IPv4 server worker
+    ├── app/desktop_hotkey.py   # Background chord monitor, hide/Dock/menu lifecycle
+    ├── app/desktop_services.py # Silent restoration/restart/complete quit workers
     ├── dist/Maximus.app/       # Generated standalone chat client, private runtime excluded
     ├── utils/memory.py         # Sessions/messages CRUD and legacy migration
     ├── core/assistant.py       # MaximusAssistant: commands → LLM + tool loop → SQLite
@@ -2258,7 +2399,10 @@ MAXIMUS/                        # workspace root
     ├── scripts/                # start_background.sh, install/uninstall_autostart.sh
     │   ├── text_mode.py        # CLI / REPL IPC client
     │   └── build_ui_app.sh     # Native osacompile Dock-app builder
-    ├── scripts/build_desktop_app.sh # Self-contained frontend PyInstaller/Cocoa bundle
+    ├── scripts/build_desktop_app.sh # Signed frontend bundle + standard native plist
+    ├── scripts/generate_desktop_icon.py # Original PNG → sips/iconutil ICNS
+    ├── scripts/install_desktop_app.sh # Guarded rebuild/install with rollback
+    ├── scripts/install_desktop_shortcut.sh # Persistent Desktop app access
     ├── logs/                   # Daemon log + per-service com.maximus.*.{out,err}.log
     ├── utils/tools.py          # 17 built-in schemas + dynamic features, app/media/memory/system dispatch
     ├── utils/mac_automation.py # Playback, open/close/install tools; master-volume actions disabled
@@ -2329,6 +2473,13 @@ MAXIMUS/                        # workspace root
       no private SQLite/fact storage, and frontend race isolation)
 
 ## Changelog
+
+- 2026-10-08 — Deployed bounded Ollama auto-revive and Offline-First routing, including
+  native-first legacy opener gates. Restored traffic lights/Dock access, removed rumps,
+  isolated pynput to a daemon thread, retained hide/quit behavior and installed signed
+  Maximus 1.2.0 with generated AppIcon.icns. All 303 regressions, nine frontend checks
+  and standalone silent checks pass; live native-to-Unix Incognito leaves DB counts
+  unchanged. README and retention roadmap updated; global shortcut awaits user grants.
 
 - 2026-10-07 — Installed the signed standalone native client as `/Applications/Maximus.app`,
   made Applications the primary documented entry, and fixed its CSP-blocked link bridge

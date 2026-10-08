@@ -1,4 +1,4 @@
-"""Menu-bar lifecycle and a listen-only macOS summon chord; no assistant imports."""
+"""Native window lifecycle and a background, listen-only macOS summon chord."""
 
 import logging
 import threading
@@ -43,13 +43,13 @@ class SummonChord:
             self.fired = False
 
 
-class OverlayController:
+class DesktopController:
     """Hide retains WKWebView/RAM; only explicit complete quit releases the window."""
 
     def __init__(self, window, services, platform=None):
         self.window = window
         self.services = services
-        self.platform = platform or CocoaMenuBar(self)
+        self.platform = platform or CocoaWindow(self)
         self.quitting = False
         self.busy = False
         self.started = False
@@ -117,7 +117,7 @@ class OverlayController:
                 operation()
                 error = None
             except Exception as failure:
-                LOG.warning("Menu service action failed (%s)", type(failure).__name__)
+                LOG.warning("Desktop service action failed (%s)", type(failure).__name__)
                 error = "Service action failed; try again."
             self.platform.dispatch(lambda: self._service_finished(error, quit_after))
 
@@ -143,19 +143,113 @@ class OverlayController:
         self.platform.remove()
 
 
-class CocoaMenuBar:
-    """Attach rumps menu items to pywebview's existing main-thread Cocoa loop."""
+class HotkeyMonitor:
+    """Supervise pynput entirely off the Cocoa thread, without permission prompts."""
+
+    def __init__(self, callback):
+        self.callback = callback
+        self.listener = None
+        self.lock = threading.RLock()
+        self.stopped = threading.Event()
+        self.state = "not_started"
+        self.retry_after = 0
+        self.thread = threading.Thread(target=self.hotkey_listener,
+                                       name="maximus-global-hotkey", daemon=True)
+
+    def start(self):
+        self.thread.start()
+
+    def hotkey_listener(self):
+        while not self.stopped.is_set():
+            try:
+                self._check_hotkey()
+            except Exception as error:
+                LOG.warning("Global shortcut unavailable (%s)", type(error).__name__)
+                self._stop_listener()
+                self._status("unavailable")
+                self.retry_after = time.monotonic() + 10
+            self.stopped.wait(2)
+        self._stop_listener()
+
+    def _check_hotkey(self):
+        if self.stopped.is_set():
+            return
+        import HIServices
+        import Quartz
+        if not bool(HIServices.AXIsProcessTrusted()) or not bool(Quartz.CGPreflightListenEventAccess()):
+            self._stop_listener()
+            self._status("permission_required")
+            return  # User grants Accessibility/Input Monitoring in macOS Settings.
+        with self.lock:
+            if self.listener is not None and self.listener.is_alive():
+                self._status("active")
+                return
+            if self.listener is not None:
+                self._status("unavailable")
+            if time.monotonic() < self.retry_after:
+                return
+            self._stop_listener()
+            from pynput import keyboard
+            chord = SummonChord(keyboard.Key, self.callback)
+            listener = keyboard.Listener(
+                on_press=lambda key, injected=False: None if injected else chord.update(key, True),
+                on_release=lambda key, injected=False: None if injected else chord.update(key, False),
+                suppress=False)
+            self.listener = listener
+            if self.stopped.is_set():
+                self._stop_listener()
+                return
+            listener.start()
+            self.retry_after = time.monotonic() + 10
+            self._status("starting")
+
+    def _status(self, state):
+        if state != self.state:
+            LOG.info("Global summon shortcut: %s", state)
+        self.state = state
+
+    def _stop_listener(self):
+        with self.lock:
+            if self.listener is not None:
+                try:
+                    self.listener.stop()
+                except Exception as error:
+                    LOG.warning("Global shortcut cleanup failed (%s)", type(error).__name__)
+                self.listener = None
+
+    def stop(self):
+        self.stopped.set()
+        self._stop_listener()
+        # Never join an event-tap thread from the Cocoa event loop.
+
+
+def application_callbacks(app, controller):
+    """Extend pywebview's delegate, retaining its event loop/restoration behavior."""
+    original = app.delegate()
+
+    class MaximusApplicationDelegate(type(original)):
+        def applicationShouldTerminate_(self, sender):
+            controller.quit_completely()
+            return 0  # Cancel now; the worker closes the retained window on success.
+
+        def applicationShouldHandleReopen_hasVisibleWindows_(self, sender, visible):
+            controller.show()
+            return True
+
+    delegate = MaximusApplicationDelegate.alloc().init()
+    app.setDelegate_(delegate)
+    return original, delegate
+
+
+class CocoaWindow:
+    """Use pywebview's native Cocoa window; never own another application loop."""
 
     def __init__(self, controller):
         self.controller = controller
-        self.item = None
-        self.menu = None
-        self.listener = None
-        self.timer = None
-        self.stopped = False
-        self.hotkey_state = "not_started"
-        self.hotkey_message = "Shortcut: " + HOTKEY_LABEL
-        self.retry_after = 0
+        self.app = None
+        self.original_delegate = None
+        self.delegate = None
+        self.hotkey = HotkeyMonitor(controller.toggle)
 
     def dispatch(self, callback):
         from PyObjCTools import AppHelper
@@ -166,35 +260,20 @@ class CocoaMenuBar:
 
     def install(self):
         import AppKit
-        import rumps
-        from rumps.rumps import Menu
         self.app = AppKit.NSApplication.sharedApplication()
-        # Cocoa's renderer sets Regular on import. Restore agent-app behavior
-        # after window creation rather than replacing its application delegate.
-        self.app.setActivationPolicy_(AppKit.NSApplicationActivationPolicyAccessory)
+        self.app.setActivationPolicy_(AppKit.NSApplicationActivationPolicyRegular)
         native = self.controller.window.native
-        close_button = native.standardWindowButton_(AppKit.NSWindowCloseButton)
-        if close_button is not None:
-            close_button.setHidden_(False)
-        native.setCollectionBehavior_(native.collectionBehavior() |
-            AppKit.NSWindowCollectionBehaviorCanJoinAllSpaces |
-            AppKit.NSWindowCollectionBehaviorFullScreenAuxiliary)
-        self.menu = Menu()
-        for title, callback in (("Show Maximus", self.controller.show),
-                                ("Restart Daemon", self.controller.restart_daemon),
-                                ("Quit Completely", self.controller.quit_completely)):
-            self.menu.add(rumps.MenuItem(title, callback=callback))
-        self.hint = rumps.MenuItem(self.hotkey_message)
-        self.menu.insert_before("Quit Completely", self.hint)
-        self.item = AppKit.NSStatusBar.systemStatusBar().statusItemWithLength_(AppKit.NSVariableStatusItemLength)
-        self.item.button().setTitle_("M")
-        self.item.button().setToolTip_("Maximus · " + HOTKEY_LABEL)
-        self.item.setMenu_(self.menu._menu)
-        LOG.info("Maximus menu bar installed; close hides the retained chat window")
-        # No rumps.App.run(): pywebview owns NSApplication.run on the main thread.
-        self._check_hotkey()
-        self.timer = rumps.Timer(lambda _: self._check_hotkey(), 2)
-        self.timer.start()
+        for kind in (AppKit.NSWindowCloseButton, AppKit.NSWindowMiniaturizeButton,
+                     AppKit.NSWindowZoomButton):
+            button = native.standardWindowButton_(kind)
+            if button is not None:
+                button.setHidden_(False)
+        self.original_delegate, self.delegate = application_callbacks(self.app, self.controller)
+        try:
+            self.hotkey.start()
+        except Exception as error:
+            LOG.warning("Global shortcut worker unavailable (%s)", type(error).__name__)
+        LOG.info("Maximus native controls installed; pywebview owns the main Cocoa loop")
 
     def show(self):
         native = self.controller.window.native
@@ -208,9 +287,7 @@ class CocoaMenuBar:
         self.controller.window.native.orderOut_(None)
 
     def focus_input(self):
-        # pywebview.run_js waits on Cocoa's main loop, so never call it from
-        # that loop. Its loaded Cocoa contentView is the WKWebView; this native
-        # asynchronous API runs the fixed script directly without eval/CSP changes.
+        # pywebview.run_js waits on Cocoa, so use the native async API on its thread.
         self.controller.window.native.contentView().evaluateJavaScript_completionHandler_(FOCUS_INPUT, None)
 
     def focused(self):
@@ -218,69 +295,12 @@ class CocoaMenuBar:
         return bool(native.isVisible() and native.isKeyWindow() and self.app.isActive())
 
     def status(self, text):
-        if self.item is not None:
-            self.item.button().setToolTip_("Maximus · " + text)
-
-    def _check_hotkey(self):
-        if self.stopped:
-            return
-        import HIServices
-        import Quartz
-        trusted = bool(HIServices.AXIsProcessTrusted())
-        permitted = bool(Quartz.CGPreflightListenEventAccess())
-        if not trusted or not permitted:
-            self._stop_listener()
-            self._hotkey_status("permission_required", "Enable Accessibility / Input Monitoring for Maximus")
-            return  # Do not trigger permission dialogs or capture keys without permission.
-        if self.listener is not None and self.listener.is_alive():
-            self._hotkey_status("active", "Shortcut: " + HOTKEY_LABEL)
-            return
-        if self.listener is not None:
-            self._hotkey_status("unavailable", "Shortcut unavailable · use Show Maximus")
-        if time.monotonic() < self.retry_after:
-            return
-        self._stop_listener()
-        try:
-            from pynput import keyboard
-            chord = SummonChord(keyboard.Key, self.controller.toggle)
-            self.listener = keyboard.Listener(
-                on_press=lambda key, injected=False: None if injected else chord.update(key, True),
-                on_release=lambda key, injected=False: None if injected else chord.update(key, False),
-                suppress=False)
-            self.listener.start()
-            self.retry_after = time.monotonic() + 10
-            self._hotkey_status("starting", "Starting shortcut: " + HOTKEY_LABEL)
-        except Exception as error:
-            LOG.warning("Global shortcut unavailable (%s)", type(error).__name__)
-            self.retry_after = time.monotonic() + 10
-            self._hotkey_status("unavailable", "Shortcut unavailable · use Show Maximus")
-
-    def _hotkey_status(self, state, message):
-        if state != self.hotkey_state:
-            LOG.info("Global summon shortcut: %s", state)
-        self.hotkey_state = state
-        if message != self.hotkey_message:
-            self.hotkey_message = message
-            self.hint.title = message
-
-    def _stop_listener(self):
-        if self.listener is not None:
-            self.listener.stop()
-            self.listener = None
+        LOG.info("Desktop service status: %s", text)
 
     def remove(self):
-        self.stopped = True
-        self._stop_listener()
-        if self.timer is not None:
-            self.timer.stop()
-            self.timer = None
-        if self.item is not None:
-            import AppKit
-            AppKit.NSStatusBar.systemStatusBar().removeStatusItem_(self.item)
-            self.item = None
-        if self.menu is not None:
-            # rumps keeps a callback map; release references to this window.
-            from rumps.rumps import NSApp
-            for menu_item in self.menu.values():
-                NSApp._ns_to_py_and_callback.pop(menu_item._menuitem, None)
-            self.menu = None
+        self.hotkey.stop()
+        if self.app is not None and self.delegate is not None:
+            if self.app.delegate() is self.delegate:
+                self.app.setDelegate_(self.original_delegate)
+            self.delegate = None
+            self.original_delegate = None

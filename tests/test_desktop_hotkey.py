@@ -1,4 +1,4 @@
-"""Menu-bar, physical hotkey and lifecycle regressions without native events."""
+"""Native controls, physical hotkey and lifecycle regressions without native events."""
 
 import threading
 import types
@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from enum import Enum, auto
 from unittest.mock import Mock, patch
 
-from app import menu_bar
+from app import desktop_hotkey
 
 
 class Keys(Enum):
@@ -94,7 +94,7 @@ class ControlledWorker:
         self.target()
 
 
-class OverlayControllerTests(unittest.TestCase):
+class DesktopControllerTests(unittest.TestCase):
     def setUp(self):
         self.platform = QueuedPlatform()
         loaded = threading.Event()
@@ -103,10 +103,10 @@ class OverlayControllerTests(unittest.TestCase):
         self.window.run_js.side_effect = AssertionError("Do not wait on WKWebView from its main thread")
         self.window.ram_context = {"incognito": True, "messages": ["temporary private text"]}
         self.services = Mock()
-        self.controller = menu_bar.OverlayController(self.window, self.services, self.platform)
+        self.controller = desktop_hotkey.DesktopController(self.window, self.services, self.platform)
         self.controller.started = True  # A running platform for interaction tests.
         ControlledWorker.instances = []
-        worker_patch = patch("app.menu_bar.threading.Thread", ControlledWorker)
+        worker_patch = patch("app.desktop_hotkey.threading.Thread", ControlledWorker)
         worker_patch.start()
         self.addCleanup(worker_patch.stop)
 
@@ -209,7 +209,7 @@ class OverlayControllerTests(unittest.TestCase):
         original_remove = self.platform.remove
 
         def remove():
-            order.append("menu_removed")
+            order.append("native_callbacks_removed")
             original_remove()
 
         self.platform.remove = remove
@@ -221,18 +221,18 @@ class OverlayControllerTests(unittest.TestCase):
         self.assertEqual(order, ["services_stopped"])
         self.window.destroy.assert_not_called()
         self.platform.flush()
-        self.assertEqual(order, ["services_stopped", "menu_removed", "window_destroyed"])
+        self.assertEqual(order, ["services_stopped", "native_callbacks_removed", "window_destroyed"])
         self.assertTrue(self.controller.quitting)
         self.assertTrue(self.controller.stopped)
         self.assertIs(self.controller.on_closing(), True)
         self.services.restart_daemon.assert_not_called()
 
-    def test_restart_and_quit_failures_leave_window_and_menu_alive_and_retryable(self):
+    def test_restart_and_quit_failures_leave_window_alive_and_retryable(self):
         for method, operation in (
             (self.controller.restart_daemon, self.services.restart_daemon),
             (self.controller.quit_completely, self.services.stop_all),
         ):
-            with self.subTest(operation=method.__name__), patch.object(menu_bar.LOG, "warning") as warning:
+            with self.subTest(operation=method.__name__), patch.object(desktop_hotkey.LOG, "warning") as warning:
                 operation.side_effect = RuntimeError("private paths and environment")
                 method()
                 ControlledWorker.instances[-1].finish()
@@ -246,12 +246,12 @@ class OverlayControllerTests(unittest.TestCase):
                 self.assertNotIn("remove", self.platform.calls)
                 operation.side_effect = None
 
-    def test_service_completion_queued_before_stop_does_not_destroy_or_update_menu_after_stop(self):
+    def test_service_completion_queued_before_stop_does_not_destroy_or_update_native_ui_after_stop(self):
         for quit_after in (False, True):
             with self.subTest(quit_after=quit_after):
                 platform = QueuedPlatform()
                 window = Mock(events=self.window.events)
-                controller = menu_bar.OverlayController(window, self.services, platform)
+                controller = desktop_hotkey.DesktopController(window, self.services, platform)
                 action = controller.quit_completely if quit_after else controller.restart_daemon
                 action()
                 ControlledWorker.instances[-1].finish()
@@ -273,7 +273,7 @@ class OverlayControllerTests(unittest.TestCase):
 class SummonChordTests(unittest.TestCase):
     def test_option_translated_mu_uses_physical_m_and_suppresses_key_repeat(self):
         callback = Mock()
-        chord = menu_bar.SummonChord(Keys, callback)
+        chord = desktop_hotkey.SummonChord(Keys, callback)
         chord.update(Keys.cmd_l, True)
         chord.update(Keys.alt_l, True)
         m = KeyCode(46, "µ")
@@ -291,7 +291,7 @@ class SummonChordTests(unittest.TestCase):
             for alt in (Keys.alt, Keys.alt_l, Keys.alt_r):
                 with self.subTest(cmd=cmd, alt=alt):
                     callback = Mock()
-                    chord = menu_bar.SummonChord(Keys, callback)
+                    chord = desktop_hotkey.SummonChord(Keys, callback)
                     chord.update(cmd, True)
                     chord.update(alt, True)
                     chord.update(KeyCode(46, "m"), True)
@@ -301,7 +301,7 @@ class SummonChordTests(unittest.TestCase):
         for extra in (Keys.shift, Keys.shift_l, Keys.shift_r, Keys.ctrl, Keys.ctrl_l, Keys.ctrl_r):
             with self.subTest(extra=extra):
                 callback = Mock()
-                chord = menu_bar.SummonChord(Keys, callback)
+                chord = desktop_hotkey.SummonChord(Keys, callback)
                 for key in (extra, Keys.cmd_l, Keys.alt_r, KeyCode(46, "M")):
                     chord.update(key, True)
                 callback.assert_not_called()
@@ -312,7 +312,7 @@ class SummonChordTests(unittest.TestCase):
 
     def test_releasing_one_duplicate_modifier_does_not_rearm_held_chord(self):
         callback = Mock()
-        chord = menu_bar.SummonChord(Keys, callback)
+        chord = desktop_hotkey.SummonChord(Keys, callback)
         for key in (Keys.cmd_l, Keys.cmd_r, Keys.alt_l, Keys.alt_r, KeyCode(46, "m")):
             chord.update(key, True)
         chord.update(Keys.cmd_l, False)
@@ -325,7 +325,7 @@ class SummonChordTests(unittest.TestCase):
 
     def test_unrelated_characters_are_never_retained_or_used_as_the_shortcut(self):
         callback = Mock()
-        chord = menu_bar.SummonChord(Keys, callback)
+        chord = desktop_hotkey.SummonChord(Keys, callback)
         chord.update(Keys.cmd_l, True)
         chord.update(Keys.alt_l, True)
         for key in (KeyCode(12, "q"), KeyCode(None, "m"), KeyCode(99, "private")):
@@ -337,11 +337,10 @@ class SummonChordTests(unittest.TestCase):
         self.assertNotIn("private", str(vars(chord)))
 
 
-class CocoaMenuBarTests(unittest.TestCase):
+class HotkeyMonitorTests(unittest.TestCase):
     def setUp(self):
-        self.controller = Mock()
-        self.menu = menu_bar.CocoaMenuBar(self.controller)
-        self.menu.hint = types.SimpleNamespace(title=self.menu.hotkey_message)
+        self.callback = Mock()
+        self.monitor = desktop_hotkey.HotkeyMonitor(self.callback)
         self.trust = types.ModuleType("HIServices")
         self.trust.AXIsProcessTrusted = Mock(return_value=True)
         self.quartz = types.ModuleType("Quartz")
@@ -351,222 +350,243 @@ class CocoaMenuBarTests(unittest.TestCase):
         self.pynput.keyboard = self.keyboard
 
     def permission_modules(self):
-        return patch.dict("sys.modules", {"HIServices": self.trust, "Quartz": self.quartz, "pynput": self.pynput})
+        return patch.dict("sys.modules", {"HIServices": self.trust, "Quartz": self.quartz,
+                                         "pynput": self.pynput})
 
-    def test_permission_required_never_starts_a_listener_or_prompts_and_revocation_stops_old_listener(self):
+    def test_listener_supervisor_has_explicit_background_daemon_thread(self):
+        self.assertTrue(self.monitor.thread.daemon)
+        self.assertEqual(self.monitor.thread.name, "maximus-global-hotkey")
+        self.assertEqual(self.monitor.thread._target, self.monitor.hotkey_listener)
+        self.assertIsNone(self.monitor.listener)
+        with patch.object(self.monitor.thread, "start") as start:
+            self.monitor.start()
+        start.assert_called_once_with()
+        self.trust.AXIsProcessTrusted.assert_not_called()
+        self.keyboard.Listener.assert_not_called()
+
+    def test_worker_handles_permission_api_failure_without_crashing_gui(self):
+        self.monitor.stopped = Mock()
+        self.monitor.stopped.is_set.side_effect = [False, True]
+        with patch.object(self.monitor, "_check_hotkey", side_effect=OSError("private error")), \
+                patch.object(desktop_hotkey.LOG, "warning") as warning:
+            self.monitor.hotkey_listener()
+        self.assertEqual(self.monitor.state, "unavailable")
+        self.monitor.stopped.wait.assert_called_once_with(2)
+        self.assertNotIn("private error", str(warning.call_args))
+
+    def test_worker_checks_permissions_without_busy_wait(self):
+        self.monitor.stopped = Mock()
+        self.monitor.stopped.is_set.side_effect = [False, True]
+        with patch.object(self.monitor, "_check_hotkey") as check:
+            self.monitor.hotkey_listener()
+        check.assert_called_once_with()
+        self.monitor.stopped.wait.assert_called_once_with(2)
+
+    def test_permission_denial_and_revocation_stop_listener_without_prompt_or_input(self):
         for trusted, permitted in ((False, False), (False, True), (True, False)):
             with self.subTest(trusted=trusted, permitted=permitted), self.permission_modules():
                 listener = Mock()
-                self.menu.listener = listener
+                self.monitor.listener = listener
                 self.trust.AXIsProcessTrusted.return_value = trusted
                 self.quartz.CGPreflightListenEventAccess.return_value = permitted
-                self.menu._check_hotkey()
+                self.monitor._check_hotkey()
                 listener.stop.assert_called_once_with()
-                self.assertIsNone(self.menu.listener)
-                self.assertEqual(self.menu.hotkey_state, "permission_required")
-                self.assertIn("Accessibility / Input Monitoring", self.menu.hint.title)
+                self.assertIsNone(self.monitor.listener)
+                self.assertEqual(self.monitor.state, "permission_required")
                 self.keyboard.Listener.assert_not_called()
 
-    def test_granted_permission_creates_listen_only_listener_and_uses_existing_controller(self):
+    def test_permitted_listener_tracks_only_requested_chord_and_ignores_injected_keys(self):
         listener = Mock()
         listener.is_alive.return_value = False
         self.keyboard.Listener.return_value = listener
         with self.permission_modules():
-            self.menu._check_hotkey()
-            listener.start.assert_called_once_with()
-            self.assertEqual(self.menu.hotkey_state, "starting")
-            options = self.keyboard.Listener.call_args.kwargs
-            self.assertIs(options["suppress"], False)
-            for key in (Keys.cmd_r, Keys.alt_l, KeyCode(46, "µ")):
-                options["on_press"](key)
-            self.controller.toggle.assert_called_once_with()
-            options["on_release"](KeyCode(46, "µ"))
-            listener.is_alive.return_value = True
-            self.menu._check_hotkey()
-            self.assertEqual(self.menu.hotkey_state, "active")
-            self.keyboard.Listener.assert_called_once()
-            self.quartz.CGPreflightListenEventAccess.return_value = False
-            self.menu._check_hotkey()
-            listener.stop.assert_called_once_with()
-            self.assertIsNone(self.menu.listener)
-            self.assertEqual(self.menu.hotkey_state, "permission_required")
-
-    def test_injected_keys_are_ignored_before_chord_processing(self):
-        listener = Mock()
-        listener.is_alive.return_value = False
-        self.keyboard.Listener.return_value = listener
-        with self.permission_modules():
-            self.menu._check_hotkey()
+            self.monitor._check_hotkey()
         options = self.keyboard.Listener.call_args.kwargs
+        self.assertIs(options["suppress"], False)
+        listener.start.assert_called_once_with()
         for key in (Keys.cmd_r, Keys.alt_l, KeyCode(46, "µ")):
             options["on_press"](key, injected=True)
-        self.controller.toggle.assert_not_called()
+        self.callback.assert_not_called()
         for key in (Keys.cmd_r, Keys.alt_l, KeyCode(46, "µ")):
-            options["on_press"](key, injected=False)
-        self.controller.toggle.assert_called_once_with()
+            options["on_press"](key)
+        self.callback.assert_called_once_with()
+        options["on_release"](KeyCode(46, "µ"))
+        listener.is_alive.return_value = True
+        with self.permission_modules():
+            self.monitor._check_hotkey()
+        self.assertEqual(self.monitor.state, "active")
+        self.keyboard.Listener.assert_called_once()
 
-    def test_failed_event_tap_retries_with_backoff_without_spinning_timer_or_leaking_listener(self):
+    def test_failed_event_tap_has_bounded_retry_and_releases_previous_listener(self):
         old, new = Mock(), Mock()
         old.is_alive.return_value = new.is_alive.return_value = False
         self.keyboard.Listener.side_effect = [old, new]
-        with self.permission_modules(), patch.object(menu_bar.time, "monotonic", side_effect=[0, 0, 5, 11, 11]):
-            self.menu._check_hotkey()
-            self.menu._check_hotkey()
+        with self.permission_modules(), patch.object(desktop_hotkey.time, "monotonic", side_effect=[0, 0, 5, 11, 11]):
+            self.monitor._check_hotkey()
+            self.monitor._check_hotkey()
             self.keyboard.Listener.assert_called_once()
             old.stop.assert_not_called()
-            self.menu._check_hotkey()
+            self.monitor._check_hotkey()
         self.assertEqual(self.keyboard.Listener.call_count, 2)
         old.stop.assert_called_once_with()
         new.start.assert_called_once_with()
-        self.assertIs(self.menu.listener, new)
 
-    def test_listener_failure_is_nonfatal_and_does_not_echo_private_error_text(self):
-        self.keyboard.Listener.side_effect = RuntimeError("private environment")
-        with self.permission_modules(), patch.object(menu_bar.LOG, "warning") as warning:
-            self.menu._check_hotkey()
-        self.assertEqual(self.menu.hotkey_state, "unavailable")
-        self.assertIn("use Show Maximus", self.menu.hint.title)
-        self.assertNotIn("private environment", str(warning.call_args))
-        self.controller.toggle.assert_not_called()
-
-    def test_stopped_permission_timer_callback_is_inert(self):
-        self.menu.stopped = True
+    def test_stop_is_idempotent_nonblocking_and_prevents_late_permission_check(self):
+        listener = Mock()
+        self.monitor.listener = listener
+        self.monitor.stop()
+        self.monitor.stop()
         with self.permission_modules():
-            self.menu._check_hotkey()
+            self.monitor._check_hotkey()
+        listener.stop.assert_called_once_with()
+        self.assertTrue(self.monitor.stopped.is_set())
+        self.assertIsNone(self.monitor.listener)
         self.trust.AXIsProcessTrusted.assert_not_called()
-        self.quartz.CGPreflightListenEventAccess.assert_not_called()
-        self.keyboard.Listener.assert_not_called()
 
-    def test_dispatch_uses_main_thread_directly_and_posts_worker_callbacks_without_waiting(self):
+    def test_listener_stop_error_is_sanitized_and_nonfatal(self):
+        listener = Mock()
+        listener.stop.side_effect = RuntimeError("private text")
+        self.monitor.listener = listener
+        with patch.object(desktop_hotkey.LOG, "warning") as warning:
+            self.monitor.stop()
+        self.assertIsNone(self.monitor.listener)
+        self.assertNotIn("private text", str(warning.call_args))
+
+
+class CocoaWindowTests(unittest.TestCase):
+    def setUp(self):
+        self.controller = Mock()
+        self.native = self.controller.window.native
+        self.window = desktop_hotkey.CocoaWindow(self.controller)
+        self.window.hotkey = Mock()
+        self.appkit = types.ModuleType("AppKit")
+        self.appkit.NSApplication = Mock()
+        self.appkit.NSApplicationActivationPolicyRegular = 0
+        self.appkit.NSWindowCloseButton = 0
+        self.appkit.NSWindowMiniaturizeButton = 1
+        self.appkit.NSWindowZoomButton = 2
+
+    def test_install_restores_three_traffic_lights_and_keeps_regular_dock_presence(self):
+        original, delegate = object(), object()
+        with patch.dict("sys.modules", {"AppKit": self.appkit}), \
+                patch.object(desktop_hotkey, "application_callbacks", return_value=(original, delegate)) as callbacks:
+            self.window.install()
+        app = self.appkit.NSApplication.sharedApplication.return_value
+        app.setActivationPolicy_.assert_called_once_with(0)
+        self.assertEqual(self.native.standardWindowButton_.call_args_list,
+                         [unittest.mock.call(0), unittest.mock.call(1), unittest.mock.call(2)])
+        self.assertEqual(self.native.standardWindowButton_.return_value.setHidden_.call_args_list,
+                         [unittest.mock.call(False)] * 3)
+        callbacks.assert_called_once_with(app, self.controller)
+        self.window.hotkey.start.assert_called_once_with()
+        self.assertIs(self.window.original_delegate, original)
+        self.assertIs(self.window.delegate, delegate)
+        app.run.assert_not_called()
+        app.setMainMenu_.assert_not_called()
+
+    def test_hotkey_worker_start_failure_does_not_prevent_native_window_install(self):
+        self.window.hotkey.start.side_effect = RuntimeError("private failure")
+        with patch.dict("sys.modules", {"AppKit": self.appkit}), \
+                patch.object(desktop_hotkey, "application_callbacks", return_value=(object(), object())), \
+                patch.object(desktop_hotkey.LOG, "warning") as warning:
+            self.window.install()
+        self.assertIsNotNone(self.window.delegate)
+        self.assertNotIn("private failure", str(warning.call_args))
+
+    def test_native_install_skips_missing_buttons_without_exception(self):
+        self.native.standardWindowButton_.return_value = None
+        with patch.dict("sys.modules", {"AppKit": self.appkit}), \
+                patch.object(desktop_hotkey, "application_callbacks", return_value=(object(), object())):
+            self.window.install()
+        self.window.hotkey.start.assert_called_once_with()
+
+    def test_dispatch_main_calls_directly_worker_posts_without_wait(self):
         helper = types.ModuleType("PyObjCTools")
         helper.AppHelper = types.SimpleNamespace(callAfter=Mock())
         callback = Mock()
         main = object()
         with patch.dict("sys.modules", {"PyObjCTools": helper}), \
-                patch.object(menu_bar.threading, "main_thread", return_value=main), \
-                patch.object(menu_bar.threading, "current_thread", return_value=main):
-            self.menu.dispatch(callback)
+                patch.object(desktop_hotkey.threading, "main_thread", return_value=main), \
+                patch.object(desktop_hotkey.threading, "current_thread", return_value=main):
+            self.window.dispatch(callback)
         callback.assert_called_once_with()
         helper.AppHelper.callAfter.assert_not_called()
         callback.reset_mock()
         with patch.dict("sys.modules", {"PyObjCTools": helper}), \
-                patch.object(menu_bar.threading, "main_thread", return_value=main), \
-                patch.object(menu_bar.threading, "current_thread", return_value=object()):
-            self.menu.dispatch(callback)
+                patch.object(desktop_hotkey.threading, "main_thread", return_value=main), \
+                patch.object(desktop_hotkey.threading, "current_thread", return_value=object()):
+            self.window.dispatch(callback)
         callback.assert_not_called()
         helper.AppHelper.callAfter.assert_called_once_with(callback)
 
-    def test_show_deminiaturizes_focuses_and_hide_only_orders_window_out(self):
-        native = self.controller.window.native
-        native.isMiniaturized.return_value = True
-        native.isVisible.return_value = True
-        native.isKeyWindow.return_value = True
-        self.menu.app = Mock()
-        self.menu.app.isActive.return_value = True
-        self.menu.show()
-        native.deminiaturize_.assert_called_once_with(None)
-        self.menu.app.activateIgnoringOtherApps_.assert_called_once_with(True)
-        native.makeKeyAndOrderFront_.assert_called_once_with(None)
-        native.orderFrontRegardless.assert_called_once_with()
-        self.assertTrue(self.menu.focused())
-        self.menu.app.isActive.return_value = False
-        self.assertFalse(self.menu.focused())
-        self.menu.hide()
-        native.orderOut_.assert_called_once_with(None)
+    def test_show_deminiaturizes_and_focuses_hide_keeps_webview_alive(self):
+        self.native.isMiniaturized.return_value = True
+        self.native.isVisible.return_value = True
+        self.native.isKeyWindow.return_value = True
+        self.window.app = Mock()
+        self.window.app.isActive.return_value = True
+        self.window.show()
+        self.native.deminiaturize_.assert_called_once_with(None)
+        self.window.app.activateIgnoringOtherApps_.assert_called_once_with(True)
+        self.native.makeKeyAndOrderFront_.assert_called_once_with(None)
+        self.native.orderFrontRegardless.assert_called_once_with()
+        self.assertTrue(self.window.focused())
+        self.window.app.isActive.return_value = False
+        self.assertFalse(self.window.focused())
+        self.window.hide()
+        self.native.orderOut_.assert_called_once_with(None)
         self.controller.window.destroy.assert_not_called()
 
-    def test_input_focus_uses_native_async_webkit_without_eval_or_main_thread_wait(self):
-        self.menu.focus_input()
-        view = self.controller.window.native.contentView.return_value
-        view.evaluateJavaScript_completionHandler_.assert_called_once_with(menu_bar.FOCUS_INPUT, None)
+    def test_focus_is_native_async_javascript_without_csp_eval_or_main_thread_wait(self):
+        self.window.focus_input()
+        self.native.contentView.return_value.evaluateJavaScript_completionHandler_.assert_called_once_with(
+            desktop_hotkey.FOCUS_INPUT, None)
         self.controller.window.run_js.assert_not_called()
         self.controller.window.evaluate_js.assert_not_called()
 
-    def test_install_uses_existing_cocoa_loop_and_installs_expected_menu_with_periodic_permission_recheck(self):
-        items = []
+    def test_remove_stops_background_listener_and_restores_renderer_delegate(self):
+        original, delegate = object(), object()
+        self.window.original_delegate, self.window.delegate = original, delegate
+        self.window.app = Mock()
+        self.window.app.delegate.return_value = delegate
+        self.window.remove()
+        self.window.app.setDelegate_.assert_called_once_with(original)
+        self.window.hotkey.stop.assert_called_once_with()
+        self.assertIsNone(self.window.delegate)
+        self.window.remove()
+        self.window.app.setDelegate_.assert_called_once()
 
-        class FakeMenu:
-            def __init__(self):
-                self._menu = object()
+    def test_remove_does_not_replace_a_delegate_changed_by_renderer(self):
+        self.window.delegate = object()
+        self.window.app = Mock()
+        self.window.app.delegate.return_value = object()
+        self.window.remove()
+        self.window.app.setDelegate_.assert_not_called()
 
-            def add(self, item):
-                items.append(item)
+    def test_delegate_extends_renderer_restoration_and_routes_cmd_q_and_dock_reopen(self):
+        class RendererDelegate:
+            @classmethod
+            def alloc(cls):
+                return cls()
 
-            def insert_before(self, title, item):
-                index = next(index for index, candidate in enumerate(items) if candidate.title == title)
-                items.insert(index, item)
+            def init(self):
+                return self
 
-        def make_item(title, callback=None):
-            return types.SimpleNamespace(title=title, callback=callback, _menuitem=object())
+            def applicationSupportsSecureRestorableState_(self, app):
+                return True
 
-        appkit = types.ModuleType("AppKit")
-        appkit.NSApplication = Mock()
-        appkit.NSApplicationActivationPolicyAccessory = 1
-        appkit.NSWindowCloseButton = 0
-        appkit.NSWindowCollectionBehaviorCanJoinAllSpaces = 8
-        appkit.NSWindowCollectionBehaviorFullScreenAuxiliary = 16
-        appkit.NSVariableStatusItemLength = -1
-        appkit.NSStatusBar = Mock()
-        rumps = types.ModuleType("rumps")
-        rumps.__path__ = []
-        runtime = types.ModuleType("rumps.rumps")
-        runtime.Menu = FakeMenu  # rumps 0.4 does not export Menu at package level.
-        rumps.MenuItem = Mock(side_effect=make_item)
-        rumps.Timer = Mock()
-        rumps.App = Mock()
-        native = self.controller.window.native
-        native.collectionBehavior.return_value = 4
-        with patch.dict("sys.modules", {"AppKit": appkit, "rumps": rumps, "rumps.rumps": runtime}), \
-                patch.object(self.menu, "_check_hotkey") as permissions:
-            self.menu.install()
-            permissions.assert_called_once_with()
-            timer_callback, interval = rumps.Timer.call_args.args
-            self.assertEqual(interval, 2)
-            timer_callback(None)
-            self.assertEqual(permissions.call_count, 2)
-        appkit.NSApplication.sharedApplication.return_value.setActivationPolicy_.assert_called_once_with(1)
-        native.standardWindowButton_.assert_called_once_with(0)
-        native.standardWindowButton_.return_value.setHidden_.assert_called_once_with(False)
-        native.setCollectionBehavior_.assert_called_once_with(28)
-        self.assertEqual([item.title for item in items], [
-            "Show Maximus", "Restart Daemon", "Shortcut: " + menu_bar.HOTKEY_LABEL, "Quit Completely",
-        ])
-        self.assertIs(items[0].callback, self.controller.show)
-        self.assertIs(items[1].callback, self.controller.restart_daemon)
-        self.assertIs(items[3].callback, self.controller.quit_completely)
-        self.menu.item.button.return_value.setTitle_.assert_called_once_with("M")
-        self.menu.item.setMenu_.assert_called_once_with(self.menu.menu._menu)
-        self.menu.timer.start.assert_called_once_with()
-        rumps.App.assert_not_called()
-
-    def test_remove_stops_timer_listener_and_releases_status_and_callback_references(self):
-        listener, timer, item = Mock(), Mock(), Mock()
-        self.menu.listener, self.menu.timer, self.menu.item = listener, timer, item
-        tokens = [object(), object()]
-        items = [types.SimpleNamespace(_menuitem=token) for token in tokens]
-        self.menu.menu = Mock()
-        self.menu.menu.values.return_value = items
-        mapping = {token: (self.controller, "callback") for token in tokens}
-        appkit = types.ModuleType("AppKit")
-        bar = Mock()
-        appkit.NSStatusBar = Mock()
-        appkit.NSStatusBar.systemStatusBar.return_value = bar
-        rumps_package = types.ModuleType("rumps")
-        rumps_package.__path__ = []
-        rumps_runtime = types.ModuleType("rumps.rumps")
-        rumps_runtime.NSApp = types.SimpleNamespace(_ns_to_py_and_callback=mapping)
-        with patch.dict("sys.modules", {"AppKit": appkit, "rumps": rumps_package, "rumps.rumps": rumps_runtime}):
-            self.menu.remove()
-            self.menu.remove()
-        listener.stop.assert_called_once_with()
-        timer.stop.assert_called_once_with()
-        bar.removeStatusItem_.assert_called_once_with(item)
-        self.assertEqual(mapping, {})
-        self.assertIsNone(self.menu.listener)
-        self.assertIsNone(self.menu.timer)
-        self.assertIsNone(self.menu.item)
-        self.assertIsNone(self.menu.menu)
-        self.assertTrue(self.menu.stopped)
+        original = RendererDelegate()
+        app = Mock()
+        app.delegate.return_value = original
+        saved, delegate = desktop_hotkey.application_callbacks(app, self.controller)
+        self.assertIs(saved, original)
+        self.assertIsInstance(delegate, RendererDelegate)
+        self.assertTrue(delegate.applicationSupportsSecureRestorableState_(app))
+        app.setDelegate_.assert_called_once_with(delegate)
+        self.assertEqual(delegate.applicationShouldTerminate_(app), 0)
+        self.controller.quit_completely.assert_called_once_with()
+        self.assertIs(delegate.applicationShouldHandleReopen_hasVisibleWindows_(app, False), True)
+        self.controller.show.assert_called_once_with()
 
 
 if __name__ == "__main__":

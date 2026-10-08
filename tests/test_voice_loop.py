@@ -5,9 +5,11 @@ Stdlib only — no microphone, no `say`. Run:
 """
 
 import sys
+from contextlib import contextmanager
 import threading
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 from utils.tts import SentenceStream, Speaker, build_say_command, speakable
 from voice.stt import (
@@ -28,6 +30,28 @@ from voice.stt import (
 def _fail(failures: list[str], cond: bool, message: str) -> None:
     if not cond:
         failures.append(message)
+
+
+@contextmanager
+def _fake_say_only(executables: set[Path]):
+    """Exercise queue/process behavior silently; reject every non-fixture executable."""
+    import utils.tts as tts_mod
+
+    allowed = {str(path.resolve()) for path in executables}
+    original_popen = tts_mod.subprocess.Popen
+
+    def guarded_popen(command, *args, **kwargs):
+        if (not isinstance(command, (list, tuple)) or not command
+                or str(Path(command[0]).resolve()) not in allowed
+                or kwargs.get("shell") or kwargs.get("executable")):
+            raise AssertionError("Voice fixture attempted a non-fake executable")
+        return original_popen(command, *args, **kwargs)
+
+    # Production silence remains enabled. Only these fake-only tests bypass the
+    # availability gate; neither fixture can reach macOS say or media controls.
+    with patch.object(Speaker, "available", return_value=True), \
+            patch.object(tts_mod.subprocess, "Popen", side_effect=guarded_popen):
+        yield
 
 
 def test_chunker(failures: list[str]) -> None:
@@ -267,9 +291,7 @@ def test_speaker_interrupt(failures: list[str]) -> None:
 
     import utils.tts as tts_mod
 
-    original = tts_mod.SAY_BINARY
-    tts_mod.SAY_BINARY = str(fake)
-    try:
+    with patch.object(tts_mod, "SAY_BINARY", str(fake)), _fake_say_only({fake}):
         speaker = Speaker(voice="Daniel", enabled=True, audio_device=None, duck_enabled=False)
         flag = threading.Event()
         speaker.bind_cancel_flag(flag)
@@ -316,9 +338,6 @@ def test_speaker_interrupt(failures: list[str]) -> None:
             "could not speak again after an interrupt",
         )
         speaker.stop()
-    finally:
-        tts_mod.SAY_BINARY = original
-
     _fail(failures, speakable("**Right away**, Sire.") == "Right away , Sire.", "speakable markdown")
 
 
@@ -346,10 +365,9 @@ def test_say_device_and_duck(failures: list[str]) -> None:
 
     import utils.tts as tts_mod
 
-    original = tts_mod.SAY_BINARY
-    tts_mod.SAY_BINARY = str(fake)
     events: list[object] = []
-    try:
+    with patch.object(tts_mod, "SAY_BINARY", str(fake)), \
+            _fake_say_only({fake, fake_dir / "fakesay-quick"}):
         speaker = Speaker(
             voice="Daniel",
             enabled=True,
@@ -385,9 +403,6 @@ def test_say_device_and_duck(failures: list[str]) -> None:
             events == ["duck", ("restore", {"token": 1})],
             f"idle restore was {events!r}",
         )
-    finally:
-        tts_mod.SAY_BINARY = original
-
 
 def test_whisper_repo_argv(failures: list[str]) -> None:
     import app.main as main
@@ -450,7 +465,8 @@ def test_hard_mute(failures: list[str]) -> None:
     )
 
     main.hard_mute()
-    _fail(failures, spoken == [main.MUTE_REPLY], f"hard_mute spoke {spoken}")
+    expected_spoken = [] if main.SILENT_MODE else [main.MUTE_REPLY]
+    _fail(failures, spoken == expected_spoken, f"hard_mute spoke {spoken}, expected {expected_spoken}")
     _fail(failures, unloaded == [True], "hard_mute did not unload the model")
     _fail(failures, stopped == [True], "hard_mute did not stop the microphone listener")
     _fail(

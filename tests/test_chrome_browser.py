@@ -21,6 +21,11 @@ def result(code=0, stdout="", stderr=""):
 
 
 class ChromeBrowserTests(unittest.TestCase):
+    def setUp(self):
+        online = patch.object(assistant_module, "is_online", return_value=True)
+        online.start()
+        self.addCleanup(online.stop)
+
     def test_url_open_forces_chrome_even_when_safari_is_the_system_default(self):
         with (
             patch.object(automation.subprocess, "run", return_value=result()) as run,

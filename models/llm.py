@@ -1,6 +1,12 @@
 import json
+import errno
 import http.client
+import logging
+import os
+import shutil
+import subprocess
 import threading
+import time
 import urllib.error
 import urllib.request
 from typing import Any, Callable
@@ -18,6 +24,16 @@ UNLOAD_TIMEOUT = 30
 GENERATION_OPTIONS = {"num_ctx": 4096, "temperature": 0.1}
 # Loopback inference must never inherit a changed Wi-Fi/Ethernet proxy setting.
 LOCAL_HTTP_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+LOG = logging.getLogger("maximus.ollama")
+OLLAMA_UNAVAILABLE_REPLY = (
+    "I am having trouble accessing my core neural link (Ollama). "
+    "Give me a moment to reboot it, Sire."
+)
+REVIVE_WAIT_SECONDS = 2.0
+REVIVE_COOLDOWN_SECONDS = 10.0
+_revive_lock = threading.Lock()
+_revive_process = None
+_revive_retry_at = 0.0
 
 
 def _local_urlopen(request, timeout):
@@ -29,6 +45,11 @@ def _http_error_detail(error) -> str:
         return error.read().decode(errors="replace")
     except (OSError, http.client.HTTPException):
         return "response body unavailable after connection interruption"
+    finally:
+        try:
+            error.close()
+        except (OSError, http.client.HTTPException):
+            pass
 
 THREE_TIER_PROMPT = (
     "STRICT THREE-TIER INTENT ROUTER. TIER 1 (LOCAL KNOWLEDGE): Answer general questions, "
@@ -138,10 +159,20 @@ MAC_INTENT_PROMPT = (
     "Keep named media on play_media with its exact platform, and local files/folders on open_target."
 )
 
+OFFLINE_PROMPT = (
+    "OFFLINE INDEPENDENCE & NETWORK AWARENESS: You are a local AI operating directly "
+    "on the user's hardware. You do not need the internet to think or control the Mac. "
+    "If a tool returns SYSTEM_OFFLINE_ERROR, gracefully explain that web features are "
+    "temporarily disabled, and remind the user that local tools like launching apps, "
+    "writing code, and changing system settings remain available. Do not repeat the "
+    "raw error or claim that a blocked web action succeeded. Local tools do not check "
+    "internet connectivity. Only requested internet tools perform a bounded network check."
+)
+
 SYSTEM_PROMPT = (
     f"{IDENTITY_PROMPT} The configured local language-model backend is {MODEL}, served "
     f"by Ollama. {THREE_TIER_PROMPT} {PERSONA_PROMPT} {CLARIFICATION_PROMPT} {TOOL_PROMPT} "
-    f"{MEMORY_PROMPT} {CHROME_PROMPT} {FINAL_REPLY_PROMPT} {MAC_INTENT_PROMPT}"
+    f"{MEMORY_PROMPT} {CHROME_PROMPT} {FINAL_REPLY_PROMPT} {MAC_INTENT_PROMPT} {OFFLINE_PROMPT}"
 )
 
 # Set from the voice listener thread when a deactivation phrase is heard, so an
@@ -167,6 +198,69 @@ def request_cancellation(wait_seconds: float = 2.0) -> bool:
 
 def clear_cancellation() -> None:
     cancel_generation_flag.clear()
+
+
+def _connection_refused(error) -> bool:
+    reason = error.reason if isinstance(error, urllib.error.URLError) else error
+    return (isinstance(reason, ConnectionRefusedError)
+            or getattr(reason, "errno", None) in {errno.ECONNREFUSED, 61}
+            or (isinstance(reason, str) and "connection refused" in reason.casefold()))
+
+
+def _revive_ollama() -> None:
+    """Start only one silent, IPv4-bound local server; never kill a shared Ollama."""
+    global _revive_process, _revive_retry_at
+    with _revive_lock:
+        if cancel_generation_flag.is_set():
+            return
+        if (_revive_process is not None and _revive_process.poll() is None
+                or time.monotonic() < _revive_retry_at):
+            return
+        _revive_retry_at = time.monotonic() + REVIVE_COOLDOWN_SECONDS
+        binary = shutil.which("ollama") or next((path for path in (
+            "/opt/homebrew/bin/ollama", "/usr/local/bin/ollama",
+            "/Applications/Ollama.app/Contents/Resources/ollama",
+        ) if os.path.isfile(path) and os.access(path, os.X_OK)), None)
+        if binary is None:
+            LOG.warning("Ollama executable unavailable for auto-revive")
+            return
+        environment = os.environ.copy()
+        environment["OLLAMA_HOST"] = "127.0.0.1:11434"
+        if cancel_generation_flag.is_set():
+            return
+        LOG.info("Ollama unreachable. Attempting auto-revive...")
+        try:
+            _revive_process = subprocess.Popen(
+                [binary, "serve"], stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                env=environment, start_new_session=True,
+            )
+        except OSError:
+            LOG.warning("Ollama auto-revive could not start the local server")
+
+
+def _open_chat(request):
+    """Retry only a refused initial connection, before any streamed output/tools."""
+    if cancel_generation_flag.is_set():
+        raise GenerationCancelled("generation cancelled by deactivation")
+    try:
+        return _local_urlopen(request, timeout=REQUEST_TIMEOUT)
+    except urllib.error.HTTPError:
+        raise  # Model/API errors must not launch another server.
+    except (urllib.error.URLError, OSError) as error:
+        if not _connection_refused(error):
+            raise
+    _revive_ollama()
+    # Wake immediately if voice deactivation cancels during the binding delay.
+    if cancel_generation_flag.wait(REVIVE_WAIT_SECONDS):
+        raise GenerationCancelled("generation cancelled during Ollama recovery")
+    try:
+        return _local_urlopen(request, timeout=REQUEST_TIMEOUT)
+    except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
+        if isinstance(error, urllib.error.HTTPError):
+            error.close()
+        LOG.warning("Ollama unavailable after one auto-revive retry")
+        return None
 
 
 def _post(payload: dict[str, Any], timeout: int) -> dict[str, Any]:
@@ -244,7 +338,11 @@ def query_ollama(
     _generation_idle.clear()
     completed = False
     try:
-        with _local_urlopen(request, timeout=REQUEST_TIMEOUT) as response:
+        connection = _open_chat(request)
+        if connection is None:
+            return {"role": "assistant", "content": OLLAMA_UNAVAILABLE_REPLY,
+                    "ollama_unavailable": True}
+        with connection as response:
             for line in response:
                 if cancel_generation_flag.is_set():
                     raise GenerationCancelled("generation cancelled by deactivation")

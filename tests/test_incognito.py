@@ -20,6 +20,9 @@ from utils.ipc import TextIpcServer, send_session_command
 
 class IncognitoTests(unittest.TestCase):
     def setUp(self):
+        online = patch.object(assistant_module, "is_online", return_value=True)
+        online.start()
+        self.addCleanup(online.stop)
         directory = tempfile.TemporaryDirectory(dir="/tmp")
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)

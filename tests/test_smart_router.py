@@ -62,6 +62,9 @@ class SmartRouterTests(unittest.TestCase):
 
 class ActionVerificationTests(unittest.TestCase):
     def setUp(self):
+        online = patch.object(assistant_module, "is_online", return_value=True)
+        online.start()
+        self.addCleanup(online.stop)
         # Incognito process_input must not touch persistent state; init is unnecessary.
         self.assistant = object.__new__(assistant_module.MaximusAssistant)
         self.private_id = "incognito-" + str(uuid.uuid4())

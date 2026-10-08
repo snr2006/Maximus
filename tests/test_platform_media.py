@@ -107,6 +107,9 @@ class PlatformRouterTests(unittest.TestCase):
 
 class ConversationalLoopTests(unittest.TestCase):
     def setUp(self):
+        online = patch.object(assistant_module, "is_online", return_value=True)
+        online.start()
+        self.addCleanup(online.stop)
         self.assistant = object.__new__(assistant_module.MaximusAssistant)
 
     def answer(self, prompt="Play 500 Miles", **kwargs):

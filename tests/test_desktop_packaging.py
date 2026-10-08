@@ -8,6 +8,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
+
+from scripts.generate_desktop_icon import generate_icon, ICON_SIZES, write_source_png
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,11 +37,22 @@ class DesktopInstallerTests(unittest.TestCase):
             encoding="utf-8",
         )
 
-    def bundle(self, path, identifier="com.maximus.desktop", *, menu_bar=True):
+    def bundle(self, path, identifier="com.maximus.desktop", *, menu_bar=False, icon=True):
         contents = path / "Contents"
         contents.mkdir(parents=True)
+        configuration = {"CFBundleIdentifier": identifier, "LSUIElement": menu_bar,
+                         "CFBundlePackageType": "APPL", "CFBundleExecutable": "Maximus",
+                         "CFBundleIconFile": "AppIcon.icns"}
         with (contents / "Info.plist").open("wb") as handle:
-            plistlib.dump({"CFBundleIdentifier": identifier, "LSUIElement": menu_bar}, handle)
+            plistlib.dump(configuration, handle)
+        executable = contents / "MacOS" / "Maximus"
+        executable.parent.mkdir()
+        executable.write_text("#!/bin/bash\nexit 0\n")
+        executable.chmod(0o700)
+        if icon:
+            resources = contents / "Resources"
+            resources.mkdir()
+            (resources / "AppIcon.icns").write_bytes(b"icns\x00\x00\x00\x10ic07\x00\x00\x00\x08")
         return path
 
     def run_installer(self, *arguments):
@@ -112,7 +126,7 @@ class DesktopInstallerTests(unittest.TestCase):
         self.assertFalse(self.marker.exists())
 
     def test_source_symlink_and_outdated_bundle_are_rejected(self):
-        real_source = self.bundle(self.root / "old.app", menu_bar=False)
+        real_source = self.bundle(self.root / "old.app", menu_bar=True)
         self.source.parent.mkdir()
         self.source.symlink_to(real_source, target_is_directory=True)
         result = self.run_installer("--skip-build", self.applications)
@@ -122,7 +136,41 @@ class DesktopInstallerTests(unittest.TestCase):
         shutil.copytree(real_source, self.source)
         result = self.run_installer("--skip-build", self.applications)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("updated menu-bar app", result.stderr)
+        self.assertIn("updated native-controls app", result.stderr)
+
+    def test_iconless_bundle_is_rejected_before_replacement(self):
+        self.bundle(self.source, icon=False)
+        self.bundle(self.target)
+        retained = self.target / "retained"
+        retained.write_text("old client")
+        result = self.run_installer("--skip-build", self.applications)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("native AppIcon.icns", result.stderr)
+        self.assertEqual(retained.read_text(), "old client")
+        self.assertEqual(list(self.applications.glob(".maximus-install.*")), [])
+
+    def test_broken_entry_point_is_rejected_before_replacement(self):
+        self.bundle(self.source)
+        (self.source / "Contents/MacOS/Maximus").unlink()
+        result = self.run_installer("--skip-build", self.applications)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("native application entry point", result.stderr)
+        self.assertFalse(self.target.exists())
+
+    def test_icon_symlink_and_bad_header_are_rejected(self):
+        self.bundle(self.source)
+        icon = self.source / "Contents/Resources/AppIcon.icns"
+        icon.write_bytes(b"not a native icon")
+        result = self.run_installer("--skip-build", self.applications)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("native AppIcon.icns", result.stderr)
+        icon.unlink()
+        elsewhere = self.root / "icon.icns"
+        elsewhere.write_bytes(b"icns\x00\x00\x00\x10ic07\x00\x00\x00\x08")
+        icon.symlink_to(elsewhere)
+        result = self.run_installer("--skip-build", self.applications)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(self.target.exists())
 
     def test_failed_build_leaves_existing_native_app_untouched(self):
         self.bundle(self.target)
@@ -158,6 +206,72 @@ class DesktopInstallerTests(unittest.TestCase):
         self.assertFalse((self.target / "old-client").exists())
         self.assertFalse(self.marker.exists())
         self.assertEqual(list(self.applications.glob(".maximus-install.*")), [])
+
+
+class NativeIconTests(unittest.TestCase):
+    def test_source_is_a_1024_pixel_rgba_png(self):
+        import struct
+        import zlib
+        with tempfile.TemporaryDirectory(prefix="maximus-icon-test-") as temporary:
+            icon = Path(temporary) / "source.png"
+            write_source_png(icon)
+            content = icon.read_bytes()
+            self.assertEqual(content[:8], b"\x89PNG\r\n\x1a\n")
+            self.assertEqual(struct.unpack(">IIBBBBB", content[16:29]),
+                             (1024, 1024, 8, 6, 0, 0, 0))
+            length = struct.unpack(">I", content[33:37])[0]
+            rows = zlib.decompress(content[41:41 + length])
+            self.assertEqual(len(rows), 1024 * (1 + 1024 * 4))
+            self.assertEqual(rows[4], 0)  # Transparent rounded corner.
+            glyph = 400 * (1 + 1024 * 4) + 1 + 300 * 4
+            self.assertEqual(rows[glyph:glyph + 4], bytes((238, 240, 228, 255)))
+
+    def test_sips_generates_all_sizes_then_iconutil_compiles_before_replace(self):
+        import struct
+        calls = []
+        def fake_run(arguments, **options):
+            calls.append((arguments, options))
+            if arguments[0] == "/usr/bin/sips":
+                Path(arguments[-1]).write_bytes(b"resized png")
+            else:
+                Path(arguments[-1]).write_bytes(b"icns" + struct.pack(">I", 16) + b"ic07\x00\x00\x00\x08")
+            return subprocess.CompletedProcess(arguments, 0)
+        with tempfile.TemporaryDirectory(prefix="maximus-icon-test-") as temporary:
+            output = Path(temporary) / "AppIcon.icns"
+            with mock.patch("scripts.generate_desktop_icon.subprocess.run", side_effect=fake_run):
+                generate_icon(output)
+            self.assertTrue(output.read_bytes().startswith(b"icns"))
+            self.assertEqual(list(Path(temporary).iterdir()), [output])
+        self.assertEqual(len(calls), 11)
+        for ((size, scale), (arguments, options)) in zip(ICON_SIZES, calls):
+            suffix = "@2x" if scale == 2 else ""
+            self.assertEqual(arguments[:4], ["/usr/bin/sips", "-z", str(size * scale), str(size * scale)])
+            self.assertEqual(Path(arguments[-1]).name, f"icon_{size}x{size}{suffix}.png")
+            self.assertTrue(options["check"])
+            self.assertEqual(options["stdout"], subprocess.DEVNULL)
+        self.assertEqual(calls[-1][0][:3], ["/usr/bin/iconutil", "-c", "icns"])
+
+    def test_bad_iconutil_output_preserves_previous_icon_and_cleans_temporary_files(self):
+        def fake_run(arguments, **options):
+            Path(arguments[-1]).write_bytes(b"not an icon")
+            return subprocess.CompletedProcess(arguments, 0)
+        with tempfile.TemporaryDirectory(prefix="maximus-icon-test-") as temporary:
+            output = Path(temporary) / "AppIcon.icns"
+            output.write_bytes(b"previous icon")
+            with mock.patch("scripts.generate_desktop_icon.subprocess.run", side_effect=fake_run):
+                with self.assertRaisesRegex(RuntimeError, "valid native application icon"):
+                    generate_icon(output)
+            self.assertEqual(output.read_bytes(), b"previous icon")
+            self.assertEqual(list(Path(temporary).iterdir()), [output])
+
+    def test_build_declares_native_icon_and_normal_dock_metadata_before_signing(self):
+        source = (ROOT / "scripts/build_desktop_app.sh").read_text()
+        self.assertIn('--icon "${ICON_PATH}"', source)
+        self.assertIn('"CFBundleIconFile": "AppIcon.icns"', source)
+        self.assertIn('"LSUIElement": False', source)
+        self.assertNotIn("rumps", source)
+        self.assertLess(source.index("generate_desktop_icon.py"), source.index('"${BUILD_PYTHON}" -m PyInstaller.utils'))
+        self.assertLess(source.index('"CFBundleIconFile"'), source.index('"${BUILD_PYTHON}" -m PyInstaller \\\n'))
 
 
 if __name__ == "__main__":

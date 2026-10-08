@@ -55,6 +55,11 @@ class SiteResolutionTests(unittest.TestCase):
 
 
 class SafeAutoplayTests(unittest.TestCase):
+    def setUp(self):
+        online = patch.object(assistant_module, "is_online", return_value=True)
+        online.start()
+        self.addCleanup(online.stop)
+
     def test_backend_resolves_first_valid_id_before_direct_chrome_open(self):
         query = "R&B café / first #song?"
         for intent in ("music", "video"):

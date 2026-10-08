@@ -19,6 +19,9 @@ def result(code=0, stdout='', stderr=''):
 
 class AppScannerTests(unittest.TestCase):
     def setUp(self):
+        online = patch.object(assistant_module, "is_online", return_value=True)
+        online.start()
+        self.addCleanup(online.stop)
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.roots = [Path(directory.name) / name for name in ('apps', 'system', 'utilities', 'user', 'core')]
