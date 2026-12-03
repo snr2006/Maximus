@@ -3,9 +3,70 @@
 > Project save state. Read this first at the start of every session; update it at the end
 > of every completed task (see `AGENTS.md` and `.cursor/rules/context-preservation.mdc`).
 
-**Last updated December 3, 2026 at 20:52:47 IST (UTC+05:30).**
+**Last updated December 3, 2026 at 22:29:06 IST (UTC+05:30).**
 
 ## Current Status
+
+### Phase 26 — Held-Out Evaluation & Confidence Calibration (December 3, 2026)
+
+`core/evaluation.py` adds a deterministic, leakage-proof evaluation harness. It is
+stdlib only and has no runtime effect on chat, the HUD or `core/pipeline.py`. Their
+displayed confidence stays the existing uncalibrated heuristic, and `consensus()` is
+unchanged.
+
+**What is established (synthetic data only).** The complete silent regression run passed
+**594/594 in 112.032 seconds**: the 577 existing tests unchanged plus 17 new ones in
+`tests/test_evaluation.py`, which alone take 34.3 seconds. The targeted backtest and swarm
+suites passed 47/47, and the HUD JavaScript render check passed. All tracked Python
+compiled, and `git diff --check` was clean. The new tests cover:
+
+- manifest versioning by raw bytes;
+- rejection of a calibration outcome at or after the first evaluation decision;
+- embargo purging;
+- the 20-row minimums;
+- chronological, unshuffled expanding folds;
+- histogram calibration (well-calibrated stream ECE ≤ 0.02; over-confident raw ECE
+  above calibrated ECE);
+- conformal coverage within ±0.08;
+- `null` skill against a zero baseline;
+- point-in-time baselines;
+- byte-identical reports;
+- credibility isolation (the default ledger patched to a sentinel that is never
+  created, and the live `data/agent_credibility.db` never opened);
+- one-line CLI errors and the files a valid CLI run writes;
+- the Markdown scope disclaimer;
+- executive export rendering;
+- the peak RSS of a 256-agent child-process evaluation (below 512 MiB).
+
+CLI smoke runs used the default 256 reference agents and seed 0, writing to `mktemp -d`
+folders. Each ran one fold of 38 calibration rows, 1 purged row and 25 evaluation rows.
+
+| Fixture | Held-out result | Baseline skill | Time / peak RSS |
+| --- | --- | --- | --- |
+| `evaluation_synthetic_regression.csv` (version `7ff77258344aaac3`) | MAE 1.646, RMSE 1.998, bias −0.395. Conformal coverage was 0.48 / 0.92 / 1.00 at nominal 0.5 / 0.8 / 0.9. | MAE skill +0.312 vs persistence and +0.238 vs the calibration-window mean | 20.24 s (calibration replay 12.26 s, evaluation 7.97 s). Process 42.92 MiB, largest sandbox worker 22.84 MiB. |
+| `evaluation_synthetic_classification.json` (version `d1765c96795953b7`) | Accuracy 0.88. ECE fell from 0.385 raw to 0.236 calibrated; MCE from 0.409 to 0.381. | Accuracy +0.12 and Brier skill +0.514 vs persistence. Against the majority class: +0.88 and +0.883. | 39.35 s. Process 43.20 MiB. |
+
+Rerunning the regression smoke reproduced report SHA-256 `06c06372…eada9` exactly. These
+are 25-tick synthetic windows. The calibrated ECE remains high, and the majority-class
+baseline scored 0 because the calibration window's majority label never occurs in that
+evaluation window. None of this measures real-world accuracy or general calibration.
+
+**Pending.** No user-supplied real dataset exists in the repository, so real-dataset
+benchmarking is still open. Put a CSV/JSON inside the project (for example
+`data/history.csv`) and run
+`.venv/bin/python -m core.evaluation --dataset data/history.csv --features signal --mode regression --calibration-fraction 0.6 --embargo-hours 24 --folds 3`.
+
+**Deployment.** `scripts/install_desktop_app.sh` rebuilt, signed and installed
+`/Applications/Maximus.app`, and strict deep signature verification passed. Both
+LaunchAgents were kickstarted and report `running`, last exit 0, and
+`MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`. The assistant was PID 20417 at
+**42.17 MiB RSS** and the web service PID 20426 at **60.89 MiB RSS**. `/tmp/maximus.sock`
+had mode `600`, and `/` and `/health` returned HTTP 200. The installed and built
+`--self-test` commands both returned `ok` with silent=1 and tts=0. Read-only counts were
+**2 sessions, 126 messages and 1 fact** both before and after deployment, and
+`data/agent_credibility.db` still does not exist. There were no zombies, `say` processes,
+sandbox workers or leftover `.evaluation-*` workspaces. The daemon refreshed only the
+automatic feature-integration timestamp in this file.
 
 ### December 3 release verification
 
@@ -2189,6 +2250,31 @@ Known caveats:
 
 ## Architecture Changes
 
+### Phase 26: Held-Out Evaluation & Confidence Calibration (2026-12-03)
+
+- `core/evaluation.py` (new, stdlib only): `load_dataset()` builds a frozen `DatasetManifest`
+  (raw-byte SHA-256, rows, columns, mode, first/last decision, 16-hex `dataset_version`)
+  through the unchanged `DataIngestionEngine.load()`. `split()` and `validate_windows()`
+  produce chronological expanding folds with purge and embargo, at least 20 labeled rows
+  per window, and no shuffling. Histogram-binning (classification) and split-conformal
+  (regression) maps are fitted on calibration ticks only. Persistence and calibration
+  mean/majority baselines use strictly earlier outcomes. Null skill is reported for zero
+  baselines. The report payload is deterministic and hashed; timings go in a separate
+  `runtime.json`. The module also provides the CLI.
+- `core/backtest.py`: `publish_report_directory()` factors out `write_report`'s atomic,
+  verify-before-reuse directory publication. `markdown_cell()` exposes the existing
+  Markdown escaping. Replay behavior, report bytes, limits and `MAX_REPORT_BYTES` are
+  unchanged; `consensus()` is untouched.
+- `utils/export.py`: `_evaluation_document()` renders held-out metrics, baseline skill,
+  reliability or conformal coverage tables, folds and provenance using the existing
+  validators and escaping.
+- `tests/test_evaluation.py` and `tests/fixtures/evaluation_synthetic_{regression.csv,classification.json}`:
+  manifest versioning, leakage/embargo/minimum-row rules, walk-forward folds, calibration
+  and conformal properties, null skill, point-in-time baselines, determinism, credibility
+  isolation, CLI errors and output, Markdown scope, export rendering and 256-agent peak RSS.
+- No change to live chat, the HUD, `core/pipeline.py`, model defaults, swarm concurrency or
+  the sandbox.
+
 ### Cross-phase acceptance and runtime fixes (2026-11-15)
 
 - `tests/test_e2e_full_audit.py` connects native speech, IPC, both memory stores, the
@@ -2618,7 +2704,7 @@ Capabilities are imported into isolated module versions in the daemon. Each requ
 
 - `features/text_stats.py` → `text_stats`; scope `local`; Incognito allowed; source SHA-256 `1007d8e3b7b9547219cecfa2bd4bd5089cfde8cb1a82886f48cdaf7e570c5f81`.
 
-Last successful integration: 2026-12-03T15:16:57+00:00
+Last successful integration: 2026-12-03T16:58:49+00:00
 <!-- MAXIMUS_DYNAMIC_FEATURES_END -->
 
 ### Versioned capability imports, context-safe watcher and neutral persona (2026-10-07)
@@ -3495,6 +3581,13 @@ Phase 2 (SQLite memory):
 
 ## Next Immediate Step
 
+**After Phase 26 (December 3):** run the held-out evaluation on a user-supplied, versioned
+real dataset (see the command under Current Status) and record per-fold calibration and
+baseline skill. Add warm-up history for evaluation replays without letting calibration
+evidence leak in. Keep live confidence labelled uncalibrated unless a measured,
+dataset-specific map is deliberately surfaced. Native WKWebView frame pacing under
+sustained 14B inference remains open.
+
 **After the November 15 audit**, measure native WKWebView frame pacing alongside actual
 14B inference concurrency under sustained load. Use versioned provider captures with
 separate historical training and evaluation windows for the subsequent accuracy benchmark.
@@ -3596,6 +3689,7 @@ MAXIMUS/                        # workspace root
     ├── utils/memory.py         # Sessions/messages CRUD and legacy migration
     ├── core/assistant.py       # MaximusAssistant: commands → LLM + tool loop → SQLite
     ├── core/swarm_packs.py     # Immutable industry pack loader (256 personas each)
+    ├── core/evaluation.py      # Phase 26 held-out evaluation, calibration maps and baselines
     ├── utils/export.py         # Private atomic Markdown/HTML executive reports
     ├── data/personas/          # Three versioned industry templates; other data stays private
     ├── data/exports/           # Generated private commercial reports, excluded from Git
@@ -3621,6 +3715,7 @@ MAXIMUS/                        # workspace root
     ├── memory/memory_manager.py # SQLite durable fact bank
     ├── data/                   # Runtime data (maximus_memory.db, memory_bank.db)
     ├── tests/test_triggers.py  # 110-case fuzzy matching corpus
+    ├── tests/test_evaluation.py # Leakage, calibration, determinism and isolation checks
     ├── tests/test_voice_loop.py # Echo, barge-in, and TTS chunker tests
     ├── tests/test_responsiveness.py # Phase 14 pacing, endpoint, and LLM-context tests
     ├── tests/test_volume_lock.py # Default-off policy, blocked volume actions, and TTS worker checks
@@ -3646,6 +3741,7 @@ MAXIMUS/                        # workspace root
 
 ## Milestones
 
+- [x] **Phase 26 — Held-Out Evaluation & Confidence Calibration** (594 tests, synthetic fixtures only; real-dataset benchmark pending a user-supplied CSV/JSON; signed install and silent restart verified).
 - [x] **Phase 25 — Autonomous Self-Optimization & Hyper-Refinement** (516 tests at release, 525 in the November 15 end-to-end audit, signed deployment and live telemetry verified).
 - [x] **Phase 24 — Commercial Export, Industry Swarm Packs & HUD Polish: Maximus Core v1.0 Feature Complete** (494 tests, signed install, silent restart and live acceptance verified).
 
@@ -3687,6 +3783,12 @@ MAXIMUS/                        # workspace root
       no private SQLite/fact storage, and frontend race isolation)
 
 ## Changelog
+
+- 2026-12-03 — Phase 26: `core/evaluation.py` versions datasets and splits them chronologically
+  with purge and embargo, fits histogram-binning or split-conformal maps on the calibration
+  window only, and scores held-out windows against persistence and calibration-window
+  baselines in isolated credibility ledgers. Reports are deterministic. Also adds the shared
+  atomic report publisher, an export view and 17 tests (594/594). Results are synthetic only.
 
 - 2026-11-15 — Cross-phase audit passed all 525 tests and all six terminal gates. Added
   the missing pull and graph traversal paths, aggregate swarm publication, shared model

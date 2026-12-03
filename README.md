@@ -18,7 +18,7 @@ context; each successful integration immediately updates the project architectur
 
 ## Current release — Maximus Core v1.0 Feature Complete
 
-**Verified December 3, 2026.** All **577 tests passed**. The signed native client
+**Verified December 3, 2026.** All **594 tests passed**, including the Phase 26 held-out evaluation suite. The signed native client
 is installed at `/Applications/Maximus.app`. The assistant and web LaunchAgents
 run silently, and local Ollama serves `qwen2.5:14b`. The browser HUD returned
 all 12 assets and passed dark and light layout checks at three viewport sizes.
@@ -28,9 +28,9 @@ During an active 256-persona job, five private creator-identity queries took
 
 The repository's `AGENTS.md` contains the requested hardware and subsystem blueprint.
 `CLAUDE.md` points to it through `@AGENTS.md`. Its verification commands use this
-checkout's Python unittest suite and JavaScript rendering checks. The blueprint names
-the target `src/` layout and Hermes model. The current implementation uses `core/`,
-`utils/`, `voice/` and `ui/`, with the runtime model selected through `LLM_MODEL`.
+checkout's Python unittest suite and JavaScript rendering checks. The blueprint now names
+the real flat layout (`core/`, `memory/`, `voice/`, `utils/`, `ui/`). It still describes
+the Hermes model, while the runtime model is selected through `LLM_MODEL`.
 
 ### Strategic conversations and local replay
 
@@ -2016,6 +2016,84 @@ particle buffer, stable GPU object counts, responsive controls and lifecycle beh
 The November 13 Phase 25 regression run passed all 516 tests. The signed desktop install
 and assistant kickstart both succeeded. The November 15 audit extends the same suite.
 
+## Phase 26: Held-Out Evaluation & Confidence Calibration
+
+`core/evaluation.py` measures replay forecasts on data they were not tuned on. It splits a
+versioned dataset by time into a calibration window and a later, held-out evaluation
+window. It fits a calibration map on the calibration window only, freezes it, and scores
+the held-out window against naive baselines. It does **not** change live chat, the HUD,
+`core/pipeline.py` or the confidence they display, which stays an uncalibrated heuristic.
+
+Run the bundled **synthetic** fixtures (no model, microphone, browser or network):
+
+```bash
+.venv/bin/python -m core.evaluation --dataset tests/fixtures/evaluation_synthetic_regression.csv \
+  --features signal,aux --mode regression --seed 0
+.venv/bin/python -m core.evaluation --dataset tests/fixtures/evaluation_synthetic_classification.json \
+  --features regime,volume --mode classification --seed 0
+```
+
+Options: `--pack finance|defense|supply_chain`, `--signal NAME` (default: first feature),
+`--calibration-fraction 0.6`, `--embargo-hours H`, `--folds K` (1–8 expanding walk-forward
+folds), `--output-dir DIR` and `--timestamp-column` / `--outcome-column` /
+`--outcome-timestamp-column` for renamed columns. Any validation failure exits with status 2
+and a single `evaluation: error: …` line on stderr. The CLI never opens a browser, speaks or
+touches audio.
+
+**Real data.** No real dataset ships with Maximus, and no real-world result is claimed.
+Put your own CSV/JSON inside the project (for example `data/history.csv`; `data/` is
+excluded from Git), using the Phase 23 columns, then run:
+
+```bash
+.venv/bin/python -m core.evaluation --dataset data/history.csv --features signal \
+  --mode regression --calibration-fraction 0.6 --embargo-hours 24 --folds 3
+```
+
+**Dataset versioning.** The manifest records the SHA-256 of the raw file bytes, row count,
+feature/timestamp/outcome columns, mode and first/last decision times. `dataset_version`
+is the first 16 hex characters of a SHA-256 over that canonical manifest, so changing one
+byte of the file changes the version. Parsing reuses `DataIngestionEngine.load()` unchanged.
+
+**Leakage rules.**
+
+- Rows are ordered by decision time and never shuffled.
+- Every calibration outcome must be available strictly before the first evaluation
+  decision. Any embargo is skipped in addition. Evaluation rows decided earlier are
+  purged and counted in the report.
+- Each window needs at least 20 labeled rows; otherwise the split raises `ValueError`.
+- Walk-forward folds expand: fold *k* calibrates on every row before its block.
+- Replays run through the existing `ReplayEngine`. Each fold uses a disposable credibility
+  ledger inside a `TemporaryDirectory` and an empty in-memory graph. The calibration replay
+  records evidence. The evaluation replay freezes credibility at its first decision, which
+  is the end of the calibration window. `data/agent_credibility.db` is never opened.
+- Baselines use only labels whose outcome time is strictly earlier than the predicted tick.
+
+**Report fields.** Classification uses histogram binning of `consensus_confidence`: 10
+equal-width bins, Laplace-smoothed `(correct + 1) / (n + 2)`, and empty bins fall back to
+smoothed global accuracy. It reports accuracy, multi-class Brier score from raw
+`probabilities`, raw and calibrated top-label Brier score, ECE and maximum calibration
+error, plus raw and calibrated reliability tables. Regression uses split-conformal
+intervals: the `ceil((n + 1) × level)`-th smallest absolute calibration residual, clamped
+to *n*, at nominal levels 0.5, 0.8 and 0.9. It reports empirical coverage, mean width, MAE,
+RMSE and bias. Baselines are persistence (last known target or label) and the calibration
+window's mean or majority class. Skill is `1 − swarm/baseline` for MAE, RMSE and Brier
+score, and a difference for accuracy. When a baseline metric is 0, skill is `null`. Results
+appear for each fold and pooled across folds.
+
+**Determinism and output.** The same dataset bytes, seed and parameters produce a
+byte-identical `report.json` and `report.md` with the same `report_sha256`. Timings, peak
+RSS, the Python version and the source path go in an unhashed `runtime.json`. The three
+files publish atomically to `data/reports/evaluation-<report_sha256>/` through the shared
+helper used by replay reports. The 16 MiB cap still applies. An explicit `--output-dir`
+may point outside the project; inside it, reports must stay under `data/reports/` or
+`build/`. `python -m utils.export <report.json>` renders an executive Markdown/HTML view.
+
+**Limitations.** Calibration applies only to the dataset version and window evaluated.
+It is not a general guarantee. Synthetic fixtures do not establish real-world accuracy.
+Each window replays from an empty agent history, so the first evaluation ticks lack
+calibration-window history. The 512-tick replay limit applies to each window. Reference
+agents are deterministic predictors, not live LLM forecasts.
+
 ## End-to-end audit and local feed adapters
 
 `tests/test_e2e_full_audit.py` runs through unittest discovery. It needs macOS, the
@@ -2057,7 +2135,7 @@ and Fact Policy), Phase 18.5 (Deep System Stabilization & Error Patching), Phase
 Orchestrator Engine), Phase 21 (User-Space Sandboxed Agent Execution Mesh), Phase 22
 (on-demand feed ingestion and point-in-time local GraphRAG), Phase 23
 (Deterministic Backtesting & Replay Engine), Phase 24 (commercial core packaging), Phase 25 (adaptive resources, context compression
-and cinematic telemetry), and Phase 12 (log rotation) are implemented, along with network/socket recovery and RAM-only
+and cinematic telemetry), Phase 26 (held-out evaluation and confidence calibration), and Phase 12 (log rotation) are implemented, along with network/socket recovery and RAM-only
 Incognito chats. **Maximus Core v1.0 is Feature Complete.** The default login
 services are strictly silent. Phase 14 pacing regressions and the master-volume lock
 remain in place for optional voice runs. Configurable saved-session retention and separate
@@ -2070,8 +2148,10 @@ rebuilt and installed the signed native app, and restarted the assistant. Eleven
 privacy checks, the isolated WebGL lifecycle suite, live Unix telemetry and the installed
 native self-test passed. Phase 23 added the local feed parser and temporal graph.
 The November 15 audit added on-demand finance and weather feeds with receipt-time
-provenance and point-in-time multi-hop retrieval. Continuous feed collection and
-evaluation against versioned, held-out datasets remain open.
+provenance and point-in-time multi-hop retrieval. Phase 26 adds held-out evaluation on
+versioned datasets with chronological, embargoed splits, frozen calibration maps and
+naive-baseline skill. It is verified on synthetic fixtures only (594 tests). Benchmarking
+on real datasets awaits a user-supplied CSV/JSON, and continuous feed collection remains open.
 Background services remain silent; optional
 voice still requires an explicit voice-mode launch. Native microphone/progress timing
 acceptance remains pending.

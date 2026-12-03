@@ -6,12 +6,12 @@
 - **Local-First Mandate:** Zero external cloud LLM API calls in core runtime paths. Inference, embeddings, and retrieval execute 100% locally.
 
 ## Architecture & Subsystem Invariants
-- `src/core/` — **Hermes 4 14B Orchestrator:** Enforce strict JSON schema validation on all tool calls. Cap active prompt context to prevent KV-cache OOM on 16GB RAM.
-- `src/memory/` — **Local GraphRAG:** Hybrid entity-relation graph + vector index. All memory writes must be async/non-blocking; retrieval queries must complete in under 150ms to preserve conversational voice latency.
-- `src/voice/` — **Voice & Barge-In Pipeline:** Real-time Silero/WebRTC VAD + deep male TTS persona. **Critical Invariant:** User speech onset (barge-in) must immediately flush the audio playback buffer and abort in-flight LLM token generation in under 100ms.
-- `src/actions/` — **macOS AppleScript Bridge:** Execute only whitelisted `osascript` actions. Destructive OS actions (file deletion, sending messages/emails, system settings) require an explicit confirmation gate. Always mock `osascript` calls in automated tests so test suites never hijack active desktop windows.
-- `src/swarm/` — **256-Agent Micro-Swarm & Backtester:** Must accept explicit PRNG seeds so deterministic backtests produce bit-identical outputs across runs. Use vectorized/batched state ticks—never spawn 256 OS threads or 256 concurrent LLM calls per tick.
-- `src/hud/` — **3D WebGL HUD:** Consumes lightweight state deltas over local IPC/WebSocket. Maintain a 60fps render loop; never run heavy graph or swarm math on the HUD UI thread.
+- `core/`, `models/` — **Hermes 4 14B Orchestrator:** Enforce strict JSON schema validation on all tool calls. Cap active prompt context to prevent KV-cache OOM on 16GB RAM.
+- `memory/`, `core/graph_memory.py` — **Local GraphRAG:** Hybrid entity-relation graph + vector index. All memory writes must be async/non-blocking; retrieval queries must complete in under 150ms to preserve conversational voice latency.
+- `voice/` — **Voice & Barge-In Pipeline:** Real-time Silero/WebRTC VAD + deep male TTS persona. **Critical Invariant:** User speech onset (barge-in) must immediately flush the audio playback buffer and abort in-flight LLM token generation in under 100ms.
+- `utils/` (actions, dispatch gate) — **macOS AppleScript Bridge:** Execute only whitelisted `osascript` actions. Destructive OS actions (file deletion, sending messages/emails, system settings) require an explicit confirmation gate. Always mock `osascript` calls in automated tests so test suites never hijack active desktop windows.
+- `core/` (swarm, backtest, evaluation), `utils/sandbox.py` — **256-Agent Micro-Swarm & Backtester:** Must accept explicit PRNG seeds so deterministic backtests produce bit-identical outputs across runs. Use vectorized/batched state ticks—never spawn 256 OS threads or 256 concurrent LLM calls per tick.
+- `ui/` — **3D WebGL HUD:** Consumes lightweight state deltas over local IPC/WebSocket. Maintain a 60fps render loop; never run heavy graph or swarm math on the HUD UI thread.
 
 ## Verification Commands (Run Autonomously)
 - **Python Regression Suite:** `MAXIMUS_SILENT=1 MAXIMUS_TTS=0 MAXIMUS_DUCK=0 .venv/bin/python -m unittest discover -s tests -q`

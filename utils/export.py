@@ -1,4 +1,4 @@
-"""Local, deterministic executive reports for live swarm and historical replay results."""
+"""Local, deterministic executive reports for live swarm, historical replay and held-out evaluation results."""
 
 import argparse
 import hashlib
@@ -170,6 +170,105 @@ def _replay_document(source):
         'The full local JSON replay retains the ordered forecasts and detailed scenario traces.'],
         headers=['Reference', 'Value'], rows=provenance))
     return dict(kind='Historical replay', cards=[('Decision ticks', str(len(ticks))), primary, ('Labeled coverage', coverage)], sections=sections)
+
+
+def _evaluation_document(source):
+    """Phase 26 held-out evaluation: reliability or coverage, baseline skill and scope."""
+    mode, dataset, folds = source.get('parameters', {}).get('mode'), source.get('dataset'), source.get('folds')
+    aggregate = source.get('aggregate')
+    if (source.get('schema_version') != 1 or mode not in ('regression', 'classification')
+            or not isinstance(dataset, dict) or not isinstance(aggregate, dict)
+            or not isinstance(folds, list) or not 1 <= len(folds) <= 8):
+        raise ValueError('Expected a Phase 26 held-out evaluation report')
+    metrics, baselines, skills = aggregate.get('metrics'), aggregate.get('baselines'), aggregate.get('skill')
+    if not all(isinstance(item, dict) for item in (metrics, baselines, skills)) or set(baselines) != set(skills):
+        raise ValueError('Evaluation metrics are required')
+    version, rows = _text(dataset.get('dataset_version'), 16), _count(dataset.get('rows'), 10000)
+    labeled, scored = _count(metrics.get('labeled_ticks'), 10000), _count(metrics.get('scored_ticks'), 10000)
+    if scored > labeled:
+        raise ValueError('Evaluation coverage counts are inconsistent')
+    labels = {'mae': 'Mean absolute error', 'rmse': 'Root mean square error', 'bias': 'Mean signed error',
+              'accuracy': 'Held-out accuracy', 'brier_score': 'Brier score (raw probabilities)',
+              'brier_top_label_raw': 'Top-label Brier, raw confidence',
+              'brier_top_label_calibrated': 'Top-label Brier, calibrated', 'ece_raw': 'Expected calibration error, raw',
+              'ece_calibrated': 'Expected calibration error, calibrated', 'mce_raw': 'Maximum calibration error, raw',
+              'mce_calibrated': 'Maximum calibration error, calibrated', 'coverage': 'Scored coverage of labeled ticks'}
+    performance = []
+    for key, label in labels.items():
+        if key in metrics:
+            _number(metrics[key])
+            performance.append([label, _percent(metrics[key]) if key in ('accuracy', 'coverage') else _value(metrics[key])])
+    skill_rows = []
+    for name in sorted(baselines):
+        values, gains = baselines[name], skills[name]
+        if not isinstance(values, dict) or not isinstance(gains, dict):
+            raise ValueError('Invalid evaluation baseline')
+        _count(values.get('ticks'), 10000)
+        for key, gain in sorted(gains.items()):
+            measure = {'mae_skill': 'mae', 'rmse_skill': 'rmse', 'brier_skill': 'brier_score',
+                       'accuracy_difference': 'accuracy'}.get(key)
+            if measure is None:
+                raise ValueError('Unknown evaluation skill measure')
+            _number(gain)
+            skill_rows.append([_text(name, 40).replace('_', ' '), measure.replace('_', ' '),
+                               _value(metrics.get(measure)), _value(_number(values.get(measure))), _value(gain)])
+    primary = ('Held-out MAE', _value(metrics.get('mae'))) if mode == 'regression' else (
+        'Held-out accuracy', _percent(metrics.get('accuracy')))
+    scope = ('This calibration applies only to this dataset version and the evaluation window(s) reported here. '
+             'It is not a general guarantee of calibration or accuracy. Synthetic fixtures do not establish real-world accuracy.')
+    sections = [
+        _section('Executive summary', paragraphs=[
+            f'Held-out evaluation of dataset version {version} ({rows} rows) across {len(folds)} chronological fold(s). '
+            f'{scored} of {labeled} labeled evaluation ticks received a consensus prediction.', scope]),
+        _section('Held-out performance', headers=['Measure', 'Result'], rows=performance),
+        _section('Baseline skill', paragraphs=[
+            'Skill is 1 − swarm/baseline for error measures and the difference for accuracy. '
+            '"Not available" means undefined, for example a zero baseline error.'],
+            headers=['Baseline', 'Measure', 'Swarm', 'Baseline', 'Skill'], rows=skill_rows)]
+    if mode == 'regression':
+        conformal = metrics.get('conformal')
+        if not isinstance(conformal, list) or len(conformal) > 8:
+            raise ValueError('Invalid conformal coverage')
+        sections.append(_section('Conformal interval coverage', paragraphs=[
+            'Interval radii were fitted on each calibration window and frozen before the held-out window.'],
+            headers=['Nominal level', 'Empirical coverage', 'Mean interval width'],
+            rows=[[_percent(row.get('nominal')), _percent(row.get('empirical_coverage')), _value(_number(row.get('mean_width')))]
+                  for row in conformal]))
+    else:
+        for key, title in (('reliability_raw', 'Reliability before calibration'),
+                           ('reliability_calibrated', 'Reliability after frozen calibration')):
+            table = metrics.get(key)
+            if not isinstance(table, list) or len(table) != 10:
+                raise ValueError('Invalid reliability table')
+            sections.append(_section(title, headers=['Confidence bin', 'Ticks', 'Mean predicted', 'Observed accuracy'],
+                rows=[[f'{_value(_number(row.get("lower"), optional=False))}–{_value(_number(row.get("upper"), optional=False))}',
+                       str(_count(row.get('count'), 10000)), _percent(row.get('mean_predicted')),
+                       _percent(row.get('observed_accuracy'))] for row in table]))
+    fold_rows = []
+    for fold in folds:
+        if not isinstance(fold, dict) or not isinstance(fold.get('calibration'), dict) or not isinstance(fold.get('evaluation'), dict):
+            raise ValueError('Invalid evaluation fold')
+        windows = []
+        for window in (fold['calibration'], fold['evaluation']):
+            start, end = timestamp(window.get('first_decision'))[0], timestamp(window.get('last_decision'))[0]
+            windows.append(start + ' — ' + end)
+        fold_rows.append([str(_count(fold.get('fold'), 8)), *windows, str(_count(fold.get('purged_rows'), 10000)),
+                          timestamp(fold.get('credibility_as_of'))[0]])
+    sections.append(_section('Chronological folds', paragraphs=[
+        'Calibration windows precede evaluation windows; every calibration outcome is available before evaluation begins. '
+        'Credibility is frozen at the end of each calibration window. All times are UTC.'],
+        headers=['Fold', 'Calibration decisions', 'Evaluation decisions', 'Purged rows', 'Credibility frozen at'], rows=fold_rows))
+    provenance = [('Dataset version', version), ('Dataset SHA-256', _text(dataset.get('sha256'), 64)), ('Mode', mode)]
+    for key, label in (('predictor_sha256', 'Predictor fingerprint'), ('agents_sha256', 'Agent configuration fingerprint')):
+        if key in source['parameters']:
+            provenance.append((label, _text(source['parameters'][key], 64)))
+    provenance.append(('Report SHA-256', _text(source.get('report_sha256'), 64)))
+    sections.append(_section('Method & provenance', paragraphs=[
+        'Rows are never shuffled. Calibration maps are fitted on calibration-window replay ticks only. '
+        'Baselines use only labels whose outcome time precedes the predicted tick.'],
+        headers=['Reference', 'Value'], rows=provenance))
+    return dict(kind='Held-out evaluation', cards=[('Dataset version', version), primary, ('Folds', str(len(folds)))],
+                sections=sections)
 
 
 def _live_document(source):
@@ -362,7 +461,9 @@ class ExportEngine:
         directory = project_path(output_dir)
         if not directory.is_relative_to(project_path(EXPORT_ROOT)):
             raise ValueError('Exports must stay inside data/exports')
-        document = _live_document(source) if source.get('kind') == 'swarm_simulation' else _replay_document(source)
+        document = (_live_document(source) if source.get('kind') == 'swarm_simulation' else
+                    _evaluation_document(source) if source.get('kind') == 'held_out_evaluation' else
+                    _replay_document(source))
         document.update(title=_text(title, 160), audience=_text(audience, 160), classification=_text(classification, 160))
         identity = hashlib.sha256(canonical({'source':source, 'document':document, 'formats':sorted(formats), 'export_schema':1}).encode()).hexdigest()
         document['reference'] = identity
@@ -396,7 +497,7 @@ def export_report(source, **options):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('source', help='Project-local live swarm result or replay report JSON')
+    parser.add_argument('source', help='Project-local live swarm result, replay or evaluation report JSON')
     parser.add_argument('--title', default='Executive Scenario Review')
     parser.add_argument('--format', choices=('md', 'html'), action='append', dest='formats')
     args = parser.parse_args()

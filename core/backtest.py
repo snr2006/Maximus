@@ -525,12 +525,16 @@ class ReplayEngine:
             divergence_delta=error, drift=drift)
 
 
+def markdown_cell(value):
+    """Escape one untrusted value for a Markdown table cell or inline text."""
+    value = html.escape(str(value) if value is not None else '—').replace('\n', ' ').replace('\r', ' ')
+    for character in ('\\', '|', '`', '[', ']', '*', '_', '(', ')'):
+        value = value.replace(character, '\\' + character)
+    return value
+
+
 def _markdown(report):
-    def cell(value):
-        value = html.escape(str(value) if value is not None else '—').replace('\n', ' ').replace('\r', ' ')
-        for character in ('\\', '|', '`', '[', ']', '*', '_', '(', ')'):
-            value = value.replace(character, '\\' + character)
-        return value
+    cell = markdown_cell
     metrics = report['metrics']
     lines = ['# Evolution & Accuracy Report', '',
              f'Mode: {report["mode"]}. Agents per tick: {report["agent_count"]}. Seed: {report["seed"]}.', '',
@@ -573,23 +577,37 @@ def write_report(report, directory=REPORT_ROOT):
         raise ValueError('Replay report exceeds 16 MiB')
     markdown = _markdown(report)
     name = 'replay-' + hashlib.sha256(body.encode()).hexdigest()
+    target = publish_report_directory(directory, name, {'report.json': body, 'report.md': markdown},
+                                      prefix='.replay-', mismatch='Existing report does not match this replay')
+    return target / 'report.json', target / 'report.md'
+
+
+def publish_report_directory(directory, name, files, *, verify=('report.json', 'report.md'),
+                             prefix='.replay-', mismatch='Existing report does not match this replay'):
+    """Publish every file together via one atomic directory rename.
+
+    An existing directory is checked rather than overwritten: it must be a real
+    directory whose `verify` files are regular (non-symlink) and byte-identical.
+    Callers are responsible for size caps and directory confinement.
+    """
+    directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / name
     if target.exists() or target.is_symlink():
         if (target.is_symlink() or not target.is_dir()
-                or any((target / filename).is_symlink() for filename in ('report.json','report.md'))
-                or (target / 'report.json').read_text() != body or (target / 'report.md').read_text() != markdown):
-            raise ValueError('Existing report does not match this replay')
-        return target / 'report.json', target / 'report.md'
-    # Publish both formats atomically, without partially replacing an existing report.
-    with tempfile.TemporaryDirectory(prefix='.replay-', dir=directory) as temporary:
+                or any((target / filename).is_symlink() for filename in verify)
+                or any((target / filename).read_text() != files[filename] for filename in verify)):
+            raise ValueError(mismatch)
+        return target
+    # Publish all formats atomically, without partially replacing an existing report.
+    with tempfile.TemporaryDirectory(prefix=prefix, dir=directory) as temporary:
         staging = Path(temporary)
-        for filename, content in [('report.json', body), ('report.md', markdown)]:
+        for filename, content in files.items():
             descriptor = os.open(staging / filename, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
             with os.fdopen(descriptor, 'w', encoding='utf-8') as stream:
                 stream.write(content)
         staging.rename(target)
-    return target / 'report.json', target / 'report.md'
+    return target
 
 
 def main():
