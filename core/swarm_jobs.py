@@ -37,7 +37,8 @@ class SwarmJobs:
             if job['state'] in ('complete', 'cancelled', 'failed') and now-job['updated'] > RESULT_TTL:
                 del self.jobs[key]
 
-    def submit(self, envelope):
+    def submit(self, envelope, *, persist=True, on_done=None):
+        """persist=False keeps the reply out of saved chat; on_done(state, report) runs once the job ends."""
         validate_session(envelope.session_id, envelope.incognito)
         if envelope.pack is None:
             raise ValueError('Background jobs require a prediction or dataset')
@@ -53,7 +54,8 @@ class SwarmJobs:
                 del self.jobs[completed]
             key = uuid.uuid4().hex
             self.jobs[key] = dict(id=key, state='queued', session_id=envelope.session_id, incognito=envelope.incognito,
-                envelope=envelope, stop=threading.Event(), updated=time.monotonic(), response=None, report=None)
+                envelope=envelope, stop=threading.Event(), updated=time.monotonic(), response=None, report=None,
+                persist=persist, on_done=on_done)
             while len(self.workers) < min(WORKERS, sum(j['state'] in ('queued', 'running') for j in self.jobs.values())):
                 worker = threading.Thread(target=self._work, name='maximus-swarm-job', daemon=True)
                 self.workers.add(worker)
@@ -63,7 +65,8 @@ class SwarmJobs:
                     self.workers.discard(worker)
                     del self.jobs[key]
                     raise ValueError('Background worker unavailable') from None
-            events.emit(envelope.session_id, 'swarm_job', job_id=key, state='queued')
+            if persist:  # Daemon-owned jobs (watchlist) have no chat reply, so the chat never hears about them.
+                events.emit(envelope.session_id, 'swarm_job', job_id=key, state='queued')
             return self._public(self.jobs[key])
 
     @staticmethod
@@ -87,7 +90,8 @@ class SwarmJobs:
                 job['stop'].set()
                 if job['state'] == 'queued':
                     job.update(state='cancelled', response='Prediction cancelled.', envelope=None, updated=time.monotonic())
-                    events.emit(job['session_id'], 'swarm_job', state='cancelled', job_id=key)
+                    if job['persist']:
+                        events.emit(job['session_id'], 'swarm_job', state='cancelled', job_id=key)
             return self._public(job, result)
 
     def _work(self):
@@ -104,7 +108,8 @@ class SwarmJobs:
                     from core.pipeline import ConversationalPipeline
                     from models.llm import GenerationCancelled
                     envelope = job['envelope']
-                    events.emit(job['session_id'], 'swarm_job', state='running')
+                    if job['persist']:
+                        events.emit(job['session_id'], 'swarm_job', state='running')
                     flow = self.factory() if self.factory else ConversationalPipeline()
                     report = []
                     reply = flow.run(envelope.raw_input, envelope.pack, envelope.session_id,
@@ -112,7 +117,7 @@ class SwarmJobs:
                         on_result=report.append)
                     if job['stop'].is_set():
                         raise GenerationCancelled('Prediction cancelled')
-                    if not job['incognito']:
+                    if not job['incognito'] and job['persist']:
                         from utils.memory import add_message, get_session
                         if get_session(job['session_id']) is not None:
                             add_message(job['session_id'], 'assistant', reply, 'text')
@@ -120,6 +125,7 @@ class SwarmJobs:
                         summary = {name: report[0][name] for name in ('replay_id', 'consensus', 'provenance')
                                    if report and name in report[0]}
                         job.update(state='complete', response=reply, report=summary)
+                        job['full_report'] = report[0] if report else None
                 except GenerationCancelled:
                     with self.lock:
                         job.update(state='cancelled', response='Prediction cancelled.')
@@ -130,8 +136,15 @@ class SwarmJobs:
                 finally:
                     with self.lock:
                         job.update(updated=time.monotonic(), envelope=None)
-                    events.emit(job['session_id'], 'swarm_job', state=job['state'])
+                        callback, final = job['on_done'], job.pop('full_report', None)
+                    if job['persist']:
+                        events.emit(job['session_id'], 'swarm_job', state=job['state'])
                     events.JOB_ID.reset(marker)
+                    if callback is not None:
+                        try:
+                            callback(job['state'], final)
+                        except Exception:
+                            pass  # A consumer's failure never becomes the job's failure.
         finally:
             with self.lock:
                 self.workers.discard(threading.current_thread())

@@ -352,6 +352,11 @@ class MemoryBudget:
             with self.lock:
                 self._foreground_waiters -= int(essential)
 
+    def foreground_busy(self):
+        """True while an essential (foreground) inference is admitted or waiting."""
+        with self.lock:
+            return bool(self._foreground_waiters or self._interactive)
+
     def _can_admit(self, essential, on_preempt):
         if self.active >= self.slots:
             return False

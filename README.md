@@ -18,7 +18,7 @@ context; each successful integration immediately updates the project architectur
 
 ## Current release — Maximus Core v1.0 Feature Complete
 
-**Verified December 4, 2026.** All **613 tests passed**, including the Phase 26 held-out evaluation suite and the Phase 27 benchmark, report-API and reliability-drawer suites. The signed native client
+**Verified December 4, 2026.** All **670 tests passed**, including the Phase 26 held-out evaluation suite, the Phase 27 benchmark, report-API and reliability-drawer suites, and the Phase 28 watchlist, briefing and HUD suites. The signed native client
 is installed at `/Applications/Maximus.app`. The assistant and web LaunchAgents
 run silently, and local Ollama serves `qwen2.5:14b`. The browser HUD returned
 all 12 assets and passed dark and light layout checks at three viewport sizes.
@@ -2222,6 +2222,177 @@ signal,aux` into separate directories produced the same `report_sha256`
 (including sandbox workers) peaked at 149.4 MiB. **These numbers describe synthetic fixtures
 only and say nothing about real-world accuracy.**
 
+## Phase 28: Provenance-Aware Watchlists and Threshold-Triggered Briefings
+
+Phase 28 lets you point Maximus at a **local CSV or JSON file** that something else keeps
+appending to, state a rule, and get a replay-linked briefing when the rule fires. It reads
+only the exact file you approve, never fetches anything from the network and never scrapes.
+**A fresh installation has zero watches: nothing is polled and no database exists until you
+approve your first one.** Persona credibility updates are not part of this phase; briefings
+show the existing prior weights and say so.
+
+```
+approved local file -> bounded read -> provenance validation -> delta ingestion
+  (AsyncGraphWriter) -> rule crossing -> admitted 256-persona simulation
+  -> replay-linked briefing over Unix IPC + authenticated SSE -> MULTIVERSE MONITOR
+```
+
+### Feed format
+
+Each observation is one row with two **timezone-aware** ISO-8601 timestamps and one numeric
+metric. A missing or naive timestamp, `observed_at` later than `available_at`, or a
+non-finite value (`nan`, `inf`, `1e400`, booleans, text) rejects the whole poll with a named
+row; nothing is skipped or guessed. Extra columns or keys are ignored.
+
+```csv
+observed_at,available_at,price
+2026-12-04T09:00:00Z,2026-12-04T09:00:05Z,92.4
+2026-12-04T09:05:00+05:30,2026-12-04T09:05:03+05:30,101.2
+```
+
+```json
+[{"observed_at": "2026-12-04T09:00:00Z", "available_at": "2026-12-04T09:00:05Z", "price": 92.4}]
+```
+
+JSON may also be `{"records": [...]}`. CSV must end with a newline: a file that stops
+mid-row is reported as `feed_incomplete` and re-read on the next poll, so a writer that is
+still appending never produces a half row. Ordinary atomic rewrites (write a temporary file,
+rename it over the original) are followed. A symbolic link, FIFO, device, directory or a
+parent directory swapped for a link is never read and shows as `feed_redirected`; URLs and
+directory scans are rejected. Observations are ordered by `observed_at`; two rows for the
+same instant collapse if identical and are a `feed_invalid` conflict if they differ.
+
+### Time and re-arming semantics
+
+- The clock is UTC. A row is visible only when `available_at <= now`; a row available in the
+  future simply stays eligible for a later poll. Equality at the cutoff is visible.
+- Approving a watch **adopts the rows already visible as history**: no backlog of old
+  crossings is launched, and the newest adopted row is the baseline. On an empty file the
+  first eligible row is the baseline.
+- `cross_up` fires when `previous < threshold <= current`; `cross_down` when
+  `previous > threshold >= current`; `delta` when `abs(current - previous) >= delta`
+  (delta must be positive). Staying on the same side fires nothing more; the rule re-arms
+  the moment the value leaves the threshold. Each distinct consecutive pair is evaluated once.
+- A **late arrival** (observed before the newest row already evaluated, but only now
+  available) is ingested as evidence and never evaluated, so an issued briefing is never
+  rewritten by later history. A changed value for an instant already seen is counted as a
+  conflict and ignored.
+- Each trigger has a stable identity (a SHA-256 of the watch, rule and the two observations),
+  so polls, reconnects, retries and restarts converge on exactly one briefing.
+
+### The briefing
+
+A briefing carries the feed name and SHA-256 prefix, the metric, the rule text and the two
+observations with their `observed_at`, `available_at` and values, the pack and seed, the
+`replay_id`, the credibility-weighted consensus (position, weighted share, weighted votes), the
+top dissenting persona with a short rationale (or an explicit "no dissent"), and the weights
+used (`prior`, or `history` with their range and cutoff). The simulation input contains no
+random identifiers, so the same window, feed digest, pack, seed and chat session reproduce
+the same `replay_id`. The `source` field says whether the run was `live_seeded` or the
+labelled `deterministic_baseline` fallback the pipeline uses when local inference is
+unavailable, incomplete or past its background deadline. Briefings are not written to the
+saved chat.
+
+### Working example
+
+1. Create a file you control, for example `~/data/price.csv`:
+
+   ```csv
+   observed_at,available_at,price
+   2026-12-04T09:00:00Z,2026-12-04T09:00:05Z,92.4
+   ```
+
+2. In the HUD open **MULTIVERSE MONITOR > Watchlist & Briefings** in a saved chat and enter
+   the absolute path, metric `price`, pack **Finance**, an integer seed such as `7`, the rule
+   **Rises to or above** `100`, tick **I approve Maximus reading this exact file** and press
+   **Approve and watch**. The preview shows the exact file and rule first. The existing row
+   becomes the baseline.
+3. Append an observation (end the line with a newline):
+
+   ```bash
+   printf '2026-12-04T09:05:00Z,2026-12-04T09:05:03Z,101.2\n' >> ~/data/price.csv
+   ```
+
+4. Within one 30-second poll the watch shows **Simulating**, then a briefing card appears
+   (`price: 92.4 -> 101.2 - price rises to or above 100`) with the consensus, the top dissent
+   and the replay ID. A badge on the drawer header counts briefings while it is collapsed.
+5. Press **Disable** (or **Remove**) to stop it. Disabled watches are not polled.
+
+The same flow over the local API (the token is embedded in the page; every route needs it):
+
+```bash
+TOKEN=$(curl -s http://127.0.0.1:8000/ | sed -n 's/.*name="maximus-token" content="\([^"]*\)".*/\1/p')
+SID=$(curl -s -H "X-Maximus-Token: $TOKEN" http://127.0.0.1:8000/api/sessions | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["session_id"])')
+curl -s -X POST http://127.0.0.1:8000/api/watches -H "X-Maximus-Token: $TOKEN" -H 'Content-Type: application/json' \
+  -d "{\"session_id\":\"$SID\",\"path\":\"$HOME/data/price.csv\",\"metric\":\"price\",\"pack\":\"finance\",\"seed\":7,\"rule\":{\"kind\":\"cross_up\",\"value\":100},\"approved\":true}"
+curl -s -H "X-Maximus-Token: $TOKEN" "http://127.0.0.1:8000/api/watches?session_id=$SID"
+curl -s -N -H "X-Maximus-Token: $TOKEN" "http://127.0.0.1:8000/api/sessions/$SID/watchlist?after=0"   # SSE
+curl -s -X PATCH http://127.0.0.1:8000/api/watches/WATCH_ID -H "X-Maximus-Token: $TOKEN" -H 'Content-Type: application/json' -d "{\"session_id\":\"$SID\",\"state\":\"disabled\"}"
+curl -s -X DELETE -H "X-Maximus-Token: $TOKEN" "http://127.0.0.1:8000/api/watches/WATCH_ID?session_id=$SID"
+```
+
+`approved` must be exactly `true`, unknown fields are rejected, and a watch belongs to the
+chat that created it: another chat cannot list, change or see its briefings.
+
+### States in the HUD
+
+Each watch is labelled **Active**, **Simulating**, **Deferred** (with the reason: you are
+using Maximus, memory headroom, earlier simulations, or a busy queue), **Catching up**,
+**Disabled**, or **Feed unavailable** (with the feed status), and the panel shows empty and
+service-unavailable messages of its own. Feed-derived text is rendered as text, never markup.
+
+### Startup, restart and bounds
+
+- The daemon runs one low-cost scheduler thread (poll every 30 s, first poll after 5 s). It
+  reuses the background-job admission, the hardware memory budget and foreground
+  preemption: while you are talking to Maximus, triggers wait (bounded) and are dispatched
+  afterwards. There is no thread or model call per persona or per feed.
+- State lives in `data/watchlist.db` (created at your first approval, never committed). The
+  cursor advances only in the same transaction that stores the new observations and
+  triggers, after the graph write is confirmed. If the daemon stops between detection and
+  publication, interrupted triggers return to pending and finish exactly once on restart.
+- Limits: 1 MiB and 5,000 rows per feed, 256 new observations per tick, 16 watches (8 per
+  chat), 2 simulations in flight, 8 pending triggers per watch, 3 attempts per trigger
+  (then an explicit "could not be verified" briefing), the 8 latest rows as the simulation
+  window, 200 kept briefings per chat, and SSE frames under the 4,096-byte telemetry limit.
+
+### Incognito
+
+Watches cannot be created, changed or removed in Incognito Mode, and nothing is delivered.
+The HUD clears the panel at once, aborts its requests, ignores late responses and makes no
+watch request until you leave Incognito. The daemon and web layer answer a private session
+before any store lookup or feed access, so a private session causes no feed read, SQLite
+write, GraphRAG write, replay persistence or export. Other chats are unaffected.
+
+### Verification
+
+The full silent run passed **670 tests in 218.8 seconds with no skips or warnings** (613
+from Phase 27, 56 in `tests/test_watchlist.py` and one desktop self-test case). The new tests
+cover CSV and JSON parsing, approval and path safety, redirects and atomic replacement,
+partial and hostile input, every timestamp edge, the crossing and re-arm rules, graph ingest
+failures, failed commits, restart recovery, deduplication, a real 256-persona run through
+`SwarmJobs` and the pipeline, byte-identical replays in independent roots, foreground
+deferral, bounded work, the scheduler, the IPC and HTTP boundaries, Incognito isolation, the
+desktop-bundle import check, and a headless-Chrome run against an isolated real server that
+shows a fixture-triggered briefing arriving over authenticated SSE.
+
+Isolated fixture smoke (real scheduler, `SwarmJobs`, pipeline and 256-persona swarm; ballots
+come from an injected worker, 32 lanes of 0.4 s each, so **no language model ran**; finance
+pack, seed 7, `cross_up` 100): the baseline row (90.0) produced no trigger; appending
+101.0 was detected 0.08 s after the poll and a 256-persona run finished in 3.4 s with a
+verified replay and a support consensus (75.4 % weighted share, weights = prior 0.5) and a
+dissent from `finance-compliance-003`. Further polls and two SSE reconnects still showed
+one briefing. A held foreground slot deferred the next crossing (`foreground_active`, no job
+started) and releasing it dispatched it. Foreground HTTP and IPC requests stayed responsive
+during the run (HTTP p95 under 5 ms, IPC p95 1.4 ms, worst single request 13.5 ms, versus a
+7 ms p95 when idle). Combined RSS of the installed assistant (42.7 MiB), installed web
+service (61.8 MiB) and the isolated process hosting the fixture (90.8 MiB) peaked at
+**195.3 MiB**, sampled every 0.5 s over 32 s; the isolated process contains both daemon-side
+and web-side parts, so the sum is an upper bound. With a real local model the 256 personas
+share two inference lanes, so a real run is much slower and may fall back to the labelled
+baseline. **These figures describe a synthetic fixture and say nothing about real feeds or
+forecast accuracy.**
+
 ## End-to-end audit and local feed adapters
 
 `tests/test_e2e_full_audit.py` runs through unittest discovery. It needs macOS, the
@@ -2263,7 +2434,7 @@ and Fact Policy), Phase 18.5 (Deep System Stabilization & Error Patching), Phase
 Orchestrator Engine), Phase 21 (User-Space Sandboxed Agent Execution Mesh), Phase 22
 (on-demand feed ingestion and point-in-time local GraphRAG), Phase 23
 (Deterministic Backtesting & Replay Engine), Phase 24 (commercial core packaging), Phase 25 (adaptive resources, context compression
-and cinematic telemetry), Phase 26 (held-out evaluation and confidence calibration), Phase 27 (real-dataset benchmark CLI and HUD reliability drawer), and Phase 12 (log rotation) are implemented, along with network/socket recovery and RAM-only
+and cinematic telemetry), Phase 26 (held-out evaluation and confidence calibration), Phase 27 (real-dataset benchmark CLI and HUD reliability drawer), Phase 28 (provenance-aware watchlists and threshold-triggered briefings), and Phase 12 (log rotation) are implemented, along with network/socket recovery and RAM-only
 Incognito chats. **Maximus Core v1.0 is Feature Complete.** The default login
 services are strictly silent. Phase 14 pacing regressions and the master-volume lock
 remain in place for optional voice runs. Configurable saved-session retention and separate
@@ -2279,8 +2450,10 @@ The November 15 audit added on-demand finance and weather feeds with receipt-tim
 provenance and point-in-time multi-hop retrieval. Phase 26 adds held-out evaluation on
 versioned datasets with chronological, embargoed splits, frozen calibration maps and
 naive-baseline skill, and Phase 27 adds the benchmark CLI, report endpoints and HUD drawer. They are
-verified on synthetic fixtures only (613 tests). Running a real dataset needs your own CSV/JSON, and
-continuous feed collection remains open.
+verified on synthetic fixtures only (670 tests). Phase 28 adds opt-in, approved local-file watches
+that turn a rule crossing into a replay-linked briefing; persona credibility updates from scored
+outcomes are Phase 29. Running a real dataset needs your own CSV/JSON, and a real feed has not yet
+been watched.
 Background services remain silent; optional
 voice still requires an explicit voice-mode launch. Native microphone/progress timing
 acceptance remains pending.

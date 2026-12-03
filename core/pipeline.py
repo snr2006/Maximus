@@ -30,6 +30,11 @@ BACKGROUND_SECONDS = PACK_TIMEOUT
 _inline_slots = threading.BoundedSemaphore(2)
 
 
+def foreground_busy():
+    """True while an interactive (inline) strategic turn holds a simulation slot."""
+    return _inline_slots._value < 2
+
+
 @contextmanager
 def _ledger(path):
     try:

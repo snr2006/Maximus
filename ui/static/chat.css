@@ -431,3 +431,38 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 .calibration-body th, .calibration-body td { padding: 3px 6px; border-bottom: 1px solid var(--line-soft); text-align: right; }
 .calibration-body thead th { color: var(--subtle); font-weight: 400; }
 .calibration-body tbody th, .calibration-body table.baselines td:nth-child(3), .calibration-body table.baselines td:nth-child(4) { text-align: left; font-weight: 400; }
+/* Watchlist & Briefings drawer (Phase 28): same drawer chrome, states told apart by label and border, not colour alone. */
+.watchlist-drawer > summary { display: flex; align-items: baseline; flex-wrap: wrap; }
+.watch-count { margin-left: 8px; padding: 0 7px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font: 600 10px var(--mono); }
+.watchlist-body { display: grid; gap: 10px; max-height: 420px; margin-top: 10px; overflow: auto; overscroll-behavior: contain; color: var(--text); font-size: 12px; }
+#watchlist-state { margin: 0; color: var(--subtle); font: 11px var(--mono); }
+#watchlist-state:empty { display: none; }
+#watchlist-state[data-kind="notice"] { padding: 6px 8px; border-left: 2px solid var(--accent); color: var(--text); }
+.watch-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.watch-item, .watch-briefing { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--line-soft); border-left-width: 3px; border-radius: 6px; background: var(--surface); min-width: 0; }
+.watch-item[data-state="active"] { border-left-color: var(--accent); }
+.watch-item[data-state="pending"], .watch-item[data-state="deferred"] { border-left-style: dashed; border-left-color: var(--accent); }
+.watch-item[data-state="disabled"] { border-left-style: dotted; opacity: .75; }
+.watch-item[data-state="unavailable"] { border-left-color: var(--danger-text); }
+.watch-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.watch-chip { padding: 1px 7px; border: 1px solid var(--line-soft); border-radius: 9px; color: var(--muted); font: 10px var(--mono); white-space: nowrap; }
+.watch-rule { font: 600 11px var(--mono); }
+.watch-path, .watch-meta, .watch-detail { overflow-wrap: anywhere; color: var(--subtle); font: 10px var(--mono); }
+.watch-actions { display: flex; gap: 6px; }
+.watch-actions button, .watch-form button { padding: 4px 10px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface); color: var(--text); font: 11px var(--mono); cursor: pointer; }
+.watch-actions button:hover:not(:disabled), .watch-form button:hover:not(:disabled) { background: var(--surface-hover); }
+.watch-form button:disabled { opacity: .5; cursor: not-allowed; }
+.watch-briefings { display: grid; gap: 8px; }
+.watch-briefing { border-left-color: var(--accent); }
+.watch-briefing[data-state="failed"] { border-left-style: dashed; border-left-color: var(--danger-text); }
+.watch-move { margin: 0; font: 600 11px var(--mono); overflow-wrap: anywhere; }
+.watch-replay { user-select: all; }
+.watch-form fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 10px; margin: 0; padding: 10px; border: 1px solid var(--line-soft); border-radius: 6px; min-width: 0; }
+.watch-form legend { padding: 0 6px; color: var(--muted); font: 600 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.watch-form label { display: grid; gap: 3px; color: var(--subtle); font: 10px var(--mono); min-width: 0; }
+.watch-form input[type="text"], .watch-form select { max-width: 100%; padding: 5px 8px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface); color: var(--text); font: 11px var(--mono); }
+.watch-form input:focus-visible, .watch-form select:focus-visible, .watchlist-drawer > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.watch-preview, .watch-approve, .watch-form button { grid-column: 1 / -1; }
+.watch-preview { margin: 0; padding: 6px 8px; border-left: 2px solid var(--accent); color: var(--text); font: 11px var(--mono); overflow-wrap: anywhere; }
+.watch-approve { display: flex !important; align-items: center; gap: 8px; color: var(--text) !important; font-size: 11px !important; }
+.watch-form button { justify-self: start; }

@@ -10,11 +10,12 @@ from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, Response, StreamingResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
-from pydantic import BaseModel, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from typing import Literal
 from pygments import highlight
 from pygments.formatters import HtmlFormatter
@@ -66,6 +67,13 @@ async def lifespan(_app):
 
 app = FastAPI(title="Maximus Local Chat", lifespan=lifespan, docs_url=None, redoc_url=None)
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(_request: Request, error: RequestValidationError):
+    # Report where and why, never the rejected value: it may be non-finite (unserializable) or sensitive.
+    return JSONResponse({"detail": [{"type": item.get("type"), "loc": list(item.get("loc", ())), "msg": item.get("msg")}
+                                    for item in error.errors()[:20]]}, status_code=422)
 templates = Jinja2Templates(directory=ROOT / "ui" / "templates")
 
 
@@ -306,6 +314,85 @@ async def replay_events(request: Request):
     return _telemetry_stream(request, {'operation': 'replay_snapshot'})
 
 
+class WatchRuleInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    kind: Literal['cross_up', 'cross_down', 'delta']
+    value: float = Field(allow_inf_nan=False)
+
+
+class WatchInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    session_id: str = Field(min_length=1, max_length=128)
+    path: str = Field(min_length=1, max_length=1024)
+    metric: str = Field(min_length=1, max_length=32)
+    pack: Literal['finance', 'defense', 'supply_chain']
+    seed: int = Field(strict=True, ge=0, lt=2**63)
+    rule: WatchRuleInput
+    label: str | None = Field(default=None, max_length=64)
+    approved: StrictBool
+
+
+class WatchUpdate(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    session_id: str = Field(min_length=1, max_length=128)
+    state: Literal['active', 'disabled']
+
+
+_WATCH_PRIVATE = 'Watches are unavailable in Incognito Mode.'
+
+
+@app.post('/api/watches', status_code=201)
+def create_watch(payload: WatchInput):
+    # Incognito is refused before any session lookup, store access or feed read.
+    if memory.is_incognito_session(payload.session_id):
+        raise HTTPException(403, _WATCH_PRIVATE)
+    _require_session(payload.session_id)
+    watch = payload.model_dump(exclude={'session_id'})
+    return _job_exchange(dict(operation='watch_create', session_id=payload.session_id, watch=watch))
+
+
+@app.get('/api/watches')
+def list_watches(session_id: str, incognito: bool = False):
+    if not 1 <= len(session_id) <= 128:
+        raise HTTPException(422, 'Invalid session')
+    if incognito or memory.is_incognito_session(session_id):
+        return {'private': True, 'watches': []}
+    _require_session(session_id)
+    return _job_exchange(dict(operation='watch_list', session_id=session_id))
+
+
+@app.patch('/api/watches/{watch_id}')
+def update_watch(watch_id: str, payload: WatchUpdate):
+    if memory.is_incognito_session(payload.session_id):
+        raise HTTPException(403, _WATCH_PRIVATE)
+    _require_session(payload.session_id)
+    return _job_exchange(dict(operation='watch_update', session_id=payload.session_id,
+                              watch_id=watch_id, state=payload.state))
+
+
+@app.delete('/api/watches/{watch_id}')
+def remove_watch(watch_id: str, session_id: str):
+    if not 1 <= len(session_id) <= 128:
+        raise HTTPException(422, 'Invalid session')
+    if memory.is_incognito_session(session_id):
+        raise HTTPException(403, _WATCH_PRIVATE)
+    _require_session(session_id)
+    return _job_exchange(dict(operation='watch_remove', session_id=session_id, watch_id=watch_id))
+
+
+@app.get('/api/sessions/{session_id}/watchlist')
+async def watchlist_events(session_id: str, request: Request, after: int = 0, incognito: bool = False):
+    if not 0 <= after < 2**63 or not 1 <= len(session_id) <= 128:
+        raise HTTPException(422, 'Invalid event cursor or session')
+    if incognito or memory.is_incognito_session(session_id):
+        async def private():
+            yield 'data: {"private":true,"watches":[],"events":[]}\n\n'
+        return StreamingResponse(private(), media_type='text/event-stream')
+    if await asyncio.to_thread(memory.get_session, session_id) is None:
+        raise HTTPException(404, 'Chat session does not exist.')
+    return _telemetry_stream(request, {'operation': 'watch_events', 'session_id': session_id, 'after': after})
+
+
 def _telemetry_stream(request, payload):
     from utils.ipc import SOCKET_PATH
     async def events():
@@ -328,7 +415,7 @@ def _telemetry_stream(request, payload):
                         if len(data) > 4096:
                             raise ValueError('Telemetry response too large')
                     state = json.loads(data)
-                    if payload.get('operation') == 'action_events' and state.get('events'):
+                    if payload.get('operation') in ('action_events', 'watch_events') and state.get('events'):
                         payload['after'] = state['events'][-1]['id']
             except (OSError, ValueError, asyncio.TimeoutError):
                 yield 'data: {"state":"unavailable","active":0,"progress":0}\n\n'

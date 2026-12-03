@@ -256,6 +256,20 @@ class TextIpcServer:
                             answer = {'error': 'Invalid job request or unavailable dataset', 'status': 422}
                         connection.sendall(json.dumps(answer, allow_nan=False).encode())
                         return
+                    if isinstance(payload, dict) and str(payload.get('operation', '')).startswith('watch_'):
+                        from core.watchlist import WatchError, handle_watch
+                        try:
+                            answer = handle_watch(payload)
+                        except PermissionError as error:
+                            answer = {'error': str(error), 'status': 403}
+                        except LookupError:
+                            answer = {'error': 'Unknown watch or session', 'status': 404}
+                        except WatchError as error:
+                            answer = {'error': str(error), 'status': 422}
+                        except (ValueError, TypeError, OSError, KeyError, RecursionError):
+                            answer = {'error': 'Invalid watch request', 'status': 422}
+                        connection.sendall(json.dumps(answer, allow_nan=False).encode())
+                        return
                     if isinstance(payload, dict) and payload.get('operation') in ('action_events', 'confirm_action'):
                         from core.events import snapshot, emit
                         from utils.dispatch_gate import DISPATCH_OWNER

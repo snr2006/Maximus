@@ -3,9 +3,96 @@
 > Project save state. Read this first at the start of every session; update it at the end
 > of every completed task (see `AGENTS.md` and `.cursor/rules/context-preservation.mdc`).
 
-**Last updated December 4, 2026 at 00:15:00 IST (UTC+05:30).**
+**Last updated December 4, 2026 at 01:30:24 IST (UTC+05:30).**
 
 ## Current Status
+
+### Phase 28 — Provenance-Aware Watchlists and Threshold-Triggered Briefings (December 4, 2026)
+
+Phase 28 adds opt-in watches on approved local CSV/JSON files. A rule crossing on a new,
+available observation runs the 256-persona simulation and publishes a replay-linked briefing
+in MULTIVERSE MONITOR. Nothing is watched on a fresh install, no real feed or watch was
+created during verification, and persona credibility updates remain Phase 29 (briefings show
+the existing prior weights and say so). Starting commit `8172b5798e340524837b295a8ce82f555e3305ff`.
+
+**What is established.** The complete silent regression run passed **670/670 in 218.8
+seconds, with 0 skips and 0 warnings** (613 from Phase 27 + 56 in `tests/test_watchlist.py` +
+one desktop self-test case). The targeted run (watchlist, web, desktop, packaging, services,
+unified bridge, replay HUD, Incognito, benchmark and sandbox) passed 197/197, the backtest and
+swarm suites 47/47, and the HUD render audit passed. All tracked Python plus the new files
+compiled and `git diff --check` was clean. The tests cover CSV and JSON parsing, approval and path
+safety, redirects, FIFOs and atomic replacement, partial and hostile input, every timestamp
+edge (missing, naive, reversed, future, exact cutoff, late, duplicate), the three rules with
+equality and re-arming, graph ingest failures (queue full, failed flush, timeout, failed
+commit), restart between detection and publication, deduplication across polls, rewrites and
+restarts, bounds, a real 256-persona run through `SwarmJobs` and `ConversationalPipeline`
+(injected ballot worker, no model), byte-identical replays in independent roots, foreground and
+memory deferral, scheduler start/stop, IPC and HTTP auth, ownership and validation, Incognito
+isolation, an import check that `app.web_ui` loads without `core`, and a headless-Chrome run
+against an isolated real server (FastAPI + Unix-socket daemon + real pipeline) that shows a
+fixture-triggered briefing arriving over authenticated SSE, dedup on reload, session isolation,
+Incognito clear / stale-response discard / resume, and disable, enable and remove.
+
+**Design contracts.** Approval adopts the already-visible rows as history (no backlog) and the
+newest becomes the baseline. `cross_up` is `previous < threshold <= current`, `cross_down` is
+`previous > threshold >= current`, `delta` is `abs(current - previous) >= delta`. Rows need
+timezone-aware `observed_at <= available_at` and a finite number; a row is visible when
+`available_at <= now` (injected UTC clock). A late arrival is ingested but never evaluated, so
+an issued briefing is never rewritten. A trigger's identity is a hash of watch, rule and the two
+observations; the durable cursor moves in the same transaction as the observations and
+triggers, after the graph write is confirmed.
+
+**Bugs found and fixed during verification.**
+- `errno` 40 was used for the symlink check; on macOS `O_NOFOLLOW` reports `ELOOP` (62), so a
+  link was reported as unavailable rather than redirected. It now uses `errno.ELOOP`.
+- A job that finished before the dispatcher marked its trigger `submitted` could leave a retry
+  stuck; triggers are now marked before the job exists and reverted if admission fails.
+- Random watch and trigger IDs were part of the simulation provenance and therefore the replay
+  ID, so independent installs could never reproduce one; they were removed from the input.
+- Background jobs announced themselves as chat jobs, which made the open chat fetch a reply
+  that does not exist (404s, a chat reload); non-persistent jobs no longer emit `swarm_job`.
+- A non-finite number in a request made the default validation error unserializable;
+  `app/web_ui.py` now answers 422 with location and message only, and watch models forbid unknown fields.
+- The isolated smoke first ran the injected worker at the default two model lanes, which
+  exceeded the background deadline and (correctly) fell back to the labelled
+  `deterministic_baseline`; the measured run uses 32 lanes and is `live_seeded`.
+
+**Isolated fixture smoke** (real scheduler, `SwarmJobs`, pipeline and swarm; temporary feed,
+graph, store, ledger and no credibility history; ballots from an injected worker, 32 lanes of
+0.4 s, so no model ran; finance pack, seed 7, `cross_up` 100). Baseline row 90.0 gave no trigger.
+Appending 101.0 (observed and available 2026-12-03T19:58:06.194983Z) was detected 0.08 s after the
+poll and the 256-persona run took 3.4 s: replay ID
+`883e78e13367f3e324576c773289a093b5cb5f3d8f0b61876bb9ec683722c95c` (ledger-verified, 256 results),
+consensus **support** with a 0.754 weighted share (weighted votes oppose 23.625, support 72.375),
+top dissent `finance-compliance-003` (oppose, weight 0.375, "Check supply before acting."),
+weights basis `prior` 0.5. Further polls and two SSE reconnects left one trigger, one job and
+one briefing (event id 1); a resume after the cursor delivered nothing; the stream without the
+token gave 403; another session saw nothing. A held inline slot deferred the next crossing
+(`foreground_active`, zero jobs started) and releasing it dispatched it (8.4 s including the
+5 s poll cadence). Foreground latency during the run: HTTP `/health` p95 3.8 to 4.8 ms,
+`/api/sessions` p95 3.7 to 4.1 ms, IPC `watch_list` p95 1.4 ms, worst single request 13.5 ms
+(idle p95 7.2 / 6.2 / 1.5 ms). Incognito probes over HTTP and IPC returned private responses
+(403 for writes) with 0 feed reads, 0 SQLite changes, 0 graph rows and unchanged files. RSS,
+sampled every 0.5 s for 32.2 s: installed assistant peak 42.66 MiB, installed web 61.78 MiB and
+the isolated process hosting the fixture (daemon-side engine, pipeline, graph, web app) 90.84 MiB;
+combined peak **195.28 MiB** (an upper bound, since that process holds both roles). With a real
+local model the personas share two inference lanes, so a real run is far slower and can fall back
+to the labelled baseline. This was a synthetic fixture: nothing here measures real feeds.
+
+**Deployment.** `scripts/install_desktop_app.sh` rebuilt and installed `/Applications/Maximus.app`
+(strict deep ad-hoc verification valid on disk; `~/Desktop/Maximus.app` is a symlink to it) and
+both LaunchAgents were kickstarted. The installed `--self-test` returned `ok` (exit 0). Both
+services report `running`, last exit 0, `MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`; the
+assistant (PID 76647) used **42.61 MiB RSS** and the web service (PID 76656) **59.59 MiB**.
+`/tmp/maximus.sock` has mode `600`, `/` and `/health` returned 200, and `/assets/watchlist.js` is
+served. Live probes used only Incognito session IDs: IPC and HTTP list/events returned the
+private payload, create/update/delete returned 403, and requests without the token 403. No
+watch was created, `data/watchlist.db` does not exist, `data/agent_credibility.db` still does not
+exist, saved counts stayed **2 sessions, 126 messages and 1 fact**, and there were no zombies,
+leftover workers or test browsers.
+
+**Pending.** Watch a real feed with the real local model (the fixture used an injected
+worker), and Phase 29 (credibility updates from scored outcomes).
 
 ### Phase 27 — Real-Dataset Benchmark CLI and HUD Reliability Drawer (December 4, 2026)
 
@@ -2323,6 +2410,36 @@ Known caveats:
 
 ## Architecture Changes
 
+### Phase 28: Provenance-Aware Watchlists and Threshold-Triggered Briefings (2026-12-04)
+
+- `core/watchlist.py` (new, daemon-only): `WatchStore` (SQLite WAL at `data/watchlist.db`, created
+  lazily at the first approval; tables `watches`, `observations`, `triggers`),
+  `WatchlistEngine` (deterministic `tick()` with injected clock, writer, jobs, foreground and
+  memory predicates), `WatchlistScheduler` (one daemon thread, 30 s poll, prompt `stop()`),
+  `parse_feed`/`read_feed_bytes` (regular local files only, `O_NOFOLLOW|O_NONBLOCK`, parent-realpath
+  check, 1 MiB / 5,000 rows), `build_briefing` and `handle_watch` (the IPC boundary; Incognito
+  answered before any store or feed access). Graph writes use `AsyncGraphWriter` with stable
+  `watch:<id>:<observed>` identities, `scope: watchlist` (operational retrieval reads only
+  `scope: swarm`), then a confirmed flush before the cursor transaction.
+- `core/swarm_jobs.py`: `submit(..., persist=False, on_done=...)`; non-persistent jobs skip
+  `add_message`, emit no chat-facing `swarm_job` events and report completion to the callback once
+  the state is final. `core/hardware.py`: `MemoryBudget.foreground_busy()`. `core/pipeline.py`:
+  `foreground_busy()` (inline simulation slot held).
+- `utils/ipc.py`: `watch_*` operations dispatched to `handle_watch` (403 private, 404 unknown or
+  foreign, 422 validation). `app/main.py`: the scheduler starts after the IPC server in both the
+  silent daemon and voice mode and stops before the job pool drains.
+- `app/web_ui.py` (no `core` import): `POST/GET /api/watches`, `PATCH/DELETE /api/watches/{id}`,
+  SSE `GET /api/sessions/{id}/watchlist` through the existing `_telemetry_stream` (which now also
+  advances the cursor for `watch_events`); strict models (`extra='forbid'`, `approved` must be a
+  real boolean, finite rule values); Incognito is refused before any lookup; a global
+  `RequestValidationError` handler returns location and message only.
+- `ui/static/watchlist.js`, `ui/templates/chat.html`, `ui/static/chat.css`, `ui/static/chat.js`:
+  the **Watchlist & Briefings** drawer (approval form with exact file and rule preview, watch list
+  with distinguishable states, briefing cards, header badge, text-only rendering). `selectSession`
+  now dispatches `maximus-session`. `app/desktop.py` self-test checks `static/watchlist.js`.
+- Tests: `tests/test_watchlist.py` (56), `tests/test_watchlist_browser.js`, additions to
+  `tests/test_desktop.py` and `tests/check_e2e_deployed.py`.
+
 ### Phase 27: Real-Dataset Benchmark CLI and HUD Reliability Drawer (2026-12-04)
 
 - `scripts/run_real_benchmark.py` (new, argparse): takes a local `.csv`/`.json` path, `--pack`, `--task`
@@ -2810,7 +2927,7 @@ Capabilities are imported into isolated module versions in the daemon. Each requ
 
 - `features/text_stats.py` → `text_stats`; scope `local`; Incognito allowed; source SHA-256 `1007d8e3b7b9547219cecfa2bd4bd5089cfde8cb1a82886f48cdaf7e570c5f81`.
 
-Last successful integration: 2026-12-03T18:40:02+00:00
+Last successful integration: 2026-12-03T19:51:40+00:00
 <!-- MAXIMUS_DYNAMIC_FEATURES_END -->
 
 ### Versioned capability imports, context-safe watcher and neutral persona (2026-10-07)
@@ -3687,7 +3804,15 @@ Phase 2 (SQLite memory):
 
 ## Next Immediate Step
 
-**After Phase 27 (December 4): Phase 28 is next.** Run `scripts/run_real_benchmark.py` on a
+**After Phase 28 (December 4): Phase 29 is next** (scope comes with its prompt). Phase 28 left persona
+credibility updates for it: briefings use the existing prior weights until scored outcomes feed the
+ledger. Before relying on watches, approve a real feed in the HUD and watch it with the real local
+model: the fixture used an injected ballot worker, and a real run shares two inference lanes, so
+the background deadline and the labelled `deterministic_baseline` fallback need measuring.
+Baseline for Phase 29: 670 tests, 218.8 s full run, installed assistant 42.61 MiB and web
+59.59 MiB RSS, saved counts 2/126/1, `data/agent_credibility.db` and `data/watchlist.db` absent.
+
+**Earlier (after Phase 27):** Run `scripts/run_real_benchmark.py` on a
 user-supplied, versioned real dataset (see the command under Current Status), read it in the HUD
 drawer and record per-fold calibration and baseline skill. Phase 26's remaining follow-ups still apply:
 add warm-up history for evaluation replays without letting calibration
@@ -3799,6 +3924,8 @@ MAXIMUS/                        # workspace root
     ├── core/evaluation.py      # Phase 26 held-out evaluation, calibration maps and baselines
     ├── utils/evaluation_reports.py  # Phase 27 stdlib-only read-only evaluation report reader
     ├── scripts/run_real_benchmark.py  # Phase 27 real-dataset benchmark CLI (256 personas)
+    ├── core/watchlist.py       # Phase 28 approved local-file watches, rule crossings, briefings, scheduler
+    ├── ui/static/watchlist.js  # Phase 28 Watchlist & Briefings HUD drawer
     ├── utils/export.py         # Private atomic Markdown/HTML executive reports
     ├── data/personas/          # Three versioned industry templates; other data stays private
     ├── data/exports/           # Generated private commercial reports, excluded from Git
@@ -3850,7 +3977,8 @@ MAXIMUS/                        # workspace root
 
 ## Milestones
 
-- [x] **Phase 27 — Real-Dataset Benchmark CLI & HUD Reliability Drawer** (613 tests, synthetic fixtures only; run on a user-supplied dataset pending; signed install, self-test and silent restart verified). **Phase 28 is next.**
+- [x] **Phase 28 — Provenance-Aware Watchlists & Threshold-Triggered Briefings** (670 tests; isolated fixture smoke only, no real feed or model run; signed install, self-test and silent restart verified). **Phase 29 is next.**
+- [x] **Phase 27 — Real-Dataset Benchmark CLI & HUD Reliability Drawer** (613 tests, synthetic fixtures only; run on a user-supplied dataset pending; signed install, self-test and silent restart verified).
 - [x] **Phase 26 — Held-Out Evaluation & Confidence Calibration** (594 tests, synthetic fixtures only; real-dataset benchmark pending a user-supplied CSV/JSON; signed install and silent restart verified).
 - [x] **Phase 25 — Autonomous Self-Optimization & Hyper-Refinement** (516 tests at release, 525 in the November 15 end-to-end audit, signed deployment and live telemetry verified).
 - [x] **Phase 24 — Commercial Export, Industry Swarm Packs & HUD Polish: Maximus Core v1.0 Feature Complete** (494 tests, signed install, silent restart and live acceptance verified).
@@ -3894,6 +4022,15 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
+- 2026-12-04 — Phase 28: opt-in watches on approved local CSV/JSON files (`core/watchlist.py`,
+  `data/watchlist.db`): provenance-validated rows (timezone-aware `observed_at <= available_at`),
+  baseline adoption without backlog, `cross_up`/`cross_down`/`delta` rules with re-arming, late
+  arrivals ingested but never evaluated, delta ingestion through `AsyncGraphWriter`, stable trigger
+  identities and a durable cursor so polls, reconnects, retries and restarts yield one briefing. A
+  trigger runs the 256-persona simulation through the existing job admission with foreground and
+  memory deferral and publishes a replay-linked briefing (consensus, top dissent, weights, feed
+  provenance) over Unix IPC and authenticated SSE into a new HUD drawer. Incognito performs no feed
+  read or write. 670 tests; signed install, self-test and silent restart verified; fixture smoke only.
 - 2026-12-04 — Phase 27: `scripts/run_real_benchmark.py` validates a local CSV/JSON (increasing timestamps,
   outcome after decision, enough rows) and runs the 256-persona held-out evaluation with isolated
   ledgers and atomic publication. New read-only `GET /api/evaluation/reports[/{id}]` routes (stdlib

@@ -76,6 +76,8 @@ async function selectSession(id, animateLatest = false) {
   if (incognito) { el('input').value = ''; el('input').style.height = 'auto'; el('error').hidden = true; el('error').textContent = ''; }
   incognito = false; privateId = null; privateMessages = []; updateMode();
   activeId = id; const version = ++viewVersion;
+  // Panels bound to the open chat (the watchlist) re-sync once the new id is in place.
+  if (typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('maximus-session', {detail: {sessionId: id}}));
   if (id) localStorage.setItem('maximus.activeSession', id); else localStorage.removeItem('maximus.activeSession');
   drawSessions(); closeMenu(); el('messages').replaceChildren(); el('welcome').hidden = false;
   if (!id) return;

@@ -461,6 +461,15 @@ class DesktopLinksAndRuntimeTests(unittest.TestCase):
         self.assertEqual(Path(result["reports"]), Path(desktop.__file__).resolve().parent.parent / "data" / "reports")
         imports.assert_not_called()
 
+    def test_self_test_requires_the_bundled_watchlist_panel(self):
+        real = Path.is_file
+        with patch.object(desktop, "configure_runtime", return_value=Path(desktop.__file__).resolve().parent.parent), \
+                patch.object(Path, "is_file", lambda path: False if path.name == "watchlist.js" else real(path)), \
+                patch.object(db, "_connect", side_effect=AssertionError("No SQLite access allowed")), \
+                patch.dict(os.environ, {"MAXIMUS_SILENT": "1", "MAXIMUS_TTS": "0"}), \
+                self.assertRaisesRegex(RuntimeError, "Missing bundled UI resource: static/watchlist.js"):
+            desktop.self_test()
+
     def test_health_identification_never_reads_memory_or_calls_daemon(self):
         with patch.object(db, "_connect", side_effect=AssertionError("No SQLite access allowed")), \
                 patch.object(web_ui.memory, "init_db", side_effect=AssertionError("No SQLite startup allowed")), \

@@ -81,6 +81,8 @@ _shutdown = None
 
 
 def _cleanup_runtime():
+    from core.watchlist import stop_scheduler
+    stop_scheduler(timeout=1.0)  # No new watch triggers while jobs drain.
     from core.swarm_jobs import JOBS
     JOBS.close()
     from memory.graph_context import close_context
@@ -620,6 +622,7 @@ def start_voice() -> None:
     try:
         _ipc_server.start()
         print("[text] Listening on /tmp/maximus.sock (silent responses).", flush=True)
+        start_watchlist()
     except RuntimeError as error:
         print(f"[text] IPC unavailable: {error}", flush=True)
 
@@ -646,6 +649,15 @@ def start_voice() -> None:
         print("\nMaximus > Goodbye!")
 
 
+def start_watchlist() -> None:
+    """Bounded watch scheduler; with no approved watch it only checks that no store exists."""
+    try:
+        from core.watchlist import start_scheduler
+        start_scheduler()
+    except Exception as error:  # A watchlist problem never stops the assistant.
+        print(f"[watchlist] unavailable: {type(error).__name__}", flush=True)
+
+
 def start_silent_daemon() -> None:
     """Serve chat IPC without initializing microphone capture or speech output."""
     global _ipc_server
@@ -656,6 +668,7 @@ def start_silent_daemon() -> None:
         session_handler=lambda text, session, **options: _handle_daemon_text(assistant, text, session, **options))
     _ipc_server.start()
     print("[text] Listening on /tmp/maximus.sock; microphone and TTS disabled.", flush=True)
+    start_watchlist()
     threading.Thread(target=_idle_watcher, daemon=True).start()
     try:
         threading.Event().wait()

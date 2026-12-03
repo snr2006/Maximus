@@ -67,6 +67,29 @@
           <div id="calibration-detail" aria-live="polite"></div>
         </div>
       </details>
+      <details id="watchlist-drawer" class="calibration-drawer watchlist-drawer">
+        <summary>Watchlist &amp; Briefings <small>Approved local feeds</small><span id="watchlist-count" class="watch-count" hidden></span></summary>
+        <div class="watchlist-body">
+          <p id="watchlist-state" role="status" aria-live="polite"></p>
+          <ul id="watch-list" class="watch-list" aria-label="Watches for this chat"></ul>
+          <div id="watch-briefings" class="watch-briefings" aria-live="polite" aria-label="Briefings"></div>
+          <form id="watch-form" class="watch-form" autocomplete="off">
+            <fieldset id="watch-fields">
+              <legend>Watch a local file</legend>
+              <label for="watch-path">File path<input id="watch-path" type="text" inputmode="url" spellcheck="false" maxlength="1024" placeholder="/Users/you/data/feed.csv"></label>
+              <label for="watch-metric">Metric column<input id="watch-metric" type="text" spellcheck="false" maxlength="32" placeholder="price"></label>
+              <label for="watch-pack">Pack<select id="watch-pack"><option value="finance">Finance</option><option value="defense">Defense</option><option value="supply_chain">Supply chain</option></select></label>
+              <label for="watch-seed">Seed (integer)<input id="watch-seed" type="text" inputmode="numeric" maxlength="18" placeholder="7"></label>
+              <label for="watch-kind">Rule<select id="watch-kind"><option value="cross_up">Rises to or above</option><option value="cross_down">Falls to or below</option><option value="delta">Changes by at least</option></select></label>
+              <label for="watch-value">Value<input id="watch-value" type="text" inputmode="decimal" maxlength="40" placeholder="100"></label>
+              <label for="watch-label">Label (optional)<input id="watch-label" type="text" maxlength="64"></label>
+              <p id="watch-preview" class="watch-preview" aria-live="polite"></p>
+              <label class="watch-approve" for="watch-approve"><input id="watch-approve" type="checkbox"> I approve Maximus reading this exact file</label>
+              <button id="watch-submit" type="submit" disabled>Approve and watch</button>
+            </fieldset>
+          </form>
+        </div>
+      </details>
     </section>
     <div id="error" role="alert" hidden></div>
     <section id="conversation" aria-label="Conversation" aria-live="polite">
@@ -98,6 +121,7 @@
   </main>
 <script src="/assets/swarm.js" defer></script>
 <script src="/assets/replay.js" defer></script>
+<script src="/assets/watchlist.js" defer></script>
 <script src="/assets/actions.js" defer></script>
 </body>
 </html>
