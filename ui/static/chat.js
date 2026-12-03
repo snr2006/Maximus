@@ -1,5 +1,7 @@
 'use strict';
-const el = id => document.getElementById(id);
+// Keep the established handler names compatible with the HUD's public IDs.
+const hudIds = {input: 'chat-input', send: 'send-btn', messages: 'chat-log'};
+const el = id => document.getElementById(hudIds[id] || id) || document.getElementById(id);
 const token = document.querySelector('meta[name="maximus-token"]').content;
 const mobileLayout = window.matchMedia('(max-width: 650px)');
 let sessions = [], activeId = localStorage.getItem('maximus.activeSession'), busy = false, viewVersion = 0;
@@ -70,6 +72,7 @@ function appendMessage(message, animate = true) {
   body.append(meta, content); row.append(avatar, body); el('messages').append(row);
 }
 async function selectSession(id, animateLatest = false) {
+  if (incognito || id !== activeId) resetPrediction();
   if (incognito) { el('input').value = ''; el('input').style.height = 'auto'; el('error').hidden = true; el('error').textContent = ''; }
   incognito = false; privateId = null; privateMessages = []; updateMode();
   activeId = id; const version = ++viewVersion;
@@ -92,9 +95,16 @@ async function newChat() {
   await selectSession(session.session_id); el('input').focus();
 }
 function setBusy(value) {
-  busy = value; el('send').disabled = busy; el('input').disabled = busy;
+  busy = value;
+  el('background-swarm').disabled = value;
+  if (typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('maximus-stage', {detail:{stage:value?'thinking':'idle'}}));
+  el('send').disabled = busy; el('input').disabled = busy;
   el('new-chat').disabled = busy; el('incognito-toggle').disabled = busy;
   el('compose-status').textContent = busy ? 'Working on your request…' : incognito ? 'Temporary chat · not saved' : 'Ready when you are'; drawSessions();
+}
+function resetPrediction() {
+  el('background-swarm').checked = false;
+  if (typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('maximus-session-change'));
 }
 function updateMode() {
   el('incognito-toggle').checked = incognito;
@@ -107,6 +117,7 @@ function updateMode() {
   drawSessions();
 }
 function startPrivateChat() {
+  resetPrediction();
   incognito = true; privateId = 'incognito-' + crypto.randomUUID(); privateMessages = [];
   ++viewVersion; el('messages').replaceChildren(); el('welcome').hidden = false;
   el('error').hidden = true; el('error').textContent = ''; el('input').value = ''; el('input').style.height = 'auto';
@@ -137,14 +148,15 @@ el('composer').onsubmit = async event => {
   try {
     if (!incognito && !activeId) { const session = await api('/api/sessions', {method: 'POST', body: JSON.stringify({})}); activeId = session.session_id; }
     submittedId = incognito ? privateId : activeId;
-    const payload = incognito ? {command, incognito: true, history: privateContext()} : {command, incognito: false};
+    const payload = {session_id: submittedId, command, incognito, background_prediction: el('background-swarm').checked};
+    if (incognito) payload.history = privateContext();
     const userMessage = {role: 'user', content: command};
     el('welcome').hidden = true; appendMessage(userMessage);
     if (incognito) privateMessages.push(userMessage);
     el('input').value = ''; el('input').style.height = 'auto';
     const thinking = document.createElement('p'); thinking.className = 'thinking'; thinking.textContent = 'Maximus is thinking'; el('messages').append(thinking);
     el('conversation').scrollTop = el('conversation').scrollHeight;
-    const response = await api(`/api/sessions/${encodeURIComponent(submittedId)}/messages`, {method: 'POST', body: JSON.stringify(payload)});
+    const response = await api('/api/chat', {method: 'POST', body: JSON.stringify(payload)});
     if (submittedVersion !== viewVersion) return;
     receivedReply = true;
     if (incognito) {
@@ -185,6 +197,10 @@ el('messages').addEventListener('click', async event => {
 });
 window.addEventListener('pagehide', () => {
   if (incognito) { ++viewVersion; privateId = null; privateMessages = []; el('messages').replaceChildren(); el('input').value = ''; el('error').hidden = true; el('error').textContent = ''; }
+});
+window.addEventListener('focus', () => {
+  const input = el('input');
+  if (input && !input.disabled) input.focus({preventScroll: true});
 });
 window.addEventListener('pageshow', () => { if (incognito && !privateId) startPrivateChat(); });
 (async () => {

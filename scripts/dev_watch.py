@@ -54,6 +54,7 @@ class FeatureWatcher:
                             watcher.notify(event.dest_path)
 
                 self._observer = PollingObserver(timeout=min(self.interval, 0.5))
+                self._observer.daemon = True
                 self._observer.schedule(Events(), str(self.manager.directory), recursive=False)
                 self._observer.start()
             except Exception:
@@ -83,15 +84,15 @@ class FeatureWatcher:
             except Exception as error:
                 LOG.warning('Feature scan will retry (%s)', type(error).__name__)
 
-    def stop(self):
+    def stop(self, timeout=2):
         self._stop.set()
         self._changed.set()
         if self._observer is not None:
             self._observer.stop()
-            self._observer.join(timeout=2)
+            self._observer.join(timeout=timeout)
             self._observer = None
         if self._thread is not None:
-            self._thread.join(timeout=2)
+            self._thread.join(timeout=timeout)
             self._thread = None
 
 

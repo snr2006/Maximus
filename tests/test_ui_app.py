@@ -44,7 +44,7 @@ end run
 class DockAppTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.temporary = tempfile.TemporaryDirectory(prefix="maximus-ui-test-", dir="/tmp")
+        cls.temporary = tempfile.TemporaryDirectory(prefix="maximus-ui-test-")
         cls.addClassCleanup(cls.temporary.cleanup)
         cls.base = Path(cls.temporary.name)
         cls.project = cls.base / 'Boss\'s "Maximus" $dollar \\ path'
@@ -56,8 +56,14 @@ class DockAppTests(unittest.TestCase):
         shutil.copyfile(ROOT / "scripts/build_ui_app.sh", cls.builder)
         # Only redirect the real text client to the isolated test socket.
         client = (ROOT / "scripts/text_mode.py").read_text()
-        client = client.replace('Path("/tmp/maximus.sock")', f"Path({str(cls.socket_path)!r})")
+        assert 'from utils.ipc import SOCKET_PATH, exchange, send_session_command' in client
+        client = client.replace('from utils.ipc import SOCKET_PATH, exchange, send_session_command',
+                                'from utils.ipc import exchange, send_session_command\n'
+                                f'SOCKET_PATH = Path({str(cls.socket_path)!r})')
         (scripts / "text_mode.py").write_text(client)
+        (cls.project / "utils").mkdir()
+        for name in ("__init__.py", "ipc.py"):
+            shutil.copyfile(ROOT / "utils" / name, cls.project / "utils" / name)
         venv_bin = cls.project / ".venv" / "bin"
         venv_bin.mkdir(parents=True)
         (venv_bin / "python3").symlink_to(sys.executable)

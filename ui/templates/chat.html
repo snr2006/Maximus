@@ -5,17 +5,22 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <meta name="maximus-token" content="{{ token }}">
   <meta name="color-scheme" content="dark light">
-  <title>Maximus · Local Chat</title>
+  <title>Maximus · Command Center</title>
   <link rel="icon" href="data:,">
   <script src="/assets/theme.js"></script>
   <link rel="stylesheet" href="/assets/highlight.css">
   <link rel="stylesheet" href="/assets/chat.css">
   <script defer src="/assets/chat.js"></script>
+  <script defer src="/assets/telemetry.js"></script>
+  <script defer src="/assets/vendor/three-runtime.js"></script>
+  <script defer src="/assets/vendor/three-r125.min.js"></script>
+  <script defer src="/assets/hud-scene.js"></script>
+  <script defer src="/assets/hud.js"></script>
 </head>
 <body>
   <div id="scrim" class="scrim" hidden></div>
   <aside id="sidebar" aria-label="Chat history">
-    <a class="brand" href="/"><span class="monogram">M</span><span>MAXIMUS<small>YOUR LOCAL ASSISTANT</small></span></a>
+    <a class="brand" href="/"><span class="monogram">M</span><span>MAXIMUS<small>CORE v1.0</small></span></a>
     <button id="new-chat" class="new-chat"><span>＋</span> New chat <kbd>⌘ K</kbd></button>
     <label class="sidebar-control theme-control" for="theme-toggle">
       <span>Theme: <span id="theme-name">Dark</span><small id="theme-hint">Dark / Light · Your preference</small></span>
@@ -30,18 +35,36 @@
     <nav id="sessions" aria-label="Sessions"></nav>
     <footer class="sidebar-footer"><span class="status-dot"></span><div>Private by design<small id="privacy-status">Stored on this Mac · No voice output</small></div></footer>
   </aside>
-  <main>
+  <main class="hud-shell">
     <header class="topbar">
       <button id="menu" class="icon-button" aria-label="Toggle chat history" aria-controls="sidebar" aria-expanded="false">☰</button>
-      <div id="chat-title">New chat</div>
+      <div class="core-title"><strong>Command Center</strong><div id="chat-title">New chat</div></div>
+      <div class="core-widget" aria-hidden="true">
+        <div id="threejs-container-ANIMATION_8" class="core-orb" title="Drag to rotate the holographic core"><span class="core-fallback">M</span><canvas id="hud-core" width="160" height="160"></canvas></div>
+        <div><strong>MAXIMUS CORE</strong><small id="particle-caption">256 agent positions · Ready</small></div>
+      </div>
       <span id="mode-badge" class="local-badge"><span class="status-dot"></span> LOCAL · SILENT</span>
     </header>
+    <div class="hud-ticker"><span><b>Workspace</b><span class="ticker-detail">Private by design</span></span><span id="swarm-status" role="status"></span><span class="ticker-silent">On-device intelligence</span></div>
+    <section class="replay-panel" aria-label="Replay monitoring" data-state="idle">
+      <div class="replay-heading"><span class="eyebrow">MULTIVERSE MONITOR</span><strong>Accuracy & divergence</strong><small id="replay-timeline">Historical replay</small></div>
+      <span id="replay-empty">Awaiting replay<span>Metrics appear as outcomes become available.</span></span>
+      <div id="replay-status" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+      <figure id="divergence-chart" class="divergence-chart" hidden>
+        <svg viewBox="0 0 480 52" preserveAspectRatio="none" role="img" aria-label="Recent normalized prediction error: zero is alignment, one is maximum displayed divergence">
+          <path class="divergence-grid" d="M0 44 H480 M0 8 H480"/>
+          <path id="divergence-glow" class="divergence-glow" d=""/>
+          <path id="divergence-line" class="divergence-line" d=""/>
+        </svg>
+        <figcaption><span>Aligned <i></i> Divergent</span><span id="divergence-caption">Waiting for scored outcomes</span></figcaption>
+      </figure>
+    </section>
     <div id="error" role="alert" hidden></div>
     <section id="conversation" aria-label="Conversation" aria-live="polite">
       <div id="welcome" class="welcome">
         <div class="hero-mark">M<span>✦</span></div>
-        <p class="eyebrow">AT YOUR SERVICE</p>
-        <h1>What’s on your mind?</h1>
+        <p class="eyebrow">A CLEARER VIEW. A BETTER NEXT STEP.</p>
+        <h1>What’s the next move?</h1>
         <p id="welcome-note">Think it through, get things done, or start something new.<br>Your conversations stay right here on your Mac.</p>
         <div class="suggestions">
           <button data-prompt="What is my Mac's current system status?"><span>◉</span><strong>Check my Mac</strong><small>System health at a glance</small></button>
@@ -49,16 +72,23 @@
           <button data-prompt="Explain a Python concept with a clear code example."><span>⌘</span><strong>Explore an idea</strong><small>Make something click</small></button>
         </div>
       </div>
-      <div id="messages" class="messages"></div>
+      <div id="chat-log" class="messages"></div>
     </section>
     <div class="composer-area">
       <form id="composer">
-        <label for="input" class="sr-only">Message Maximus</label>
-        <textarea id="input" placeholder="Message Maximus…" rows="1" maxlength="16000"></textarea>
-        <div class="composer-bottom"><span>✦ <span id="compose-status">Ready when you are</span></span><button id="send" type="submit" aria-label="Send message">↑</button></div>
+        <div class="command-line">
+          <span class="terminal-prompt" aria-hidden="true">✦</span>
+          <label for="chat-input" class="sr-only">Message Maximus</label>
+          <textarea id="chat-input" placeholder="Ask, explore, or make a plan…" rows="1" maxlength="16000"></textarea>
+          <button id="send-btn" type="submit" aria-label="Send message"><span>Send</span> <span aria-hidden="true">↑</span></button>
+        </div>
+        <div class="composer-bottom"><span id="compose-status" role="status">Ready when you are</span><label class="prediction-control" for="background-swarm"><input id="background-swarm" type="checkbox" autocomplete="off"> Background prediction</label></div>
       </form>
       <p class="input-note">Enter to send · Shift + Enter for a new line <span>Always local. Always silent.</span></p>
     </div>
   </main>
+<script src="/assets/swarm.js" defer></script>
+<script src="/assets/replay.js" defer></script>
+<script src="/assets/actions.js" defer></script>
 </body>
 </html>

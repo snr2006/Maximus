@@ -1,0 +1,5 @@
+[
+  {"timestamp":"2020-01-01T00:00:00Z","signal":10,"actual":12,"outcome_timestamp":"2020-01-02T00:00:00Z"},
+  {"timestamp":"2020-01-02T00:00:00Z","signal":12,"actual":9,"outcome_timestamp":"2020-01-03T00:00:00Z"},
+  {"timestamp":"2020-01-03T00:00:00Z","signal":9,"actual":15,"outcome_timestamp":"2020-01-04T00:00:00Z"}
+]

@@ -23,7 +23,7 @@ class IncognitoTests(unittest.TestCase):
         online = patch.object(assistant_module, "is_online", return_value=True)
         online.start()
         self.addCleanup(online.stop)
-        directory = tempfile.TemporaryDirectory(dir="/tmp")
+        directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         patched = patch.object(db, "DB_PATH", self.root / "chat.db")

@@ -19,9 +19,8 @@ def request(path: Path, text: str) -> str:
 
 
 def main() -> int:
-    # macOS permits the production socket in /tmp; the sandbox's per-process tmpdir
-    # does not allow AF_UNIX binds.
-    with tempfile.TemporaryDirectory(dir="/tmp") as directory:
+    # The audit supplies a short, project-local TMPDIR for Unix-domain sockets.
+    with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / "maximus.sock"
         received: list[str] = []
         server = TextIpcServer(lambda text: received.append(text) or f"done: {text}", path)

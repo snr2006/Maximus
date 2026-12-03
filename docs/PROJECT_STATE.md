@@ -3,9 +3,867 @@
 > Project save state. Read this first at the start of every session; update it at the end
 > of every completed task (see `AGENTS.md` and `.cursor/rules/context-preservation.mdc`).
 
-**Last updated:** 2026-10-08
+**Last updated December 3, 2026 at 20:52:47 IST (UTC+05:30).**
 
 ## Current Status
+
+### December 3 release verification
+
+The signed native client, silent assistant, web HUD and persistent Ollama service
+are deployed on this Mac. The complete silent regression run passed **577/577**
+in **70.638 seconds**, including all 17 unified swarm bridge tests. The suite ran
+from a disposable copy of the checkout with the project interpreter. Compilation
+and syntax checks passed for 120 first-party Python files, 10 shipped JavaScript
+files, seven test-side JavaScript files, four persona/fixture JSON files, nine
+shell scripts and both LaunchAgent property lists.
+
+| Subsystem | Result on this Mac |
+| --- | --- |
+| Memory, ingestion and GraphRAG | Saved observations enter the async writer's immediately searchable overlay. Incognito forecasts use an in-memory graph and ledger. With 2,500 entities, 5,000 relations and concurrent writes, hybrid retrieval took **1.96 ms mean and 2.14 ms p95**. Tests traced pasted CSV/JSON through worker input and synthesis to verify the timestamp cutoff and exclusion of private fields and outcomes. |
+| Local inference and concurrent chat | The persistent Ollama service listed `qwen2.5:14b` and returned the single token `1` in **4.49 s**. With two personas active in a 256-persona supply-chain job, five private creator-identity requests completed over Unix IPC in **0.19–0.74 ms**. A separate CPU, RAM and battery query took **1.799 s**, including the one-second macOS CPU sample. Admission tests exercised one through four lanes, foreground preemption and cleanup. |
+| Swarm, sandbox, replay and exports | Session-scoped jobs support submission, progress, cancellation and result retrieval. The live browser received the cancellation and a separate inline deterministic assessment with dissent, provenance and a temporary replay ID. The synthetic integration run returned **256/256** ballots, exercised **1,280** sandbox forecasts including a counterfactual branch, delivered **11/11** replay packets and validated disposable Markdown and HTML reports. The earlier full Qwen ballot run is recorded below. |
+| Voice and interruption | Eight native WebRTC/Qwen trials measured p95 from onset to local socket shutdown at **30.58 ms**, admission release at **30.58 ms**, native speech-process exit at **32.46 ms**, and Ollama HTTP handler exit at **32.49 ms**. The internal runner released its slot at **373.41 ms p95**. The file-only native Daniel echo check detected zero false interruptions. Acoustic acceptance on a physical microphone/speaker pair remains open. |
+| HUD and macOS actions | All **12/12** HTTP asset URLs returned 200 and all 14 installed UI files matched the checkout. Headless Chrome rendered WebGL and passed control hit-testing and layout checks at 1440×900, 1000×800 and 390×844 in dark and light themes, with zero CSP violations. The live HUD rendered ten aggregate swarm updates and the final replay delta. Native WKWebView delivered **about 30 fps** across all five stages under model load with Low Power Mode active on the 60 Hz display. The 60 fps native target remains open. The regression suite also verified whitelisted actions and session-bound, single-use confirmation with mocked OS actions. |
+
+Both Maximus LaunchAgents returned last exit **0**, with `MAXIMUS_SILENT=1`,
+`MAXIMUS_TTS=0` and `MAXIMUS_DUCK=0`. At 20:52:47 IST the assistant was PID
+11002 at **47.62 MiB RSS** and the web service was PID 10937 at **40.38 MiB
+RSS**. The Ollama service was PID 8963. The installed bundle passed strict deep
+signature verification and its self-test. The Desktop shortcut resolved to
+`/Applications/Maximus.app`. The owned Unix socket was mode `0600`, and both
+`/` and `/health` returned HTTP 200. [Open the local HUD](http://127.0.0.1:8000)
+
+The pre-restart snapshot counted **3 sessions, 126 messages and 1 fact**. After
+startup it counted **2 sessions, 126 messages and 1 fact**. The database's last
+content write coincided with startup at 20:46:24, when the existing 30-day
+retention routine runs. The snapshot did not record the identity of the removed
+session. Repeating the private browser and deployed telemetry checks after
+startup preserved every saved row checksum and all **8** existing export names
+and hashes. There were zero stored Incognito sessions or messages, Maximus
+zombies, `say` processes, sandbox or benchmark workers, or probe directories
+left after testing.
+
+### Production readiness verification
+
+**Verified November 16, 2026 at 17:54:36 IST (UTC+05:30).** The full silent suite passed **556/556 tests
+in 67.467 seconds**. The original 525 tests ran alongside the new dispatch,
+GraphRAG, resource, voice, replay and conversational workflow coverage. All
+10,470 Python files compiled, including 10,352 in the virtual environment. The
+audit also validated 10 HUD JavaScript files, 10 shell scripts, nine project JSON
+files, five property lists and Git whitespace. Two vendored Python syntax warnings
+were reported. Project code emitted zero warnings. The standalone replay and
+swarm suite passed 47 tests. A further 47 voice tests passed with the optional
+audio, NumPy and macOS bridge imports disabled.
+
+| Subsystem | Verification on this Mac |
+| --- | --- |
+| Local inference and resource admission | Chat and live swarm share the 3,584 MiB process-tree budget and a 16,384 MiB unified-memory calculation with a 2,048 MiB OS reserve. Tests covered warning and critical pressure, KV estimates, overlapping admissions, tool schemas, fragmented Hermes ChatML and local 14B fallback. |
+| GraphRAG | With 2,500 entities and 5,000 relations under concurrent writes, hybrid retrieval took **1.93 ms mean, 2.15 ms p95**. Tests exercised SQLite persistence, read-your-writes, historical visibility, vector rollback, two-hop evidence and context limits. |
+| Voice and interruption | The project environment selected native WebRTC. Fifty paced synthetic onsets reached the playback signal and a test peer's EOF in **22.64 ms mean, 23.06 ms p95**. In eight live Qwen trials, the maximum (nearest-rank p95) from onset was **30.35 ms** to local socket shutdown, **31.97 ms** to native `say` process exit, **32.02 ms** to Ollama HTTP handler exit and **433.25 ms** to the runner's logged slot release. Mean slot release was **403.19 ms**. Native speech output went to a disposable file. The acoustic tests below used recordings. A physical microphone and speaker pair on this Mac remains unmeasured. |
+| macOS actions | Built-in and dynamically loaded tools validate their argument schemas. Expired, edited, cross-session and consumed confirmations cannot execute an action. Voice and authenticated HUD tests confirmed an authorized action once through a mocked backend. |
+| Swarm and replay | On November 15 the installed `qwen2.5:14b` completed **256/256** supply-chain ballots with **zero retries** in **1,682.86 s**. Throughput was **0.152 personas/s**, with **6.410 s p50** and **9.638 s p95** per persona. Peak sampled benchmark process-tree RSS was **80.05 MiB**, excluding Ollama. Recorded replay matched byte for byte. The suite also measured fresh seeded agreement and offline replay against a controlled worker. Ballot validation measures output structure. Forecast calibration requires historical outcomes. |
+| HUD and daemon | The authenticated HTTP and Unix IPC workflow retrieved local evidence, ran 256 personas, verified the trace and streamed the synthesis. Incognito kept evidence and the ledger in RAM. The 60 Hz fixture exercised all five states and a burst of 5,000 events. Native WKWebView rendered every delivered callback at **29.99–30.00 fps**, with **34 ms p95** callback intervals, while WebRTC and the local 14B pack ran. The built-in display reported 60 Hz and Low Power Mode was active. Sustained native 60 fps under load remains open. |
+
+The new 4 kHz in-memory playback reference produced **zero false interruptions**
+on a matched native Daniel synthesis (91,726 samples at 16 kHz, with 22,932
+reference samples). The reference ran through the same Cocoa event loop as
+foreground voice mode. On the first eight alphabetically sorted echo-only
+recordings in the ICASSP 2022 test set, false onsets fell from **306 to 15**.
+Five of eight clips still produced at least one false onset. All eight overlapping
+speech clips produced a detection. Their clip-level labels do not supply the
+timing or identity of each onset. A controlled mixture with known near-end
+speech onset verified interruption within 100 ms. The test checked the SHA-256
+of each downloaded recording against its Git LFS entry and removed the temporary
+copies. [Microsoft AEC Challenge recordings](https://github.com/microsoft/AEC-Challenge/tree/8f861f0f8ffca26a3d1d16f17f2594ea89abe7ac/datasets/test_set_icassp2022)
+
+The installer rebuilt, signed and verified the desktop app. All 12 installed HUD
+assets matched the checkout byte for byte. The assistant was restored from its
+existing launch agent and restarted on the verified code. The Unix socket had mode
+`0600`, HTTP health returned 200, and a private HTTP identity request reached the
+daemon. Both services ran with silent mode enabled and TTS and ducking disabled.
+Post-install RSS was **44.14 MiB** for the assistant and **31.55 MiB** for the web
+service. The live HUD received 256 aligned synthetic personas over 10 swarm updates
+and 11 of 11 replay packets. Authenticated SSE and the installed app self-test
+passed. A standalone headless rendering run measured 60 fps and 0.20 ms p95
+render-call time. The native WKWebView measurements appear in the table above.
+The final process and filesystem checks found zero Maximus zombies, benchmark
+workers, temporary test directories or new untracked database, audio or log files.
+Existing application databases remain in use.
+
+An isolated model store loaded real **Hermes 4 14B Q4_K_M**. The 9,001,753,536-byte
+GGUF matched SHA-256 `7ad9be1e446e3da0c149fdf55284c90be666d3e13c6e2581587853f4f9538073`.
+Ollama generated one token in 6.65 s including loading. Maximus then received
+one `get_system_status` tool call with validated empty arguments. Ollama reported
+9,985.1 MiB resident. The benchmark removed the temporary weights and model
+store. The installed configuration selects `qwen2.5:14b`. A temporary local
+Ollama server listed that tag and returned the single token `1` in 8.71 s on
+the final health check. The audit reaped its server afterward.
+[Model and pinned quantization](https://huggingface.co/bartowski/NousResearch_Hermes-4-14B-GGUF/tree/0693c8f45031215d6734406947e6b43d1b3ee0de)
+
+**Verified readiness is 92% (33 of 36 acceptance checks).** Each subsystem has
+equal weight. Local inference, GraphRAG, the macOS bridge and the swarm each
+passed six of six checks. Voice passed four of six, with physical acoustic
+acceptance and the 100 ms runner-release deadline open. The HUD and daemon
+passed five of six, with sustained native 60 fps open. These percentages track
+acceptance evidence, including native performance measurements.
+
+The hardware checks can be reproduced with `scripts/benchmark_live_pack.py`,
+`tests/check_native_barge_in.py` and `tests/check_native_hud_cadence.py --live-pack`
+using the project interpreter. Each creates its measurement files under a temporary
+project directory. The interruption check correlates process exit and the owned
+runner's release log independently of application cancellation telemetry.
+`tests/check_recorded_echo.py --native` compares file-only Daniel playback with
+the generated reference. Passing a local ICASSP 2022 test-set directory instead
+replays its paired `farend-singletalk` and `doubletalk` recordings.
+
+### Codex and Claude project instructions (2026-11-15)
+
+Wrote the requested user-level Codex configuration at
+`/Users/snr_0_0/.codex/config.toml` with project trust for
+`/Applications/MAXIMUS/Maximus`, GPT-6 Astra, xhigh reasoning, workspace writes and
+network access disabled. Wrote the exact global execution rules to
+`/Users/snr_0_0/.codex/AGENTS.md`. The local `AGENTS.md` now contains the supplied
+hardware and subsystem blueprint, with verification commands adapted to the existing
+unittest suite, HUD JavaScript/rendering checks and whitespace lint. `CLAUDE.md`
+contains exactly `@AGENTS.md`. The project already had a Git repository.
+All four files passed UTF-8, BOM and non-empty checks. TOML values matched the
+requested configuration, the Claude reference matched byte-for-byte, and
+`git diff --check` passed.
+
+**Architecture changes.** These are agent configuration and documentation changes.
+The supplied blueprint describes the target Hermes model and `src/` layout. The
+current runtime uses the existing module directories and `LLM_MODEL` configuration.
+
+**Next immediate step.** Verify a local inference backend that acknowledges
+cancellation and releases its running inference slot within the 100 ms voice deadline.
+
+### End-to-end audit of Phases 18–25
+
+**Verified on macOS on 2026-11-15.** The deployed measurements below were taken at
+**01:31:54 IST (UTC+05:30)**. The final verbose suite passed **525 of 525 tests in
+63.883 seconds**, including all 516 earlier cases and nine new end-to-end cases.
+The local model probe, signed installation, assistant restart, live socket and HUD
+checks, and final process scan passed in that order.
+
+| Subsystem | Result | Observed on this Mac |
+| --- | --- | --- |
+| 18 / 18.5 · Memory, privacy and stability | Pass | Saved conversations and facts survived reopening SQLite and restarting IPC. An Incognito conversation left both stores unchanged. The listener stopped and released its socket. |
+| 19 · Voice and interruption | Pass | The installed fallback resolved to Daniel (English (UK)). Echo suppression persisted for the 500 ms tail. Interrupting native `say` took 1.33 ms through SIGKILL and waitpid. The child, process group and idle speech worker exited. |
+| 20 / 25 · Swarm and hardware | Pass | All 256 synthetic ballots completed. A controlled pressure trace exercised 1, 2, 3 and 4 concurrent requests, then returned to 1 above the 85% threshold. Native `vm_stat`, memory-pressure, CPU and thermal probes also ran. |
+| 21 · Sandbox | Pass | The sandbox returned 328350 for the sum of squares, enforced a timeout and a 64 MiB memory ceiling, reaped all three process groups and removed their workspaces. |
+| 22 / 25 · Ingestion, graph and compression | Pass | ECB and Open-Meteo response fixtures traversed the pull adapters. CSV and JSON push agreed. Two-hop traversal respected availability and edge deletion after reopening SQLite. The 1,003-node graph fit the 2,048-byte context budget. |
+| 23 · Replay and evolution | Pass | Three baseline ticks and a mid-replay Nexus fork produced 1,280 forecasts. Current and future targets and a withheld graph version were absent from every worker input. SQLite recorded 768 baseline observations for 256 scored personas. The largest replay graph view was 2,041 bytes. |
+| 24 · Packs and export | Pass | Finance, defense and supply chain each loaded 256 distinct personas. Both live and replay consensus produced private Markdown and HTML reports under `data/exports/`. The test verified their structure and removed them. |
+| 25 · WebGL HUD and IPC | Pass | The deployed Unix socket delivered 10 swarm updates and all 11 replay packets. Authenticated SSE and WebGL showed 256 completed positions and the matching divergence delta. Anonymous SSE was denied. The headless Chrome fixture measured 60 fps and 0.50 ms p95 per render call. |
+| Local model | Pass | The configured `qwen2.5:14b` appeared in `ollama list` and returned `1` in exactly one generated token in 6.22 seconds. |
+| Signed app, launchd and RAM | Pass | The signed installation and native self-test passed. The restarted assistant (PID 23958) and web service (PID 12022) ran with silent/TTS/duck set to 1/0/0. RSS was 41.28 MiB and 33.17 MiB respectively, excluding Ollama. The native sample showed 39.37% pressure and 9.70 GiB available. |
+| Process hygiene | Pass | Two post-run process-tree samples found zero `say` processes, sandbox workers, related zombies or extra children of the two services. |
+
+The voice test sent native speech to a disposable AIFF file. The 256-agent stress test
+used synthetic ballots and controlled resource readings so it could exercise pressure
+backoff without exhausting the machine. Provider pulls used fixture responses. The
+live HUD check used the installed service and a headless browser. The audit measures
+process interruption and browser rendering, leaving microphone acoustics, sustained
+native WKWebView pacing and real-model swarm throughput for separate measurements.
+
+**Next immediate step.** Benchmark the configured 14B model's request concurrency and
+native WKWebView frame times together under sustained load, using the current synthetic
+results as a baseline.
+
+**Phase 25: Autonomous Self-Optimization & Hyper-Refinement (2026-11-13).**
+Implemented native on-demand macOS resource monitoring and shared adaptive live inference
+admission (1–4 requests), with >85% sampled pressure and thermal/CPU/swap backoff, headroom
+checks, hysteretic recovery and owned bounded probe cleanup. Replay's deterministic logical
+agents and two physical sandbox workers remain unchanged. Ollama's server setting remains
+startup-only: the implementation controls request admission without interrupting the shared
+server or claiming that a client environment edit changes its allocated GPU lanes.
+
+Added automated graph context pruning into recent raw nodes, extractive namespace summaries
+and 32-dimensional deterministic signed hash vectors under a 2048-byte default budget.
+The full temporal archive remains intact. A bounded derived SQLite cache participates in
+savepoints and time travel. All data is checked before hashing to prevent hidden future
+leakage. Protected graph signals and complete selected-signal history survive wide replay
+inputs; context omission is recorded. Irreducible inputs fail before inference. Vectors
+are deterministic feature hashes, not learned semantic embeddings or model-generated facts.
+
+Added 256 reusable HUD particles driven by aggregate progress, a 48-outcome cubic Bézier
+divergence trace, blue/orange/red drift accents, validated 8 KiB SSE limits, explicit reader
+cleanup and observer disposal. One render loop targets 60 fps while active and falls back
+to 30 fps for idle/expensive frames. Existing controls, reduced motion, hidden-page pause,
+Incognito, silent transport, export and all previous phase APIs are retained.
+
+**Validation completed.** On November 13, 516 tests passed in 36.799 seconds, the signed
+installation succeeded and the required assistant kickstart exited successfully. Coverage
+included 22 new optimization cases, 11 frontend privacy checks, native probe reaping
+and repeated context and GPU-buffer cleanup. The November 15 audit above adds deployed
+socket-to-HUD and cross-phase verification.
+
+**Architecture changes:** `core/hardware.py`, expanded `core/swarm.py`, `core/graph_memory.py`
+and `core/backtest.py`; new SQLite `graph_context_cache(cache_key, cutoff_us, payload)`,
+at most 32 entries. New `ui/static/telemetry.js`; bounded particles, drift traces and lifecycle
+cleanup in existing HUD scripts/templates/CSS. New `tests/test_optimization.py` and
+`tests/test_optimization_frontend.js`, expanded optional HUD browser QA. No new dependencies.
+Core v1.0 remains feature complete. The native wrapper bundle version is unchanged.
+
+The November 15 audit added receipt-time provenance for on-demand provider observations.
+Real industry-pack evaluation still needs versioned captures and held-out historical windows.
+
+**Phase 24: Commercial Export, Industry Swarm Packs & HUD Polish — Maximus Core v1.0 Feature Complete (2026-11-13).**
+Reviewed the swarm, replay engine and UI. Added three explicit 256-persona JSON industry
+packs, immutable validated dynamic loading, structured live voting, and pack mappings to
+existing deterministic replay strategies. Finance has four roles at 64 each; defense and
+supply chain have three at 86/85/85. Live pack runs preserve bounded scheduling and remain
+explicit APIs; their ballots cannot request tools and do not receive saved memory.
+
+Added `utils/export.py` for private atomic Markdown/HTML executive reports from live
+swarm or replay output. Reports contain source metrics, coverage, representative views,
+historical comparisons, credibility and provenance, with explicit partial-run and
+counterfactual limitations. Input text is escaped; HTML is self-contained and script-free.
+Incognito exports are rejected. Only the three persona templates are unignored under
+`data/`; runtime databases, replay reports and commercial exports remain excluded.
+
+Refined the Command Center's dark/light styling and hierarchy, separated swarm progress
+from the header, and added a readable Predicted/Historical/Divergence Delta panel.
+Preserved chat/control IDs, transport, Incognito state, silent defaults and WebGL lifecycle.
+The Core v1.0 label marks the requested packaging scope; broader ingestion provenance,
+real-model calibration and real-room voice acceptance remain follow-up work.
+
+**Validation completed:** the required terminal gates passed in order:
+1. `.venv/bin/python -m unittest discover -s tests -q` — **494 tests pass**, 36.090 s,
+   including 20 new pack/export cases and all 37 Phase 23 replay cases.
+2. `bash scripts/install_desktop_app.sh` — rebuilt, signed, verified and installed
+   `/Applications/Maximus.app`, exit 0.
+3. `launchctl kickstart -k gui/$(id -u)/com.maximus.assistant` — exit 0.
+
+All **11 frontend privacy checks**, headless WebGL checks (22 fps / 0.50 ms render-call
+p95 in test Chrome), and HTML desktop/mobile/print rendering checks pass. Inspected
+both HUD themes, mobile layout and executive export screenshots. Installed native
+`--self-test` returns `ok`; installed template/CSS/replay assets match project sources.
+Assistant PID **15456**, running, last exit 0. Existing web PID **12022** serves the new
+HUD without a restart. Both services retain silent/TTS/duck **1/0/0**.
+
+Live acceptance ran a three-tick finance pack with a tick-1 Nexus branch through real
+Phase 21 sandbox workers. All **11/11** metric packets reached the owned mode-0600
+`/tmp/maximus.sock`, and authenticated SSE returned the final snapshot. A separate
+synthetic live supply-chain run produced **256 valid assessments** and a matching export.
+No live-model forecast or domain-quality claim is made by these synthetic fixtures.
+All owned workers were reaped; `build/replay-workers/` is empty. Demo credibility is
+isolated in `data/reports/phase24-demo-credibility.db`.
+
+Generated examples:
+- Replay JSON: `data/reports/replay-7962feaae866399d09a18dab1fe2f17dcd7ad5706b58fa7c3c03b03230bd133d/report.json`.
+- Finance replay exports: `data/exports/export-9d609a013a4a96b8c0bec7c5ab1bedc71a0a372e951063a997da1425eba6e725/report.md` and `report.html`.
+- Synthetic live exports: `data/exports/export-e50aec4ed46a97ca7c050572743a0b847b7f0b3b93d965c1e75d2459c242a0d1/report.md` and `report.html`.
+
+Source-control checks confirm only the three persona templates are unignored under
+`data/`; exports, replay reports and all private databases remain excluded. No sudo,
+audio, microphone, real-model request or visible app window was used. New source/data/
+scratch writes remain inside Maximus; the established narrow test/install/service
+runtime exceptions govern the explicitly required deployment commands.
+
+**Architecture changes:** new `core/swarm_packs.py`, three `data/personas/*_pack.json`
+templates, `utils/export.py`, `tests/test_export_packs.py` and optional export browser QA.
+Additive `SwarmOrchestrator.load_pack()/run_pack()`, `ReplayEngine(pack=...)` and `--pack`;
+polished `ui/templates/chat.html`, CSS and telemetry presentation. No new package or DB
+schema. Existing core inference, voice, memory, ingestion, graph and IPC policies remain.
+
+**Next immediate step:** build the local ingestion adapter with explicit provenance
+and observed/available timestamps, then benchmark the three packs on versioned real
+workloads using separate historical training/evaluation windows. Keep synthetic
+credibility evidence isolated. Core v1.0 implementation and deployment gates are complete;
+real-model calibration/throughput and optional real-room voice acceptance remain future
+measurement work.
+
+**Phase 23: Deterministic Backtesting, Nexus Branching, and Swarm Evolution (2026-11-13).**
+Extended the existing replay foundation after reviewing swarm, ingestion and graph storage.
+`inject_counterfactual(event_data, tick)` creates up to eight independent baseline forks,
+including injections into unstarted ticks during a running replay. Each timeline keeps
+256 logical deterministic agents, two bounded physical sandbox workers, isolated graph
+state and chronological context. Features override one observation; graph nodes persist
+as scenario versions. Post-fork historical outcomes do not enter scenario agent context.
+Historical comparisons are labeled explicitly; no counterfactual result trains agents.
+
+Added a separate SQLite evidence ledger and `agent_credibility_score` aggregates.
+Consensus freezes weights from evidence available at the run's first decision, avoiding
+future-trained hindsight. Successful baseline observations update persona quality exactly
+once; report failures roll back pending evidence. Reports include evolution, historical
+accuracy, branch comparisons and reproducibility inputs. These remain reference predictors,
+not a calibrated model forecast or a causal model of hypothetical outcomes.
+
+Replay metrics now travel through the existing silent Unix socket and authenticated SSE.
+The HUD shows Divergence Delta and adjusts the existing rings, preserving its single
+render loop, reduced motion, hidden-page cleanup and fallback. Socket delivery is bounded
+and optional; disconnected telemetry cannot change predictions or evidence.
+
+**Validation completed:** 70 focused replay/swarm/sandbox checks passed (17.642 s), followed
+by the required terminal gates in order:
+1. `.venv/bin/python -m unittest discover -s tests -q` — **474 tests pass**, 35.163 s,
+   including 37 replay cases (11 added in this extension).
+2. `bash scripts/install_desktop_app.sh` — rebuilt, signed, verified and installed
+   `/Applications/Maximus.app`, exit 0.
+3. `launchctl kickstart -k gui/$(id -u)/com.maximus.assistant` — exit 0.
+
+Assistant PID **11982**, running, last exit 0; existing web LaunchAgent reloaded as
+PID **12022** to publish the new SSE route. Both retain silent/TTS/duck **1/0/0**.
+Installed native `--self-test` returns `ok`. All **11 frontend privacy checks** and
+headless WebGL lifecycle checks pass (21 fps, 0.50 ms render-call p95 in test Chrome).
+Responsive desktop/mobile screenshots were inspected; replay delta remains readable.
+
+A live three-tick/256-agent baseline plus a tick-1 Nexus branch executed 1,280 new
+forecasts, with the unchanged 256-forecast prefix shared by the branch. All **11/11**
+metric packets reached the owned mode-0600 `/tmp/maximus.sock`; authenticated SSE
+returned the final snapshot and unauthenticated requests were denied. Worker processes
+were reaped and `build/replay-workers/` is empty. Evolution & Accuracy Reports:
+`data/reports/replay-01a584fdff34977be751fdc1456774d2582bbd19dcff8633f2e1864f67053dad/report.json`
+and `report.md`. Synthetic evidence is isolated in `data/reports/phase23-demo-credibility.db`.
+
+The restricted terminal initially denied native worker isolation and local socket binds;
+the same focused tests passed with native execution access. No test was weakened.
+No sudo, microphone, audible output, real chat/model request or visible app window was
+used. Source, reports and new scratch writes remain inside Maximus; the previously
+established narrow test/install/service runtime exceptions cover the required gates.
+
+**Architecture changes:** new `core/credibility.py`, `core/replay_telemetry.py`,
+`ui/static/replay.js`; extended `core/backtest.py`, RAM-only committing graph savepoints,
+additive IPC operations, authenticated `/api/replay`, HUD ring/ticker hooks and regressions.
+The new `agent_evidence` / `agent_credibility` tables live in `data/agent_credibility.db`,
+separate from graph and conversation/fact databases. No new package dependency.
+
+**Next immediate step:** build the Phase 22 local ingestion adapter with explicit
+provenance and observed/available times; validate a real point-in-time dataset, then
+benchmark the reference predictor catalog using separate training/evaluation windows.
+Keep synthetic credibility evidence isolated and background services silent.
+
+**Earlier Phase 23 foundation: Deterministic Backtesting & Replay Engine (2026-11-13).**
+Added chronological CSV/JSON replay, explicit observation/target separation, temporal
+SQLite graph snapshots, rollbackable in-memory simulation branches, and JSON/Markdown
+accuracy reports under `data/reports/`. Each tick schedules 256 logical reference agents
+through the unchanged SwarmOrchestrator, batching 16 per Phase 21 sandbox process with
+at most two physical workers. Agents receive only a current/past projection, no feed
+paths, future target times, live database handles, saved memory or model context. Seeds
+are prefix-independent; no future-derived normalization or full-feed digest is used by
+agents. Outcomes are scored only after all predictions freeze. Only matured prior
+outcomes enter the graph. Explicit future timestamps within selected context are rejected.
+
+**Prerequisite review:** `core/ingestion.py` and `core/graph_memory.py` were absent, as
+recorded in the Phase 21 save state. This task adds their local parser/temporal graph
+foundations; it does not claim that a pre-existing Phase 22 continuous-ingestion or
+semantic GraphRAG implementation was preserved or completed. Protected Memory/Voice,
+Swarm, IPC, Chrome and HUD runtime paths are unchanged. SandboxManager gains only an
+optional project-local workspace root; its existing defaults and protections remain.
+
+**Validation completed:** 61 focused replay/sandbox/swarm checks pass (10.016 s).
+The required terminal gates then completed in order:
+1. `.venv/bin/python -m unittest discover -s tests -q` — **463 tests pass**, 26.966 s,
+   including 26 new backtesting cases.
+2. `bash scripts/install_desktop_app.sh` — rebuilt, signed, verified and installed
+   `/Applications/Maximus.app`, exit 0.
+3. `launchctl kickstart -k gui/$(id -u)/com.maximus.assistant` — exit 0.
+
+Post-restart assistant **PID 8253**, running, last exit 0, silent/TTS/duck **1/0/0**.
+Owned mode-0600 `/tmp/maximus.sock` returns read-only swarm telemetry; installed native
+self-test reports `ok`. All **11 frontend privacy checks** and headless WebGL lifecycle
+checks pass (21 fps / 0.40 ms render-call p95 in test Chrome). No live model/chat, audible
+output, microphone, visible window, sudo or Docker was used. Existing startup retention
+runs at the authorized service restart. A final three-tick/256-agent synthetic report
+(768 forecasts) was generated and inspected at
+`data/reports/replay-7fae7b28338582d6096bf7ba4d3b186ea38cb76d7c228328146253cdd5582ddb/report.json`
+and `report.md`; replay worker workspaces are empty after completion.
+An approval-review usage-limit error prevented one test command from running; the user
+requested continuation and the same approval path accepted the retry. No bypass or sudo.
+
+**Architecture changes:** `core/ingestion.py`, `core/graph_memory.py`, `core/backtest.py`,
+`core/replay_agents.py`, `tests/test_backtest.py` and the synthetic JSON fixture. New
+`graph_versions` schema is separate from conversation/fact databases. No external
+dependency or background ingestion service; all new replay writes stay inside Maximus.
+The previously authorized test/install/service runtime exceptions govern required gates.
+
+**Next immediate step:** build a local ingestion
+adapter with explicit availability/provenance and point-in-time graph retrieval before
+running real historical datasets. Reference predictors validate mechanics, not forecast
+quality; configured agent confidence is not calibrated probability of correctness.
+
+**Phase 21: User-Space Sandboxed Agent Execution Mesh (2026-11-12).**
+Reviewed swarm, assistant, shared processes and tool runtime. Added a separate, bounded
+standard-library Python execution path for explicit micro-agent calculation requests.
+The host tool dispatcher and its pending-action semantics are unchanged. The runner
+uses a TemporaryDirectory, clean environment, isolated interpreter, resource limits,
+mandatory native macOS Seatbelt restrictions and parent memory/wall-time monitoring.
+Generated inputs travel through stdin and outputs through bounded pipes; no prompt/code
+payload is saved to disk, preserving RAM-only Incognito. Cleanup SIGKILLs the owned group,
+reaps the child, closes all descriptors and removes the workspace on success, failure or
+cancellation. Failed isolation never falls back to unrestricted execution.
+
+**Required terminal gates completed in order:**
+1. `.venv/bin/python -m unittest discover -s tests -q` — **437 tests pass**, 18.840 s,
+   including 25 new sandbox cases (35 sandbox/swarm cases total). An initial full-suite
+   process-query failure was fixed with explicit native policy denies and regression
+   coverage against a fake-credential peer before rerunning the full suite successfully.
+2. `bash scripts/install_desktop_app.sh` — rebuilt, signed, verified and installed
+   `/Applications/Maximus.app`, exit 0.
+3. `launchctl kickstart -k gui/$(id -u)/com.maximus.assistant` — exit 0.
+
+Post-restart assistant **PID 5740**, running, last exit 0, silent/TTS/duck **1/0/0**.
+Owned mode-0600 `/tmp/maximus.sock` returns valid read-only swarm telemetry. Installed
+native self-test reports `ok`; all **11 frontend privacy checks** and WebGL lifecycle
+checks pass (22 fps / 0.40 ms render-call p95 in isolated test Chrome). No audible output,
+microphone, real chat/model request, sudo or Docker was used. Phase 18 startup retention
+continues on the authorized restart. Memory, backend stability, voice and swarm tests
+all pass; the host tool runtime, Chrome routing, IPC and HUD implementation are unchanged.
+
+**Architecture changes:** new `utils/sandbox.py`, trusted `utils/_sandbox_runner.py` and
+`tests/test_sandbox.py`; additive `processes.kill_and_reap`; explicit JSON calculation
+dispatch in `core/swarm.py` and receipt guidance in `core/assistant.py`. No schema or
+package changes; no voice, memory, tool-runtime, Chrome, IPC or HUD implementation changes.
+
+**Next immediate step:** benchmark real-model Phase 20/21 calculation dispatch and
+numeric correctness against fixed fixtures, including cancellation and timeouts, while
+keeping background services silent. Phase 22/24 Data Engine remains absent and outside
+this change; scope its ingestion contract separately before adding data sources.
+
+**Voice System Upgrade: Deep Male Voice & Loop Prevention Engine — process-safety review (2026-11-12).**
+Reviewed all six requested files plus the child-process registry. The Tom-first local
+fallback, runtime override, echo matching, 500 ms tail, energy onset and frozen prefix
+remain in place. Fixed two additional cleanup paths: history callback exceptions can
+no longer terminate the speaker worker or skip cleanup, and unexpected playback wait
+errors release the owned process group. Group cleanup also signals surviving helpers
+after their leader exits. Phase 18.5's tracked Popen/reaper remains the sole owner of
+child collection; the capture/stop path still performs no waits. No sudo was used.
+
+**Validation:** 61 focused voice tests pass (1.152 s), including four new tests for
+failed active/abandoned callbacks, failed waits and exited leaders. Real non-audio Python
+children verify that interrupted/error processes leave the registry and have already
+been reaped by waitpid. Synthetic interruption still returns under 50 ms. The voice-loop
+module now has 28 discoverable cases. Test temp files were redirected to project-local
+`.test-tmp`, with bytecode writing disabled, during this focused run.
+
+**Write-scope clarification resolved:** the user explicitly authorized test temporary
+files, app installation and service runtime files needed by the required commands,
+while retaining the no-sudo rule. Before that authorization, a project-local build guard
+denied native `sips` temp writes under `/var/folders/.../T` despite project-local TMPDIR.
+The temporary guard was removed after the scoped exceptions were authorized. All source
+edits remain within Maximus; no sudo was used.
+
+**Required terminal gates completed in order:**
+1. `.venv/bin/python -m unittest discover -s tests -q` — **412 tests pass**, 18.065 s.
+2. `bash scripts/install_desktop_app.sh` — rebuilt, signed, verified and installed
+   `/Applications/Maximus.app`, exit 0.
+3. `launchctl kickstart -k gui/$(id -u)/com.maximus.assistant` — exit 0 after bootstrapping
+   the unregistered job from its existing verified silent plist and retrying kickstart.
+
+Post-restart assistant **PID 3250**, running, last exit 0, silent/TTS/duck **1/0/0**.
+The owned mode-0600 `/tmp/maximus.sock` returns valid read-only swarm telemetry. The
+installed native self-test reports `ok`. All **11 frontend privacy checks** and isolated
+WebGL HUD lifecycle tests pass (21 fps / 0.50 ms render-call p95 in test Chrome).
+Metadata-only voice discovery still resolves Tom to installed Daniel (English (UK)).
+No microphone, audible playback, real chat/model request or GUI window was used. The
+existing Phase 18 startup retention runs at the authorized service restart. Protected
+persona/assistant, memory, swarm, IPC, Chrome routing and HUD sources were not edited by
+this voice follow-up; Phase 21/22/24 were absent at that point. Phase 21 is now implemented above.
+
+**Architecture changes:** `utils/voice_history.py` adds `notify_progress()` to contain
+consumer exceptions without logging transcript content; `utils/tts.py` uses it for
+abandoned/stale clauses and unconditionally releases owned playback groups in final
+cleanup, freezing confirmation on errors. `tests/test_voice_loop.py` adds four failure/
+reaping regressions and isolates OS signaling in mock-process fixtures. No dependencies,
+schemas, memory policy, persona, assistant, IPC, Chrome routing or HUD changes.
+
+**Next immediate step:** accept native real-room energy onset/echo and frozen word-progress
+alignment in an explicitly enabled manual voice session, then benchmark Phase 20 quality/
+latency. All full-suite/install/restart gates are complete; keep background services silent.
+
+**Voice System Upgrade: Deep Male Voice & Loop Prevention Engine (2026-11-11).**
+
+**Latest follow-up review and deployment:** re-read the requested STT, TTS, persona,
+assistant, spoken-history and save-state files. The implementation remains in place;
+no runtime rewrite was needed. Added two synthetic regressions in `tests/test_voice_loop.py`:
+the existing worker honors runtime voice overrides between clauses, and isolated
+energy spikes cannot authorize a speaker-driven transcript or wake acknowledgment.
+The voice-loop module now supplies 24 discoverable tests.
+
+The exact required terminal sequence passed again, in order:
+1. `.venv/bin/python -m unittest discover -s tests -q` — **408 tests pass**, 15.796 s.
+2. `bash scripts/install_desktop_app.sh` — signed native app rebuilt, verified and
+   installed at `/Applications/Maximus.app`, exit 0.
+3. `launchctl kickstart -k gui/$(id -u)/com.maximus.assistant` — exit 0.
+
+Current post-restart verification: assistant **PID 5746**, running, last exit 0;
+`MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`. The owned mode-0600
+`/tmp/maximus.sock` returns valid read-only swarm telemetry. The installed native
+`--self-test`, 11 frontend Incognito checks and isolated WebGL HUD lifecycle suite pass
+(23 fps / 0.20 ms render-call p95 in test Chrome). All 16 protected source hashes still
+match the original upgrade baseline. Metadata-only voice discovery still selects
+Daniel (English (UK)) because Tom/Oliver/Alex are absent. No microphone, audible output
+or real chat/model request was used. Phase 21/22/24 implementations remain absent from
+this checkout and cannot be separately verified.
+
+**Architecture changes in this follow-up:** tests and documentation only; no new runtime
+files, dependencies, schemas, tool policies, persona changes or transport changes.
+**Next immediate step:** accept the energy heuristic and frozen native word progress in
+an explicitly enabled manual voice session, then benchmark Phase 20 model quality/latency;
+keep background services silent throughout.
+
+Initial implementation/deployment record follows:
+Implemented, tested and deployed. Required terminal gates completed in order:
+1. `.venv/bin/python -m unittest discover -s tests -q` — **406 tests pass** (17.891 s),
+   including 22 new synthetic loop/voice regressions. The restricted sandbox initially
+   denied local socket binds/native fixtures; the identical suite passed with execution
+   access, without weakening tests or changing protected backend code.
+2. `bash scripts/install_desktop_app.sh` — rebuilt, signed, verified and installed
+   `/Applications/Maximus.app`, exit 0.
+3. `launchctl kickstart -k gui/$(id -u)/com.maximus.assistant` — exit 0 after restoring
+   the unregistered job with its existing verified silent plist. An initial approval
+   review timed out without executing; the command then reported the missing job,
+   which was bootstrapped before the successful retry.
+
+Post-restart verification: assistant PID **4359**, state running, last exit 0, owned
+mode-0600 `/tmp/maximus.sock` returning read-only swarm telemetry. Installed native
+`--self-test` reports status `ok`, native controls, silent=1, tts=0 and the original socket.
+All **11 frontend Incognito checks**, **168 trigger cases**, legacy guarded fake-voice
+groups and the isolated headless WebGL HUD suite pass (22 fps / 0.30 ms render-call p95
+in test Chrome, not native Cocoa). Sixteen protected source hashes match the session
+baseline. No microphone, audible output, real chat/model request or GUI window was used;
+the assistant's existing Phase 18 startup retention runs at the authorized restart.
+Background configuration remains
+`MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`.
+
+- Default requested voice is Tom; lazy, bounded `say -v '?'` inventory selects an installed
+  override or Tom/Oliver/Alex/Daniel/Rishi/Fred/Ralph/Bruce fallback. Full localized names
+  and dynamic environment overrides work. No download or audible preview; no discovery
+  at silent startup. The local metadata resolves to Daniel (English (UK)); Tom, Oliver
+  and Alex are absent. Preference ranking is not a measured pitch estimate.
+- Echo-first containment, word overlap and sequence similarity check active and recent
+  speech. Playback plus a 500 ms completion/interruption tail requires an independent
+  energy onset for every command, including hallucinated wake/stop/sleep/mute phrases.
+  Unconfirmed output capture is discarded before Whisper; capture snapshots survive
+  clause transitions, mid-utterance playback starts and delayed decoding.
+- Speaker-energy calibration needs 100 ms of audible output, then two 10 ms excess
+  frames can interrupt. Pauses do not decay its baseline into self-triggering. SIGKILL
+  retains the owned process group and nonwaiting Phase 18.5 reaper path. History callbacks
+  and media restoration are worker-owned. This remains an energy heuristic, not true AEC;
+  quiet overlapping speech and changing speaker/noise levels need real-room acceptance.
+- Word progress freezes at interruption. Late native progress, completion and callbacks
+  cannot extend SQLite history beyond the already confirmed whole-word prefix. Full
+  echo text remains bounded RAM only. Incognito and the six-message context are unchanged.
+- Reviewed `core/persona.py` and `core/assistant.py`; both remain byte-for-byte unchanged
+  from the session baseline. Memory/retention, swarm, process registry, IPC, Chrome routing
+  and HUD source hashes also match. This checkout contains no documented or identifiable
+  Phase 21 sandbox or Phase 22/24 Data Engine implementation; no claims of testing absent
+  components are made. Existing uncommitted work is preserved.
+
+**Next immediate step:** measure optional real-room onset/echo and native word-progress
+timing in an explicitly enabled manual voice session, keeping background services silent;
+then benchmark Phase 20 model quality/latency with the existing two-request inference cap.
+
+**README synchronized through Phase 20 (2026-11-01).** Added a current-release summary,
+completed-phase table, verified deployment results, preserved behavior and outstanding
+hardware-measurement limits. Updated the architecture map for swarm/voice components,
+latest regression count and Python 3.11 requirement for `asyncio.timeout`. Documentation
+only: no runtime changes, new test run or service restart in this update.
+**Architecture changes:** none; README now describes the existing implementation.
+**Next immediate step:** benchmark Phase 20 real-model quality/latency, then optional
+Phase 19 native voice timing and Cocoa lifecycle acceptance, keeping services silent.
+
+**Phase 20: Custom Multi-Agent Swarm Orchestrator Engine implemented and deployed (2026-11-01).**
+The required synthetic voice test script is `tests/test_voice_auto.py`. The required
+`.venv/bin/python -m unittest discover -s tests -q` passed **384 tests** (15.831 s).
+The 11 frontend Incognito checks pass. Headless Chrome additionally verifies live
+synthetic 256-agent telemetry, responsive HUD controls, pagehide/pageshow recovery,
+single WebGL renderer, reduced motion, GPU loss and missing-vendor fallback.
+Required deployment gates completed in order after the passing test suite and this
+save-state update: `bash scripts/install_desktop_app.sh` succeeded, then
+`launchctl kickstart -k gui/$(id -u)/com.maximus.assistant` exited 0. Reloaded the existing
+web LaunchAgent afterward to publish the new SSE route. Live checks report assistant
+PID 9432 and web PID 9451 running, last exit 0, both with `MAXIMUS_SILENT=1`,
+`MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`. The owned mode-0600 Unix socket returns valid swarm
+snapshots and authenticated HTTP SSE delivers them. Installed native `--self-test`
+reports status `ok`. Verification submitted no chat, activated no microphone/TTS, and
+opened no desktop window. Synthetic scheduler concurrency is verified; real-model
+throughput and consensus quality still need hardware/workload measurement.
+
+- Native asyncio scheduler: up to 256 stateless tasks, bounded worker concurrency,
+  ordered results, per-worker failure containment, shared six-second deadline,
+  voice-epoch cancellation and cancelled-task/socket cleanup. Local Ollama inference
+  defaults to two simultaneous requests; 256 simultaneous synthetic async workers are
+  verified, not 256 concurrent 14B model executions on this Mac.
+- Long Tier 1 reasoning prompts are chunked into bounded fragments. Workers get only
+  the current prompt, no personal facts/history/tools. The existing assistant reconciles
+  successful draft notes with the full original request and unchanged six-message
+  history. Drafts are explicitly untrusted; unavailable analysis falls back normally.
+  Chrome/research routes and verified single-agent tool execution are preserved.
+- Session-isolated count/state/progress snapshots traverse the existing Unix socket;
+  authenticated SSE feeds a separate HUD badge every 250 ms while busy. Progress is
+  successful draft preparation, not proof of model agreement. Snapshots contain no
+  prompts/results, expire after 60 seconds and are bounded to 64 RAM entries. SSE
+  exchanges have two-second deadlines and bounded framing; no chat/model lock is held.
+  Hidden/unloaded pages stop streaming, and returning pages resume. No WebGL owner or
+  render lifecycle was changed. Incognito metadata never enters SQLite or localStorage.
+- Reviewed `app/main.py`: its existing single-turn response lock, voice interruption
+  epoch and silent daemon startup already contain the new dispatcher; no additional
+  main-loop modification is needed. Phase 18/18.5/19 behavior remains covered.
+
+**Phase 19: Jarvis Ultra-Low Latency Voice Pipeline implemented and deployed (2026-11-01).**
+The required terminal sequence completed successfully, in order:
+1. `.venv/bin/python -m unittest discover -s tests -q` — **372 tests pass** (15.36 s).
+2. `bash scripts/install_desktop_app.sh` — rebuilt, signed, verified and installed
+   `/Applications/Maximus.app` successfully.
+3. `launchctl kickstart -k gui/$(id -u)/com.maximus.assistant` — exit 0.
+Post-restart launchctl reports running **PID 8070**, last exit 0, with
+`MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`. The owned `0600`
+`/tmp/maximus.sock` accepts connections; verification sent no chat command.
+The installed native executable's headless `--self-test` reports status `ok`, silent=1,
+tts=0, native controls and the original Unix socket. No GUI was opened by this check.
+The 168 trigger cases and guarded fake-voice groups also pass, including <50 ms fake
+say stop. HUD/scanner/core-persona hashes are unchanged. Real-room microphone, native
+word-progress alignment and end-to-end audible-latency acceptance remain unmeasured.
+No real microphone, audible speech, LLM request or browser action was used for testing;
+Phase 18 retention runs normally at the explicitly requested assistant restart.
+
+- STT now captures 16 kHz PCM in 10 ms frames on a dedicated daemon thread while one
+  decoder worker consumes a bounded two-item queue. Adaptive RMS/noise hysteresis,
+  80 ms pre-roll, a 150 ms clean endpoint and 220 ms soft endpoint replace fixed 480 ms
+  capture delay. Short speech still needs 120 ms voiced audio; utterances cap at 12 s.
+- MLX Whisper remains small.en by default with existing repo overrides. Explicit voice
+  mode pins/materializes and warms its FP16 weights once, disables temperature fallback
+  retries and timestamps, and retains the model across standby/mute. Silent mode blocks
+  loading/capture. No new dependency, model download or real microphone use in tests.
+- Optional spoken feedback uses Daniel (or configured voice): “At your service, Sire.”
+  on wake and immediate “On it, Boss.” before generation/tools. SentenceStream's opt-in
+  fast start releases 3–4 complete words; remaining verified replies keep clause pacing.
+  Generated action prose remains buffered until verified, rather than voicing invented
+  success. Text/system prompts and neutral generated text remain unchanged.
+- Barge-in uses nonwaiting cancellation and SIGKILL, with no process wait or media
+  restoration on capture's hot path. TTS uses one synchronized daemon worker, a bounded
+  clause deque, generation invalidation and 10 ms cancellation polling; Phase 18.5's
+  reaper collects children. Optional duck restoration remains worker-owned.
+- A TTS energy baseline (100 ms) followed by two 10 ms excess-energy frames can interrupt
+  before Whisper finishes. This is not AEC: quiet overlapping voices or sudden speaker
+  changes need real-room tuning. Capture-time text still gates echoes after interruption.
+  Stop also works while active between spoken clauses; wake phrases work during speech.
+- Live voice history now starts with an empty assistant row; `say --interactive=bold`
+  reports word progress through a private PTY (RAM only, no logs). Only the prefix before
+  the current highlighted word is confirmed; successful clause exit confirms all of it.
+  A shared daemon history writer coalesces updates to the exact voice row under Phase
+  18.5 locks. Interrupted current words/queued clauses are not saved, and empty final
+  replies are removed. Deleted chats are not recreated; Incognito never binds storage.
+  Unrecognized native progress falls back conservatively to completed clauses. This
+  tracks synthesizer progress, not proof of acoustic delivery; native acceptance remains.
+- Cancellation epochs prevent old streamed replies or voice buffers from resuming when
+  a new turn clears the flag. Cancellation shuts down the active Ollama socket without
+  blocking, and voice tool waits can return while the operation retains its execution
+  slot. No tool replay/rollback is implied. Old decoding/queued commands are invalidated.
+
+Latency limits: synthetic tests verify 150/220 ms endpoint decisions and 20 ms onset
+logic; guarded fake-say interruption must return under 50 ms. Sub-second wake-to-audible
+speech remains a target pending real microphone, Whisper and native say measurement.
+No claim of hardware end-to-end latency or perfect acoustic echo cancellation is made.
+Phase 18 memory/Incognito, Phase 18.5 locks/deadlines/reaping, WebGL HUD and Chrome routing
+are preserved; silent LaunchAgent settings remain mandatory.
+
+**Phase 18.5: Deep System Stabilization & Error Patching completed (2026-11-01).**
+Audited desktop/bootstrap callbacks, daemon lifecycle, assistant dispatch, both SQLite
+stores, Unix clients/server, runtime threads and child-process ownership. Fixed concrete
+failure paths while preserving all prior uncommitted work and Phase 18 behavior.
+
+- IPC: shared 15-second connect/send/read budget for session/terminal clients, validated
+  reply types, contained send/read failures without replay, and cleanup on failed
+  listener/request-worker startup. Start/stop is serialized; stop releases ownership
+  even after listener failure, and old request workers retain their own stop event.
+  `/tmp/maximus.sock` remains the real transport; `/tmp/maximus_ipc.sock` is not used
+  in this repository. Socket ownership, mode 0600 and inode protection are unchanged.
+- SQLite: separate bounded write locks for sessions and facts, `BEGIN IMMEDIATE`
+  before read/modify/write, five-second lock and SQLite busy waits, rollback/close on
+  exceptions. Connections are operation-local and never transferred across threads;
+  `check_same_thread=True` is deliberately retained instead of disabling a useful
+  guard. Cross-process contention still uses SQLite and can return a bounded error.
+- Tools: context-preserving daemon dispatch, one outstanding execution, JSON failure
+  receipts for exceptions/handler exits/invalid results/timeouts, and malformed-call
+  validation. Failed tool receipts survive final-action filtering, preventing false
+  “Done” replies. Timed-out work retains its slot; the current turn cannot replay or
+  launch further actions, and the user receives a pending-action status. Ordinary
+  tools have a 60s outer budget; install fallback keeps its existing per-provider
+  limits inside 2760s. Python threads cannot safely be forcibly killed; a stuck one
+  remains a daemon until process exit, blocking additional tool execution.
+- Processes: daemon reaper performs waitpid/poll without needing another spawn;
+  tracking retains exited leaders whose owned group still has descendants. Shutdown
+  and run-timeout cleanup kill those groups and use shared bounded child waits.
+  Removed the sole `os.system('clear')` call in favor of a terminal-only escape.
+- Exceptions: long chat prompts no longer trip the 2000-character fact-search limit;
+  only the retrieval query is bounded, not the saved message/history. Fact-bank outages
+  allow inference without facts; daemon storage failures return a graceful no-replay
+  response. Desktop startup/error-view and bridge-injection races are contained;
+  HTTP and tool worker-start failures release semaphore slots. Retention-worker start
+  failure logs a generic warning rather than preventing startup.
+
+Verification: the requested `.venv/bin/python -m unittest discover -s tests -q`
+passes **355 tests**, including **15 new fault/concurrency tests**. Coverage includes
+simultaneous session/fact writes, external DB locks, malformed model/tool/IPC output,
+stalled socket readers, failed thread starts, context propagation, pending-tool slot
+ownership, long prompts, child reaping and surviving descendants. Existing signal
+fixtures verify SIGINT/SIGTERM/SIGHUP cleanup under one second. **11 frontend privacy
+checks**, **168 trigger cases**, standalone fact-bank and guarded fake-voice checks,
+and the isolated **3D HUD WebGL browser suite** pass (22 fps / 0.50 ms render-call p95
+in test Chromium, not a Cocoa measurement). Hash comparison confirms system prompts,
+persona, Universal App Scanner and all UI files unchanged during this phase. Phase 18,
+Incognito amnesia, Offline-First and six-message retrieval regressions pass. Diff checks
+pass. Tests use temporary storage/sockets and isolated child fixtures; the CLI test
+fixture now fails closed if its socket-redirection import changes. No live app/daemon
+restart, native rebuild/install, real audio or user-data pruning was performed.
+
+**Phase 18: Configurable Retention and Fact Policy completed (2026-11-01).**
+`SESSION_RETENTION_DAYS = 30` in `utils/memory.py` controls saved-session expiry
+from last activity (`updated_at`); non-negative whole days, with `0` disabling cleanup.
+A single daemon thread runs after database initialization in each assistant startup
+path (silent, voice, terminal), sharing the response lock to avoid deleting a session
+mid-turn. A parameterized UTC cutoff query handles ISO/legacy SQLite timestamps and
+atomically cascades messages. Failures are contained with a generic warning; shutdown
+never joins this worker. Retention is startup-only, not a repeating timer. Durable facts
+and retained backups are unaffected. Core history remains exactly six messages.
+
+`list_all_facts()` returns the entire durable bank with stable IDs, category/key and
+exact values. `forget_fact(fact_id_or_keyword)` deletes an exact positive ID or all
+literal substring matches across category/key/value, using SQLite's ASCII case folding.
+Numeric strings are IDs; empty/invalid inputs are rejected; SQL wildcards are literal.
+The result reports count/no matches. Existing IDs and cascade schema need no migration.
+The system prompt now permits saving only explicitly permanent preferences/traits,
+requires the complete list for “what do you know about me?”, and removal before saving
+corrections. The former proactive fact-saving instruction has been replaced.
+All four memory tools are excluded and blocked in Incognito, even for invented calls;
+normal fact tools remain offline. No IPC, scanner, HUD, or retrieval-limit change.
+
+Verification: **340 Python unittest regressions pass**, including 13 new Phase 18
+checks for cutoff/legacy timestamps, cascade, configuration, recent activity, six-message
+context, background startup/failure behavior, exact IDs, complete listing, literal
+keyword deletion, correction order, offline dispatch and Incognito denial. **11 frontend
+privacy checks**, **168 trigger cases**, standalone fact-bank and guarded fake-voice
+checks pass. The isolated **3D HUD browser suite passes**, including real WebGL,
+chat/Incognito, responsive layouts, GPU/fallback paths and strict CSP (24 fps,
+0.20 ms p95 render-call time in test Chromium, not a native Cocoa benchmark).
+SQLite tests used temporary databases. No live user-data prune, daemon restart, native
+app rebuild/install, real chat/model request, or audio operation was performed.
+Existing uncommitted work was preserved. Phase 18 loads at the next assistant startup;
+README documents the setting, deletion scope, separate fact policy and activation.
+
+**Graceful Signal Shutdown / Thread Safety & Freeze Fix implemented (2026-10-19).**
+Desktop, assistant and optional web service now register SIGINT/SIGTERM/SIGHUP and
+use bounded cleanup with a final 0.8-second exit deadline. Cocoa OS termination
+returns NSTerminateNow instead of cancelling logout/restart for launchctl. Cmd+Q
+is routed through the explicit complete-quit menu action; red-close/hide, retained
+private RAM, Dock reopen and native traffic lights remain. A common-mode Cocoa
+timer services Python signals and restores handlers/menu wiring after pywebview's
+late startup changes. Desktop signals close the window without raising SystemExit
+through PyObjC (the isolated native check caught and fixed an abort on that path).
+Daemon handlers still exit with status 0 through sys.exit.
+
+Desktop service startup/health checks, link launches, JavaScript bridge injection
+and HTTP/LLM calls run on explicit daemon workers. Bounded HTTP workers enforce
+15-second whole-request deadlines including DNS/slow headers/streaming bodies;
+shorter existing checks remain shorter. Unix clients/servers enforce 15-second
+whole-read deadlines, cap accepted clients at 16 and close active connections on
+exit. Busy HTTP/chat requests return promptly instead of piling up behind locks.
+The actual existing path remains `/tmp/maximus.sock` with 0600, ownership/inode
+checks, crash cleanup and pathname recovery; no socket rename or protocol change.
+A timed-out tool may still finish; requests are never automatically replayed.
+
+All runtime subprocesses use an ownership registry with private process groups:
+TERM concurrently, then KILL surviving helpers within one shared 0.3-second grace
+budget. This includes daemon-spawned Ollama, TTS and bounded command/tool helpers;
+pre-existing Ollama and unrelated applications/services are never selected. IPC,
+watcher and listener cleanup does not wait for generation/unload or worker joins.
+The HUD assets, Universal App Scanner and Offline-First routing logic were preserved.
+
+Verification: all 315 Python regressions pass, along with nine frontend privacy
+checks, 168 trigger cases, guarded voice-loop checks and the isolated 3D HUD browser
+suite. Real temporary sockets cover stalled/slow-drip peers and active-handler close;
+real test children cover SIGINT/SIGTERM/SIGHUP with an unresponsive child and stuck
+non-daemon thread, all below one second. Isolated hidden Cocoa windows with temporary
+data/profile and disabled real service/hotkey actions exited status 0 for all three
+signals and native termination in 0.05–0.10 seconds. No actual macOS restart, real
+chat/tool/audio operation or live user-session restart was used. Native 1.2.1 / build
+20261019.1 was rebuilt, ad-hoc signed and installed through
+`bash scripts/install_desktop_app.sh` at `/Applications/Maximus.app`. Built and installed
+headless self-tests pass (including the installed executable launched from /private/tmp);
+installed signature verification and all 10 UI asset byte comparisons pass. Dependency
+consistency, Python compilation, shell syntax and diff checks pass. The existing live
+client/daemon/web jobs were deliberately left running to preserve active/private
+context. Use Quit Completely and reopen Maximus to load the updated bundle and
+restart its unloaded services. Actual macOS restart/logout acceptance is still a
+manual check; no system shutdown was invoked.
+
+**Supplied Three.js particle core integrated (2026-10-14).** The second Stitch
+attachment's real WebGL scene now supplies 750 particles, a wireframe nucleus, tilted
+orbital rings and satellites. It occupies a fixed 80px header slot at the default
+1000×800 desktop size (52px on smaller screens; hidden below 421px). The former
+1200px breakpoint hiding the entire core is corrected. Scoped paint containment and
+pointer handling keep the chat, composer, native hide button and badges unobstructed.
+Dark base is #080C10, cyan #00F0FF and emerald #00FF66; light mode retains a dark
+well behind the core for visible neon contrast.
+
+Three.js r125 is pinned and bundled with its MIT license/provenance; there are no
+runtime CDN requests or CSP relaxations. Its bundled generator runtime needed a
+local predeclaration shim to avoid the library's Function-based fallback under strict
+CSP. `hud-scene.js` contains the adapted geometry and resource ownership; `hud.js`
+retains the pointer/visibility controls and owns one render loop capped at 30fps.
+DPR is bounded at 1.5, backing size at 240px/side and context requests low power.
+Hidden/offscreen/unfocused pages stop drawing; reduced motion disables autonomous
+animation. Missing Three.js/WebGL, init/render errors and GPU context loss fall back
+to the prior local Canvas drawing without retries or chat disruption. Final page exit
+disposes GPU resources; cached-page resume reuses its renderer.
+
+All pre-existing DOM IDs are retained. `chat.js` is byte-identical to the prior installed
+HUD; no chat/session/privacy/keyboard/copy handler or HTTP → Unix bridge was changed.
+`app/desktop.py` only changes its initial background and checks the additional bundled
+assets. The native 1000×800 window, native controls and service lifecycle are retained.
+
+**Verification:** 69 focused Python tests (including real temporary Unix IPC) and
+nine frontend privacy checks pass. Browser checks cover actual WebGL,
+Execute/Enter/multiline/Incognito, six viewport widths including 1000×800, pointer drag,
+control hit testing, one renderer, bounded DPR, pause/resume, reduced motion, GPU loss,
+and missing WebGL/vendor fallback, with no page errors or CSP violations. The final
+isolated Chromium run measured 23 rendered frames/second and 0.40ms p95 render-call
+time after warmup; this does not measure native Cocoa CPU/GPU cost or frame pacing.
+Dark/light desktop and mobile fixtures are saved in ignored `build/hud-three-*.png`.
+Rebuilt and ad-hoc signed `dist/Maximus.app`; the guarded installer updated
+`/Applications/Maximus.app`. Both built and installed headless self-tests pass, and
+installed scene/runtime/shim/license/chat assets match source byte-for-byte. No live
+app/daemon restart or real chat, tool, audio, or memory operation was used for testing.
+The retained native page loads the new scene on client relaunch. Native Cocoa visual
+acceptance and frame-pacing measurement remain pending. Next roadmap work is that
+native acceptance followed by configurable saved-session retention with separate
+durable-fact controls.
+
+
+**Stitch-inspired spatial HUD implemented (2026-10-12).** Replaced the local chat
+presentation with cyan/emerald glass panels, a spatial grid, bracketed message cards,
+a wide neural-core header and an Execute dock. Chat content is bounded at 1040px;
+the old 800px layout below is historical. Existing sessions, deletion, markdown/code
+copy, keyboard handlers, themes, Incognito isolation, silent behavior and HTTP → Unix
+IPC are retained. `#chat-input`, `#send-btn`, and `#chat-log` are real controls;
+`chat.js` maps its legacy internal lookup names to those IDs without rewriting the
+handlers. Native hotkey focus supports both new and legacy input IDs.
+
+A separate local `hud.js` renders a draggable projected 3D particle sphere and orbital
+rings, pauses when hidden, supports reduced motion, and leaves a CSS fallback if
+canvas is unavailable. No external fonts, runtime CDN, Three.js/Tailwind dependency,
+inline scripts, eval or CSP relaxation. Design-only mock conversations, hardware
+metrics, microphone actions and unsupported security claims are omitted.
+
+**Verified:** 69 focused Python tests (including temporary real Unix IPC), nine
+frontend Incognito race checks using the new IDs, and isolated headless Chrome checks
+for Execute, Enter, Shift+Enter, authenticated payloads, saved/private response rendering,
+theme switching, New Chat and six viewport widths (320–1440px) pass. No external page
+requests or JavaScript errors. Desktop/mobile and light/dark screenshots were visually
+reviewed; fixtures contain only synthetic messages. Tests do not invoke real LLM tools,
+audio or user chats. Browser screenshots are local ignored `build/hud-*.png` files.
+Rebuilt and ad-hoc signed `dist/Maximus.app`, installed it through the guarded
+installer at `/Applications/Maximus.app`, and verified installed UI bytes against
+source (including `hud.js`). Built and installed headless self-tests pass with
+silent=1 / tts=0 and the existing Unix socket configuration. The running client and
+daemon were not restarted; the installed native HUD appears on next client relaunch.
+Actual Cocoa visual acceptance remains pending; visual QA used isolated Chromium.
+Browser users can refresh immediately. README is updated. Next roadmap task remains
+configurable saved-session retention with separate durable-fact controls.
+
 
 **Network resiliency, Offline-First routing, native controls and icon deployed (2026-10-08).**
 Maximus **1.2.0** is rebuilt, ad-hoc signed, installed at `/Applications/Maximus.app`
@@ -1331,6 +2189,309 @@ Known caveats:
 
 ## Architecture Changes
 
+### Cross-phase acceptance and runtime fixes (2026-11-15)
+
+- `tests/test_e2e_full_audit.py` connects native speech, IPC, both memory stores, the
+  sandbox, graph, replay, industry packs and exports. `tests/check_e2e_deployed.py` and
+  `tests/check_audit_live_hud.js` verify the configured model and the installed services.
+  The browser and socket tests accept project-local temporary directories.
+- `core/ingestion.py` adds bounded on-demand finance and weather observations with
+  separate observed and received times. `LocalGraphMemory.traverse()` reads directed
+  multi-hop relationships from one point-in-time SQLite snapshot, including tombstones.
+- `utils/ipc.py` accepts validated aggregate swarm counters over the owner-only Unix
+  socket. `utils/tts.py` retires an idle speech worker after two seconds and keeps its
+  warm-worker retry behavior. `models/local_config.py` supplies the same model selection
+  to the daemon and probe from the environment, local `.env` or built-in default.
+
+### Phase 25: Autonomous Self-Optimization & Hyper-Refinement (2026-11-13)
+
+- `core/hardware.py`: bounded native probes, cached public thermal bridge, hysteretic policy and shared admission gate.
+- `core/swarm.py`: adaptive default live workers, unchanged custom/replay limits, bounded prompts and metadata-only telemetry.
+- `core/graph_memory.py`: automatic `snapshot()/prune()` budgets, temporal summaries/vectors and 32-entry transactional context cache; raw archive preserved.
+- `core/backtest.py`: protected graph signals, wide-input projection and explicit omission metadata before sandbox dispatch.
+- `ui/static/telemetry.js`, HUD scripts/CSS/template: bounded metrics, 256 reusable particles and a 48-point curve in the existing render lifecycle.
+- `tests/test_optimization.py`, `tests/test_optimization_frontend.js` and expanded HUD browser QA. No new package dependencies.
+
+### Phase 24: Commercial Core v1.0 packaging (2026-11-13)
+
+- `core/swarm_packs.py`: bounded (256 KiB) JSON loader for three allowed project-local
+  templates, strict schemas, unique IDs, immutable persona snapshots and SHA-256 identity.
+  256 explicit definitions per pack, grouped into finance, defense/resilience and supply
+  chain roles. `.gitignore` includes only these source templates under private `data/`.
+- `core/swarm.py`: additive explicit `load_pack()` and async `run_pack()`. Existing
+  scheduler/concurrency/deadline/cancellation behavior remains; tool-free ballots produce
+  weighted positions, coverage, ties and honest partial/failed status in RAM. Incognito
+  tagging prevents persistent export through the new API. Ordinary chat is unchanged.
+- `core/backtest.py`: optional pack mapping into validated `AgentSpec` reference strategies;
+  metadata recorded in reports. No role prose, new data access or model inference in replay.
+- `utils/export.py`: dict/envelope/JSON inputs; executive summaries, metric tables, role
+  assessments, timeline/scenario/credibility views and provenance. Finite-data validation,
+  source consistency checks, escaping, Incognito refusal, bounded input/output and atomic
+  mode-0600 publication below `data/exports/`. CLI supports Markdown, HTML or both.
+- HUD: restrained dark/light design, responsive status strip and separate three-metric
+  scenario panel. Compact number formatting and text-only DOM updates preserve CSP;
+  no new renderer, animation loop, data endpoint, microphone or chat action.
+- `tests/test_export_packs.py` plus `tests/check_export_browser.js`: malformed templates,
+  dynamic reload, 256-agent execution, tool denial, timeout/cancellation, replay wiring,
+  consensus integrity, safe report rendering, privacy/path guards and atomic failure.
+
+### Phase 23 extension: Nexus Branching, Swarm Evolution and Butterfly HUD (2026-11-13)
+
+- `ReplayEngine.inject_counterfactual()` queues immutable feature/graph interventions at
+  zero-based ticks or exact UTC timestamps, including future ticks in an active run.
+  Eight independent branches maximum; baseline graph forks isolate prior history and
+  speculative observations. Graph savepoints retain successful RAM ticks and undo failures.
+- `core/credibility.py`: temporal evidence ledger plus score aggregates. Confidence ×
+  credibility consensus uses only outcomes matured by run start and freezes them for the
+  run. Classification quality is correctness; regression quality is `1/(1+normalized error)`.
+  Score is `(1+quality_sum)/(2+samples)`. Baseline-only evidence is inserted idempotently
+  after successful inference, with publication failure rolling back its transaction.
+- `core/replay_telemetry.py`: validated bounded metrics, 60-second RAM snapshot, owned
+  mode-0600 socket client, 250 ms exchange deadline and graceful disable on failure.
+  `utils/ipc.py` handles replay publish/snapshot before any chat dispatch. No new listener.
+- `app/web_ui.py`: authenticated `/api/replay` uses the same bounded SSE transport as swarm.
+  `ui/static/replay.js` owns one visibility-aware stream; the existing HUD loop renders
+  normalized error through ring color/radius and exposes a compact ticker delta.
+- Schema-2 Evolution & Accuracy Reports retain baseline metrics/ordered forecasts and add
+  frozen weights, persona evolution, Nexus trajectories and baseline prediction deltas.
+  Scenario comparisons are historical references only; hypothetical outcomes are unknown.
+  `--inject TICK EVENT_JSON` and `--no-telemetry` expose the new CLI behavior.
+- No change to swarm scheduling, native sandbox policy, ingestion parsing, saved memory,
+  voice, assistant persona or tool dispatch. Existing uncommitted work is preserved.
+
+### Phase 23: Deterministic Backtesting & Replay Engine (2026-11-13)
+
+- `core/ingestion.py`: bounded project-local CSV/JSON feeds, explicit feature allowlist,
+  immutable scalar observations, separate targets and strictly later outcome availability,
+  canonical UTC microsecond ordering and duplicate-time rejection. Limits are 16 MiB /
+  10,000 rows; no network, watchers, source-file writes or full-dataset fitting.
+- `core/graph_memory.py`: separate `graph_versions` SQLite table with node/edge versions,
+  observed/available times, tombstones and temporal index. Filter availability before
+  picking latest versions; late corrections never overwrite historical snapshots.
+  SQLite backup freezes a consistent in-memory branch; temporal rewinds only on branches,
+  nested savepoints always roll back. No live write lock spans inference. Existing
+  non-graph databases are rejected; no conversation/fact schema changes.
+- `core/backtest.py`: `ReplayEngine.run()` projects one decision tick at a time; graph
+  baseline frozen once, prior outcomes revealed only on maturity, future timestamps
+  rejected in selected context, seeds derived from current tick/agent/configured seed.
+  It dispatches the existing swarm and validates ordered receipts. Failure/cancellation
+  drains all batch tasks, reaps owned children and discards speculative graph writes.
+  All predictions are frozen before scoring held-out outcomes. No partial success report.
+- `core/replay_agents.py`: fixed reference predictors (last, seeded mean, one-step trend,
+  majority and known graph signal), 256 logical agents by default, groups of 16 with two
+  sandbox processes active. No live model, arbitrary code, ambient clock or dataset paths
+  used by predictors. Same-runtime reproducibility; code/runtime/input hashes in reports.
+- `utils/sandbox.py`: optional validated project-local `workspace_root`; replay workspaces
+  use `build/replay-workers/`, input remains a RAM pipe. Default Phase 21 behavior stays
+  unchanged. Native isolation, memory monitoring, deadlines and tracked reaping persist.
+- Reports: private content-addressed directories under `data/reports/`; JSON plus escaped
+  Markdown publish atomically. Record all ordered forecasts, actuals, confidence-weighted
+  consensus/divergence, participation, coverage, MAE/RMSE/bias or accuracy/Brier/confusion.
+  Confidence is configured, not calibrated. 512 ticks, 40 KiB contexts, 16 MiB reports;
+  default 10 s/tick and 120 s/run. Availability labels must be truthful at ingestion.
+- `tests/test_backtest.py` and `tests/fixtures/backtest_synthetic.json`: synthetic temporal
+  leakage/perturbation, graph transactions/rewinds, 256-agent repeatability, scoring,
+  report paths, worker failure, deadlines, cancellation and real child-reaping checks.
+  26 new cases; 463 total tests and the installation/restart/IPC/native/privacy/HUD gates pass.
+
+### Phase 21: User-Space Sandboxed Agent Execution Mesh (2026-11-12)
+
+- `utils/sandbox.py`: async `SandboxManager.execute_python(code, timeout=10.0,
+  max_memory_mb=512)` returns stdout/stderr/exit_code/timed_out plus an error code when
+  unsuccessful. Two process slots shared across managers/event loops; 64 KiB code,
+  8 KiB per output stream, 32–512 MiB memory, 30 s maximum direct-call timeout. Bounded
+  nonblocking pipe I/O keeps input in RAM, including Incognito. The parent checks native
+  RSS/physical footprint every 10 ms and fails closed if monitoring is unavailable.
+- `utils/_sandbox_runner.py`: copied content-independent bootstrap, `-I -S -B` base
+  interpreter, allowlisted environment (including removal of macOS-injected encoding
+  state), hard CPU/descriptor/file/core limits and attempted memory rlimits. Seatbelt
+  denies host files, writes, network/Unix sockets, process creation/exec, other-process
+  signals and Mach services before code evaluation. Only stdlib/workspace/system-library
+  reads are permitted. Socket hooks are defense in depth, not a Python security boundary.
+  Explicit process-info/sysctl/IOKit/NVRAM denies cover operations that do not inherit
+  deny-default; a full-suite failure exposed this and a fake-credential peer regression
+  now checks native process-argument reads as well as file/socket/process restrictions.
+  Darwin memory rlimits can be rejected or advisory; mandatory external memory sampling
+  can overshoot between polls and is not a VM hard cap. Native Seatbelt is deprecated;
+  unavailable policy support or failed setup refuses execution without a weaker fallback.
+- `utils/processes.py`: additive `kill_and_reap()` kills the owned group, waits, and
+  removes reaped registry entries; the existing reaper retains any delayed exit.
+- `core/swarm.py`: strict JSON execute_python requests only, four calculations per run,
+  unchanged 256 task/two inference limits and six-second total deadline; reserves time
+  for structured timeout receipts. Exceptions become receipts without crashing the pool.
+  Bounded receipt formatting/aggregation never slices JSON. No saved context or host tools.
+- `core/assistant.py`: reconciles receipt exit status/errors and treats generated results
+  as untrusted fragment calculations, never evidence of a host action. Host action
+  verification, Chrome routing, history/persona and voice cancellation remain unchanged.
+- `tests/test_sandbox.py`: 25 real isolation, resource/cleanup and swarm receipt regressions;
+  full suite 437 passes, followed by signed installation, restart and Unix/native/HUD checks.
+  No model/audio/real chat requests, dependencies, schema changes or new background service.
+
+### Voice process-safety follow-up (2026-11-12)
+
+- `utils/voice_history.py`: safe progress notification contains consumer failures.
+- `utils/tts.py`: owned-group cleanup on wait errors and completed leaders; frozen
+  failure history, terminal state cleanup and the existing asynchronous child reaper.
+- `tests/test_voice_loop.py`: real non-audio child reaping, callback/wait failure and
+  exited-leader group regressions. Four additions, 28 voice-loop cases; focused 61 pass.
+- README records completed 412-test validation/deployment and the user's explicit
+  exceptions for test, installation and service runtime writes; no sudo was used.
+
+### Voice System Upgrade: Deep Male Voice & Loop Prevention Engine (2026-11-11)
+
+Follow-up review adds two worker/capture integration tests for runtime voice overrides
+and isolated energy spikes (24 voice-loop cases, 408 total). Runtime architecture is
+unchanged; silent deployment and native/Unix/HUD verification were repeated successfully.
+
+- `utils/tts.py`: cached installed-voice parser, `get_deep_male_voice()`, Tom default,
+  per-clause override resolution, atomic echo candidates, completion-timed recent memory
+  and `echo_guard_active()` for the 500 ms tail. `stop()` freezes progress and signals the
+  group without callbacks; the existing worker finalizes abandoned clauses.
+- `voice/stt.py`: optional single-argument `is_echo(transcript)` uses TTS context;
+  `decide_heard(..., speech_confirmed=False)` gates all playback controls on energy onset.
+  Capture-time recent clauses travel with the bounded decoder queue; speaker-only samples
+  skip Whisper. Baseline calibration excludes startup silence and survives pauses.
+- `utils/voice_history.py`: short-lock `SpokenProgress.freeze()`, terminal completion,
+  word-boundary validation and terminal clause callbacks preserve pre-interruption history.
+- `app/main.py`: wires the TTS tail guard into the existing listener and routes the
+  optional idle alert through the same guarded speaker. No response/tool,
+  persona, model, schema, dependency, HTTP, Unix socket or HUD lifecycle changes.
+- `tests/test_voice_loop.py`: unittest-discoverable synthetic inventory, feedback/control,
+  tail, capture-transition, delayed-decoder, onset/kill, callback and SQLite-prefix tests.
+  Existing voice-history and volume fixtures now isolate voice discovery and enforce
+  terminal progress semantics. README explains fallback, silence and measurement limits.
+
+### Phase 20: Custom Multi-Agent Swarm Orchestrator Engine (2026-11-01)
+
+New `core/swarm.py` provides `SwarmOrchestrator.run/analyze`, lossless bounded prompt
+chunking, native async local-model HTTP, and ephemeral telemetry snapshots. Existing
+`core/assistant.py` optionally gathers read-only notes before final reconciliation;
+core persona/system prompts and history limit are unchanged. `utils/ipc.py` accepts
+read-only `swarm_snapshot`; `app/web_ui.py` exposes token-protected SSE at
+`/api/sessions/{session_id}/swarm`. New `ui/static/swarm.js` manages the progress badge
+and stream lifecycle; template/CSS register it without changing WebGL code. No schema,
+new dependency, child process or persistent background worker was added. Tests add
+`test_swarm.py`, the requested `test_voice_auto.py`, and live badge coverage to the
+headless HUD fixture. Constants bound scheduling to 256 tasks, model concurrency to 2,
+and analysis to 6 seconds; normal transport deadlines remain unchanged.
+
+### Phase 19: Jarvis Ultra-Low Latency Voice Pipeline (2026-11-01)
+- `voice/stt.py`: `EnergyVAD`, `BargeGate`, independent capture/decode workers, bounded
+  audio queue, capture-time echo context, pinned/warmed MLX model and stale-decode guard.
+- `utils/tts.py`: optional SentenceStream fast start, condition/deque speaker queue,
+  synchronized worker creation, nonwaiting process-group kill and off-thread restore.
+- `app/main.py`: Daniel/Boss/Sire voice-only feedback before processing, nonwaiting
+  interruption, bounded speech queue and cancellation-aware `_ReplyVoice`.
+- `models/llm.py`: cancellation epochs and active response socket interruption;
+  `core/assistant.py`: voice-request epoch checks; `utils/tool_runtime.py`: interruptible
+  voice wait preserving the outstanding-operation slot. System prompts unchanged.
+- `utils/voice_history.py`: conservative ANSI word-progress parser, contiguous spoken
+  prefix tracker and coalescing background SQLite writer. `utils/memory.py` adds scoped
+  `update_voice_reply`; assistant/main bind exact reply IDs without saving unspoken text.
+  `tests/test_voice_history.py`: six progress/history tests, including a real non-audio
+  child fixture and interrupted row/session isolation.
+- `tests/test_voice_realtime.py`: 11 synthetic/isolated pipeline regressions;
+  `tests/test_responsiveness.py`: new endpoint contract; `tests/test_voice_loop.py`:
+  <50 ms guarded fake-process stop and asynchronous optional restore verification.
+- No new schema, dependency, HUD, IPC or app-scanner implementation changes.
+
+### Phase 18.5: Deep System Stabilization & Error Patching (2026-11-01)
+- `memory/db.py`: bounded `write_guard`, `write_connection`, operation-local connection
+  contract. `utils/memory.py` serializes initialization and all session mutations.
+- `memory/memory_manager.py`: shared fact-writer lock across bank instances and explicit
+  transactions; stable IDs, complete listing, forget/search semantics are retained.
+- `utils/ipc.py`: lifecycle/resource cleanup, shared `exchange`, deadline propagation,
+  validated session replies; `scripts/text_mode.py` reuses the transport.
+- New `utils/tool_runtime.py`: bounded context-preserving tool worker and JSON errors.
+  `core/assistant.py` guards dispatch/malformed model data, recognizes failure/pending
+  receipts, bounds only fact lookup input, and tolerates temporary fact-bank errors.
+- `utils/processes.py`: daemon child reaper, descendant-group retention and bounded
+  post-KILL reaping; `core/commands.py` no longer starts an untracked clear shell.
+- `app/desktop.py`: exception containment for page/error-view/bridge callbacks;
+  `app/main.py`: storage/service failure response; `core/daemon.py`: nonfatal retention
+  worker startup failure; `utils/network.py`: worker-start semaphore cleanup.
+- `tests/test_deep_stability.py`: 15 fault/concurrency/resource tests;
+  `tests/test_ui_app.py`: updated, fail-closed isolated CLI socket redirection.
+- No schema migration, new dependency, prompt/persona changes or HUD/scanner edits.
+
+### Phase 18: Configurable Retention and Fact Policy (2026-11-01)
+- `utils/memory.py`: `SESSION_RETENTION_DAYS`, `prune_old_sessions()` returning the
+  deleted-session count, plus durable `list_all_facts` / `forget_fact` facade helpers.
+- `memory/db.py`: compatibility pruning wrapper; existing foreign-key connection
+  enforcement retained. No schema/index changes or new dependencies.
+- `memory/memory_manager.py`: full fact inventory and parameterized ID/literal-keyword
+  deletion using the existing `facts.id` primary key. Search limit remains five facts.
+- `core/daemon.py`: `start_session_retention(response_lock)` schedules one daemon worker,
+  serializes against active turns and contains maintenance errors without private logs.
+- `app/main.py`: calls retention once after assistant/DB initialization on each startup
+  path; never per request, per session, or during Incognito handling.
+- `utils/tools.py`: both tool schemas/registrations, offline classification and shared
+  `PERSONAL_MEMORY_TOOLS` set. `core/assistant.py` uses that set for advertisement,
+  execution and result guards in Incognito; history remains `HISTORY_LIMIT = 6`.
+- `models/llm.py`: explicit durable-fact policy replaces proactive saving guidance.
+- `tests/test_retention.py`: 13 temporary-database/startup/privacy regression tests;
+  `tests/test_platform_media.py` includes the two added tools in its registry assertion.
+
+### Graceful Signal Shutdown and Thread Safety & Freeze Fix (2026-10-19)
+- `utils/lifecycle.py`: shared signal registration, idempotent bounded cleanup, daemon
+  sys.exit versus Cocoa-safe return, and 0.8-second last-resort process exit.
+- `core/daemon.py`: lifecycle installer used by the existing `app/main.py` entry point;
+  that file did not previously exist. Silent/voice/interactive startup register early.
+- `utils/processes.py`: tracked Popen/run compatibility layer, private process groups,
+  no new spawns during shutdown, shared TERM grace and surviving-helper KILL.
+- `utils/network.py`: bounded daemon HTTP workers, context-preserving deadline scope,
+  streaming socket interruption and a maximum of four in-flight workers.
+- `app/desktop.py`: asynchronous startup screen, daemon link/bridge workers, bounded
+  server stop and signal lifecycle, retaining window layout/CSP and backend separation.
+- `app/desktop_hotkey.py`: NSTerminateNow for OS requests, independent Cmd+Q routing,
+  explicit pynput daemon flag, nonblocking event-tap stop and common-mode signal timer.
+- `app/main.py`, `app/web_ui.py`: early shutdown registration, cancellation without
+  model-unload waits, prompt busy responses and daemon standalone web execution.
+- `models/llm.py`, `utils/mac_automation.py`: 15-second total HTTP limits (shorter
+  existing limits preserved); no changes to recovery retry conditions or routing.
+- `utils/ipc.py`, `scripts/text_mode.py`: shared 15-second bounded reads, response size
+  limit, accepted-client cap and active-connection close; existing protocol/path intact.
+- `utils/features.py`, `scripts/dev_watch.py`: optional zero-wait watcher stop.
+- Runtime subprocess callers now import the tracked subprocess compatibility layer.
+- `tests/test_stability.py` plus desktop/hotkey/UI fixtures cover deadlines, shutdown,
+  worker placement and native menu behavior. `tests/check_native_shutdown.py` is an
+  optional isolated real-Cocoa verification with no live-service operations.
+- `scripts/build_desktop_app.sh`: version 1.2.1 / build 20261019.1. No dependency or
+  database-schema change; HUD/JS/CSS/scanner/router behavior retained.
+
+### Supplied WebGL hologram integration (2026-10-14)
+- `ui/static/hud-scene.js`: adapted Stitch ANIMATION_8 geometry, GPU resize/render/
+  disposal factory, low-power context and bounded resolution.
+- `ui/static/hud.js`: single throttled lifecycle for the WebGL scene and prior Canvas
+  fallback, scoped drag, focus/visibility/motion handling and GPU-loss fallback.
+- `ui/static/vendor/`: unmodified Three.js r125 browser runtime, MIT license, source/
+  SHA-256 provenance and predeclaration shim for strict CSP. No new Python/npm package.
+- `ui/templates/chat.html`: ordered local deferred scripts and new scene container;
+  all existing IDs and chat controls remain intact.
+- `ui/static/chat.css`: compact 1000×800 header core, isolated paint/stacking, exact
+  dark/cyan/emerald colors and light-theme core contrast.
+- `app/desktop.py`: matching initial window background and frozen-asset checks.
+- `tests/test_hud_browser.js`: optional Playwright + installed Chrome regression with
+  temporary profile, synthetic replies, WebGL lifecycle/failure and control hit tests.
+- `tests/test_web_ui.py`: serves/checks all local runtime assets and scene container.
+- No database, IPC, API, chat-handler, hotkey, or native service lifecycle changes.
+
+
+### Local spatial HUD (2026-10-12)
+- `ui/templates/chat.html`: spatial header/ticker, existing sidebar controls, actual
+  `chat-log` history and `chat-input` / `send-btn` composer controls.
+- `ui/static/chat.css`: local cyan/emerald HUD, light palette, responsive glass panels,
+  right-aligned user cards, bracket accents and centered 1040px content measure.
+- `ui/static/hud.js`: isolated decorative Canvas 2D projection of a 3D point cloud,
+  orbital rings, pointer drag, theme observation and visibility/motion lifecycle.
+- `ui/static/chat.js`: only an additive ID compatibility lookup; chat handler bodies,
+  stale-view guards, authenticated API payloads and privacy behavior are unchanged.
+- `app/desktop_hotkey.py`: focus resolves the new chat input with legacy fallback.
+- `tests/test_web_ui.py` / `tests/test_incognito_frontend.js`: unique HUD controls,
+  local resources/strict CSP, and privacy races against actual new DOM IDs.
+- No backend, database schema, package dependency, or security-policy changes.
+
+
 ### Native controls, main-thread launcher and macOS icon (2026-10-08)
 
 - `app/desktop_hotkey.py` replaces deleted `app/menu_bar.py`: `DesktopController`,
@@ -1457,7 +2618,7 @@ Capabilities are imported into isolated module versions in the daemon. Each requ
 
 - `features/text_stats.py` → `text_stats`; scope `local`; Incognito allowed; source SHA-256 `1007d8e3b7b9547219cecfa2bd4bd5089cfde8cb1a82886f48cdaf7e570c5f81`.
 
-Last successful integration: 2026-10-08T14:48:41+00:00
+Last successful integration: 2026-12-03T15:16:57+00:00
 <!-- MAXIMUS_DYNAMIC_FEATURES_END -->
 
 ### Versioned capability imports, context-safe watcher and neutral persona (2026-10-07)
@@ -2334,13 +3495,60 @@ Phase 2 (SQLite memory):
 
 ## Next Immediate Step
 
-**Build configurable retention for saved sessions** with an explicit user-controlled
-policy, plus separate controls for durable personal facts. Preserve the in-process
+**After the November 15 audit**, measure native WKWebView frame pacing alongside actual
+14B inference concurrency under sustained load. Use versioned provider captures with
+separate historical training and evaluation windows for the subsequent accuracy benchmark.
+
+**Core v1.0 Feature Complete — Phase 24 verified:** 494 tests, signed installation,
+required assistant kickstart, native self-test, privacy/HUD and HTML layout checks pass.
+Live pack/replay acceptance and 11/11 telemetry packets pass; services remain silent.
+The November 15 pull adapters record observation and receipt times. Historical industry
+workload calibration remains open.
+
+**Current Phase 23 extension verified (November 13):** all 474 tests, signed installation,
+required assistant kickstart, native self-test, privacy and WebGL checks pass. Live replay
+published 11/11 socket metrics and authenticated SSE delivered the final snapshot.
+Next implement provenance-aware local ingestion with explicit information availability
+before evaluating real datasets; isolate synthetic training evidence from real runs.
+
+**Phase 23 verification (November 13):** all 463 tests, signed installation and kickstart
+passed in order. Silent 1/0/0, owned mode-0600 Unix telemetry, native self-test, 11 privacy
+checks and WebGL lifecycle checks pass. The synthetic 768-forecast JSON/Markdown report
+is saved locally and all replay workers/workspaces were reaped/removed.
+
+**Next build:** the Phase 22 local ingestion adapter with explicit observed/available times,
+source provenance and point-in-time graph retrieval; use its first real dataset to
+benchmark replay and extend the versioned predictor catalog. Do not feed future-derived
+features into replay or claim reference-agent confidence is empirically calibrated.
+Keep existing model concurrency, source privacy and silent defaults intact.
+
+**Current verification (November 12):** all 437 Python tests, signed desktop installation
+and assistant kickstart passed in order. Silent 1/0/0 service settings, owned mode-0600
+Unix telemetry, installed native self-test, 11 frontend privacy checks and headless
+WebGL lifecycle checks passed after deployment. Phase 21 adds 25 sandbox regressions.
+
+**Next: benchmark real-model Phase 20/21 calculation
+correctness, dispatch quality, cancellation and latency using fixed numeric fixtures.**
+Preserve the two-request inference cap and fail-closed sandbox boundary. Phase 22/24
+Data Engine is not implemented. Optional voice acceptance remains separate: keep
+background services silent. Measure wake-end-to-first-audible-speech latency,
+soft/intra-word pauses, energy-gated barge-in and the 500 ms echo tail in real room
+conditions, and native say highlighting versus the frozen pre-interruption prefix.
+The prefix policy omits the word in progress and falls back to completed clauses when
+progress is unsupported. Synthetic onset/kill tests do not establish hardware acoustic
+latency or true echo cancellation. Swarm tests also use synthetic workers; real-model
+speedup is not claimed. Preserve the two-request inference cap until hardware measurements
+justify changing it. Also complete native Cocoa HUD
+and restart/logout acceptance; do not automate an actual macOS restart. Reopen a retained
+native window when ready to load the freshly installed bundle; its daemon already runs
+the new backend. Scope the Data Engine phase separately before extending execution to data sources.
+
+Preserve the in-process
 feature watcher, per-request tool snapshots, documentation-before-publication barrier
 and neutral persona; new capabilities belong in `features/` with accurate scope/privacy.
 Do not reintroduce a feature-triggered launchctl restart. Preserve real-time app
 scanning, native-only desktop launches, app/site disambiguation, the additive system
-controls and the existing permanent master-volume lock when adding retention controls.
+controls and the existing permanent master-volume lock in future changes.
 Preserve the completed native
 desktop client, independent 8000/8001 listeners, and unconditional network-independent
 LaunchAgent restarts. Keep Applications/Desktop → Maximus, Dock reopen and the native application menu /
@@ -2351,13 +3559,12 @@ permission-aware listen-only shortcut. Only explicit complete quit unloads servi
 Rebuild `dist/Maximus.app` after desktop/backend/UI source changes, then run
 `scripts/install_desktop_app.sh` to update `/Applications/Maximus.app`;
 complete native visual acceptance when the user grants macOS screen/accessibility access.
-Keep the completed balanced
-UI/theme controls, the enforced 800px column, three-tier Chrome intent routing, safe
+Keep the spatial HUD, local particle core, theme controls, responsive 1040px chat measure, three-tier Chrome intent routing, safe
 backend YouTube video-ID extraction/direct watch links, direct-site resolution, and
 current-turn action verification; preserve RAM-only Incognito,
 rotating service logs, IPv4/socket recovery, the Chrome lock, creator identity, and silence.
 Keep strict saved-history/fact amnesia, frontend stale-view guards, and nonblocking
-log-lock recovery when adding retention controls.
+log-lock recovery in future changes.
 Keep exact 11-character ID boundaries and first-valid-result ordering when changing media lookup.
 Preserve explicit platform selection, native-search limits, and natural final replies
 with truthful failure handling and the empty-success fallback.
@@ -2388,6 +3595,10 @@ MAXIMUS/                        # workspace root
     ├── dist/Maximus.app/       # Generated standalone chat client, private runtime excluded
     ├── utils/memory.py         # Sessions/messages CRUD and legacy migration
     ├── core/assistant.py       # MaximusAssistant: commands → LLM + tool loop → SQLite
+    ├── core/swarm_packs.py     # Immutable industry pack loader (256 personas each)
+    ├── utils/export.py         # Private atomic Markdown/HTML executive reports
+    ├── data/personas/          # Three versioned industry templates; other data stays private
+    ├── data/exports/           # Generated private commercial reports, excluded from Git
     ├── core/commands.py        # Built-in commands (help, time, date, clear)
     ├── core/persona.py         # Neutral persona and conservative address cleanup
     ├── utils/features.py       # Versioned imports, pinned tools, atomic architecture inventory
@@ -2435,6 +3646,9 @@ MAXIMUS/                        # workspace root
 
 ## Milestones
 
+- [x] **Phase 25 — Autonomous Self-Optimization & Hyper-Refinement** (516 tests at release, 525 in the November 15 end-to-end audit, signed deployment and live telemetry verified).
+- [x] **Phase 24 — Commercial Export, Industry Swarm Packs & HUD Polish: Maximus Core v1.0 Feature Complete** (494 tests, signed install, silent restart and live acceptance verified).
+
 - [x] **Phase 1 — Core CLI assistant**: REPL loop, rule-based responses, built-in commands.
 - [x] **Phase 2 — SQLite Persistent Memory**
 - [x] **Phase 3 — Ollama LLM Integration**
@@ -2473,6 +3687,78 @@ MAXIMUS/                        # workspace root
       no private SQLite/fact storage, and frontend race isolation)
 
 ## Changelog
+
+- 2026-11-15 — Cross-phase audit passed all 525 tests and all six terminal gates. Added
+  the missing pull and graph traversal paths, aggregate swarm publication, shared model
+  configuration and idle speech-worker retirement. Recorded the installed app's RAM,
+  interruption timing, socket-to-HUD delivery and final process hygiene above.
+
+- 2026-11-13 — Phase 25: adaptive resource admission, bounded temporal graph compression,
+  256-agent particles and cubic divergence telemetry. All 516 tests, signed installation
+  and the required assistant restart passed.
+
+- 2026-11-13 — Phase 24 / Maximus Core v1.0 Feature Complete: three 256-agent industry
+  packs, dynamic live/replay configuration, safe executive Markdown/HTML export and
+  polished telemetry HUD. All 494 tests, signed install, required kickstart, native,
+  privacy, WebGL and export rendering checks pass. Verified 256-agent pack/replay exports,
+  11/11 socket metrics and authenticated SSE; services silent 1/0/0. No sudo.
+
+- 2026-11-13 — Phase 23 extension: deterministic Nexus branches, temporal credibility
+  ledger, baseline-only evolution, Evolution & Accuracy Reports and live Butterfly HUD
+  telemetry. All 474 tests (37 replay cases), signed install, required kickstart, native,
+  privacy and WebGL checks pass. Verified 11/11 live metric packets and authenticated SSE;
+  demo evidence is separate, worker workspaces empty, services silent 1/0/0. No sudo.
+
+- 2026-11-13 — Phase 23: Deterministic Backtesting & Replay Engine. Added the missing local
+  ingestion/temporal graph prerequisites, isolated deterministic reference-agent replay,
+  rollback and atomic local accuracy reports. All 463 tests (26 new replay cases), signed
+  installation, kickstart and silent IPC/native/privacy/HUD checks pass. Generated the
+  final three-tick/256-agent report; no new dependency, model request, audible output or sudo.
+
+- 2026-11-12 — Phase 21: User-Space Sandboxed Agent Execution Mesh. Added disposable,
+  monitored Python workers with mandatory native restrictions, RAM-only inputs, owned
+  SIGKILL/reaping and structured swarm receipts. Fixed native process-inspection policy
+  after a failing escape probe; 25 new cases, 437 total tests pass. Required full-suite →
+  signed app install → kickstart sequence succeeded, followed by silent IPC/native,
+  frontend privacy and WebGL checks. No sudo, Docker, new package or schema change.
+- 2026-11-12 — Voice process-safety review: contain progress callback failures, kill
+  owned groups on wait failures/leader exit, and verify child reaping with silent fixtures.
+  All 412 tests pass; signed native installation and silent assistant restart completed.
+  Unix/native/HUD/privacy checks pass. The user resolved project-only write conflicts by
+  allowing necessary test/install/runtime files; no sudo was used.
+
+- 2026-11-11 — Follow-up voice review: added queued-clause runtime override and
+  isolated-energy-spike regressions. All 408 tests passed; repeated native installation,
+  assistant kickstart, silent Unix telemetry, native self-test and HUD/privacy checks.
+  Runtime implementation and 16 protected source hashes remain unchanged.
+
+- 2026-11-11 — Voice System Upgrade: Deep Male Voice & Loop Prevention Engine.
+  Added lazy Tom/installed-male fallback and dynamic overrides, 500 ms playback-tail
+  guarding, onset-required controls, capture-time echo snapshots and frozen word-prefix
+  history. All 406 regressions, 11 frontend checks, 168 trigger cases, fake-voice checks,
+  headless HUD and installed self-test pass. Signed native app installed; restored and
+  kickstarted the silent assistant; owned Unix telemetry verified. Protected memory,
+  swarm, persona/assistant, IPC, Chrome and HUD sources unchanged. Native acoustic
+  acceptance remains optional; Phase 21/22/24 components were absent from this checkout.
+
+- 2026-10-19 — Graceful Signal Shutdown and Thread Safety & Freeze Fix: bounded
+  signal/Cocoa termination, tracked subprocess groups, nonblocking native startup,
+  daemon workers, strict HTTP/IPC deadlines and busy/backpressure handling. Preserved
+  native HUD, Unix protocol/path, scanner, Offline-First routing and privacy. Native
+  signal tests caught and fixed SystemExit crossing PyObjC; signed 1.2.1 installed,
+  315 Python/nine frontend/native termination checks pass. Live sessions remain intact.
+
+- 2026-10-14 — Integrated the supplied Three.js particle/nucleus/ring/satellite scene
+  into the compact native HUD header. Bundled pinned runtime/license and CSP shim;
+  added bounded rendering, scoped pointer input and GPU-failure fallback. Preserved
+  every existing DOM ID, chat handler and HTTP/Unix IPC path. Browser rendering,
+  fallback, responsive layout and privacy regressions pass; README/save state updated.
+
+- 2026-10-12 — Adapted supplied Stitch design into the local spatial HUD. Preserved
+  chat handlers/transport and strict Incognito; added public control-ID compatibility,
+  native focus fallback and dependency-free decorative 3D projection. 69 focused
+  Python tests, nine frontend race checks and isolated responsive browser checks pass.
+  Updated README and save state; retained the existing dynamic-feature timestamp.
 
 - 2026-10-08 — Deployed bounded Ollama auto-revive and Offline-First routing, including
   native-first legacy opener gates. Restored traffic lights/Dock access, removed rumps,

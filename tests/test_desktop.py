@@ -28,7 +28,7 @@ def local_get(url, headers=None):
 
 class DesktopServerTests(unittest.TestCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory(dir="/tmp")
+        directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.directory = Path(directory.name)
         db_patch = patch.object(db, "DB_PATH", self.directory / "desktop-test.db")
@@ -198,12 +198,19 @@ class DesktopServerTests(unittest.TestCase):
 
 class DesktopWindowTests(unittest.TestCase):
     def setUp(self):
+        instance = patch.object(desktop, "DesktopInstance")
+        self.instance_factory = instance.start()
+        self.addCleanup(instance.stop)
+        self.instance_factory.return_value.acquire.return_value = True
         services = patch.object(desktop, "DesktopServices")
         self.services_factory = services.start()
         self.addCleanup(services.stop)
         controller = patch.object(desktop, "DesktopController")
         self.controller_factory = controller.start()
         self.addCleanup(controller.stop)
+        cleanup = patch.object(desktop.subprocess, "terminate_children")
+        cleanup.start()
+        self.addCleanup(cleanup.stop)
 
     def mocked_window(self, failure=None):
         calls = []
@@ -225,7 +232,15 @@ class DesktopWindowTests(unittest.TestCase):
                       before_show=LoadedEvent(False), shown=LoadedEvent(False),
                       closing=LoadedEvent(False)))
         backend = Mock(url="http://127.0.0.1:8765")
-        backend.start.side_effect = lambda: calls.append("server_start")
+        navigated = threading.Event()
+        injected = threading.Event()
+        def server_start():
+            self.assertIsNot(threading.current_thread(), threading.main_thread())
+            self.assertTrue(threading.current_thread().daemon)
+            calls.append("server_start")
+        backend.start.side_effect = server_start
+        window.load_url.side_effect = lambda *_: navigated.set()
+        window.run_js.side_effect = lambda *_: injected.set()
         backend.stop.side_effect = lambda: calls.append("server_stop")
         fake_webview = types.ModuleType("webview")
         fake_webview.settings = {}
@@ -243,8 +258,13 @@ class DesktopWindowTests(unittest.TestCase):
             calls.append("gui_start")
             for handler in window.events.before_show.handlers:
                 handler()
+            self.assertTrue(navigated.wait(2))
             for handler in handlers:
                 handler()
+            self.assertTrue(injected.wait(2))
+            for thread in threading.enumerate():
+                if thread.name == "maximus-desktop-links":
+                    thread.join(2)
             if failure:
                 raise failure
 
@@ -252,7 +272,7 @@ class DesktopWindowTests(unittest.TestCase):
         fake_webview.start = Mock(side_effect=gui_start)
         return calls, window, backend, fake_webview
 
-    def test_server_ready_before_native_window_and_main_thread_gui(self):
+    def test_window_starts_before_server_and_network_work_is_off_main_thread(self):
         calls, window, backend, fake_webview = self.mocked_window()
         root = Path("/tmp/maximus-desktop-runtime")
         with patch.object(desktop, "configure_runtime", return_value=root), \
@@ -260,13 +280,15 @@ class DesktopWindowTests(unittest.TestCase):
                 patch("utils.logging_config.setup_service_logging") as logging_setup, \
                 patch.dict(sys.modules, {"webview": fake_webview}):
             desktop.run_desktop(8765)
-        self.assertEqual(calls, ["server_start", "create_window", "attach_links", "gui_start", "server_stop"])
+        self.assertEqual(calls, ["create_window", "attach_links", "gui_start", "server_start", "server_stop"])
         factory.assert_called_once_with(8765)
         logging_setup.assert_called_once_with("web", root=root)
         args, kwargs = fake_webview.create_window.call_args
-        self.assertEqual(args, ("Maximus", "http://127.0.0.1:8765"))
+        self.assertEqual(args, ("Maximus",))
+        self.assertEqual(kwargs["html"], desktop.STARTUP_HTML)
+        window.load_url.assert_called_once_with("http://127.0.0.1:8765")
         self.assertEqual((kwargs["width"], kwargs["height"], kwargs["frameless"]), (1000, 800, False))
-        self.assertTrue(kwargs["on_top"])
+        self.assertFalse(kwargs["on_top"])
         self.assertFalse(kwargs["easy_drag"])
         self.assertFalse(kwargs["zoomable"])
         self.assertIsInstance(kwargs["js_api"], desktop.DesktopLinks)
@@ -290,6 +312,20 @@ class DesktopWindowTests(unittest.TestCase):
         self.assertEqual(window.events.shown.handlers, [])
         self.controller_factory.return_value.stop.assert_called_once()
         backend.stop.assert_called_once()
+        self.instance_factory.return_value.close.assert_called_once_with()
+
+    def test_duplicate_launch_summons_before_runtime_services_or_gui_initialization(self):
+        instance = self.instance_factory.return_value
+        instance.acquire.return_value = False
+        with patch.object(desktop, "configure_runtime") as runtime, \
+                patch.object(desktop, "DesktopServer") as backend:
+            desktop.run_desktop()
+        instance.summon.assert_called_once_with()
+        instance.close.assert_called_once_with()
+        runtime.assert_not_called()
+        backend.assert_not_called()
+        self.services_factory.assert_not_called()
+        self.controller_factory.assert_not_called()
 
     def test_gui_exception_always_stops_owned_backend(self):
         calls, _window, backend, fake_webview = self.mocked_window(RuntimeError("GUI initialization failed"))
@@ -338,8 +374,14 @@ class DesktopLinksAndRuntimeTests(unittest.TestCase):
         cwd = os.getcwd()
         self.addCleanup(os.chdir, cwd)
 
+    def wait_for_link(self):
+        for thread in threading.enumerate():
+            if thread.name == "maximus-desktop-link":
+                self.assertTrue(thread.daemon)
+                thread.join(1)
+
     def test_launcher_changes_to_validated_root_before_ui_and_worker_imports(self):
-        with tempfile.TemporaryDirectory(dir="/tmp") as directory, \
+        with tempfile.TemporaryDirectory() as directory, \
                 patch.object(sys, "frozen", True, create=True), \
                 patch.dict(os.environ, {"MAXIMUS_PROJECT_ROOT": directory}), \
                 patch.object(db, "PROJECT_ROOT"), patch.object(db, "DB_PATH"):
@@ -351,6 +393,7 @@ class DesktopLinksAndRuntimeTests(unittest.TestCase):
         link = "https://example.com/watch?q=a%20b&v=123"
         with patch.object(desktop.subprocess, "run") as launch:
             self.assertTrue(desktop.DesktopLinks().open_external(link))
+            self.wait_for_link()
         launch.assert_called_once_with(["/usr/bin/open", "-a", "Google Chrome", link],
                                        check=True, capture_output=True, timeout=10)
 
@@ -369,10 +412,11 @@ class DesktopLinksAndRuntimeTests(unittest.TestCase):
         for failure in failures:
             with self.subTest(failure=type(failure)), patch.object(desktop.subprocess, "run", side_effect=failure), \
                     patch.object(desktop.LOG, "warning"):
-                self.assertFalse(desktop.DesktopLinks().open_external("https://example.com"))
+                self.assertTrue(desktop.DesktopLinks().open_external("https://example.com"))
+                self.wait_for_link()
 
     def test_frozen_runtime_keeps_private_database_outside_bundle_and_forces_silence(self):
-        with tempfile.TemporaryDirectory(dir="/tmp") as directory, \
+        with tempfile.TemporaryDirectory() as directory, \
                 patch.object(sys, "frozen", True, create=True), \
                 patch.dict(os.environ, {"MAXIMUS_PROJECT_ROOT": directory, "MAXIMUS_SILENT": "0", "MAXIMUS_TTS": "1", "MAXIMUS_DUCK": "1"}), \
                 patch.object(db, "PROJECT_ROOT"), patch.object(db, "DB_PATH"), \

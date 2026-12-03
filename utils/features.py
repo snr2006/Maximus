@@ -38,6 +38,7 @@ class Capability:
     handler: Callable
     scope: str
     incognito_safe: bool
+    risk_level: str = 'mutating'
 
     @property
     def name(self):
@@ -125,9 +126,12 @@ class FeatureManager:
             signature.bind(**{key: None for key in properties})
             signature.bind(**{key: None for key in required})
             json.dumps(parameters, allow_nan=False)
+            from utils.dispatch_gate import check_schema, RiskLevel
+            check_schema(parameters)
+            risk = RiskLevel(feature.get('risk_level', 'mutating')).value
             schema = {"type": "function", "function": {"name": function_name,
                 "description": description.strip(), "parameters": copy.deepcopy(parameters)}}
-            return Capability(path.name, digest, schema, handler, scope, private)
+            return Capability(path.name, digest, schema, handler, scope, private, risk)
         finally:
             sys.modules.pop(name, None)
 
@@ -240,8 +244,8 @@ def start_feature_runtime():
     return _watcher
 
 
-def stop_feature_runtime():
+def stop_feature_runtime(timeout=2):
     global _watcher
     if _watcher is not None:
-        _watcher.stop()
+        _watcher.stop(timeout=timeout)
         _watcher = None

@@ -113,3 +113,4 @@ if ! /usr/bin/codesign --verify --deep --strict "${TARGET_APP}"; then
 fi
 printf 'Installed native app: %s\n' "${TARGET_APP}"
 printf 'Launch: open "%s"\n' "${TARGET_APP}"
+printf '%s\n' 'After finishing active chats, Quit Completely and reopen to load the update.'

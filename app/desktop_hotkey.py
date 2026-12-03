@@ -7,7 +7,7 @@ import time
 
 LOG = logging.getLogger("maximus.desktop")
 HOTKEY_LABEL = "Cmd + Option + M"
-FOCUS_INPUT = "document.getElementById('input')?.focus({preventScroll: true});"
+FOCUS_INPUT = "(document.getElementById('chat-input') || document.getElementById('input'))?.focus({preventScroll: true});"
 
 
 class SummonChord:
@@ -54,6 +54,9 @@ class DesktopController:
         self.busy = False
         self.started = False
         self.stopped = False
+        self.shutdown = None
+        self.refresh_signals = None
+        self.show_requested = None
 
     def start(self):
         self.platform.dispatch(self._start)
@@ -74,6 +77,14 @@ class DesktopController:
         self.platform.show()
         # Focus without an eval wrapper or blocking the Cocoa loop.
         if self.window.events.loaded.is_set():
+            self.platform.focus_input()
+
+    def focus_if_active(self):
+        self.platform.dispatch(self._focus_if_active)
+
+    def _focus_if_active(self):
+        if (self.started and not self.quitting and not self.stopped
+                and self.platform.focused() and self.window.events.loaded.is_set()):
             self.platform.focus_input()
 
     def hide(self, *_):
@@ -105,6 +116,18 @@ class DesktopController:
 
     def quit_completely(self, *_):
         self._service_action(self.services.stop_all, True)
+
+    def terminate(self):
+        # Cocoa uses this for logout/restart as well as native application quit.
+        # Never cancel termination or wait for launchctl/KeepAlive bootout here.
+        self.quitting = True
+        if self.shutdown is not None:
+            self.shutdown()
+
+    def close_for_shutdown(self):
+        self.quitting = True
+        self.stop()
+        self.window.destroy()
 
     def _service_action(self, operation, quit_after):
         if self.busy or self.quitting or self.stopped:
@@ -195,6 +218,7 @@ class HotkeyMonitor:
                 on_press=lambda key, injected=False: None if injected else chord.update(key, True),
                 on_release=lambda key, injected=False: None if injected else chord.update(key, False),
                 suppress=False)
+            listener.daemon = True
             self.listener = listener
             if self.stopped.is_set():
                 self._stop_listener()
@@ -219,7 +243,13 @@ class HotkeyMonitor:
 
     def stop(self):
         self.stopped.set()
-        self._stop_listener()
+        # The supervisor may hold this lock while starting a native event tap.
+        # It observes stopped and cleans up itself; Cocoa must never wait for it.
+        if self.lock.acquire(blocking=False):
+            try:
+                self._stop_listener()
+            finally:
+                self.lock.release()
         # Never join an event-tap thread from the Cocoa event loop.
 
 
@@ -228,9 +258,12 @@ def application_callbacks(app, controller):
     original = app.delegate()
 
     class MaximusApplicationDelegate(type(original)):
-        def applicationShouldTerminate_(self, sender):
+        def maximusQuit_(self, sender):
             controller.quit_completely()
-            return 0  # Cancel now; the worker closes the retained window on success.
+
+        def applicationShouldTerminate_(self, sender):
+            controller.terminate()
+            return 1  # NSTerminateNow: macOS logout/restart must never be vetoed.
 
         def applicationShouldHandleReopen_hasVisibleWindows_(self, sender, visible):
             controller.show()
@@ -250,6 +283,10 @@ class CocoaWindow:
         self.original_delegate = None
         self.delegate = None
         self.hotkey = HotkeyMonitor(controller.toggle)
+        self.signal_timer = None
+        self.quit_item = None
+        self.bound_menu = None
+        self.signals_refreshed = False
 
     def dispatch(self, callback):
         from PyObjCTools import AppHelper
@@ -269,11 +306,45 @@ class CocoaWindow:
             if button is not None:
                 button.setHidden_(False)
         self.original_delegate, self.delegate = application_callbacks(self.app, self.controller)
+        # Give Python regular bytecode opportunities while Cocoa owns the native
+        # run loop, so SIGTERM/SIGHUP do not wait for a mouse/key event to arrive.
+        from Foundation import NSTimer, NSRunLoop, NSRunLoopCommonModes
+        self.signal_timer = NSTimer.scheduledTimerWithTimeInterval_repeats_block_(
+            0.1, True, self._tick)
+        NSRunLoop.mainRunLoop().addTimer_forMode_(self.signal_timer, NSRunLoopCommonModes)
         try:
             self.hotkey.start()
         except Exception as error:
             LOG.warning("Global shortcut worker unavailable (%s)", type(error).__name__)
         LOG.info("Maximus native controls installed; pywebview owns the main Cocoa loop")
+
+    def _tick(self, _timer):
+        pending = self.controller.show_requested
+        if pending is not None and pending.is_set():
+            pending.clear()
+            self.controller.show()
+        if not self.signals_refreshed:
+            # pywebview installs its own Mach SIGINT handler after before_show.
+            # Restore our handlers once its loop is running. The common-mode timer
+            # services Python signals even while a native menu is being tracked.
+            if self.controller.refresh_signals is not None:
+                self.controller.refresh_signals()
+            self.signals_refreshed = True
+        menu = self.app.mainMenu()
+        if menu is None or menu == self.bound_menu:
+            return
+        self.bound_menu = menu
+        # Menus are created/replaced by pywebview after before_show/on activation.
+        # Keep user Cmd+Q separate from OS termination, including after a reopen.
+        for menu_item in menu.itemArray():
+            submenu = menu_item.submenu()
+            if submenu is None:
+                continue
+            for item in submenu.itemArray():
+                if item.keyEquivalent() == "q" and item.action() == "terminate:":
+                    self.quit_item = (item, item.target(), item.action())
+                    item.setTarget_(self.delegate)
+                    item.setAction_("maximusQuit:")
 
     def show(self):
         native = self.controller.window.native
@@ -281,7 +352,6 @@ class CocoaWindow:
             native.deminiaturize_(None)
         self.app.activateIgnoringOtherApps_(True)
         native.makeKeyAndOrderFront_(None)
-        native.orderFrontRegardless()
 
     def hide(self):
         self.controller.window.native.orderOut_(None)
@@ -292,12 +362,21 @@ class CocoaWindow:
 
     def focused(self):
         native = self.controller.window.native
-        return bool(native.isVisible() and native.isKeyWindow() and self.app.isActive())
+        return bool(not native.isMiniaturized() and native.isVisible()
+                    and native.isKeyWindow() and self.app.isActive())
 
     def status(self, text):
         LOG.info("Desktop service status: %s", text)
 
     def remove(self):
+        if self.signal_timer is not None:
+            self.signal_timer.invalidate()
+            self.signal_timer = None
+        if self.quit_item is not None:
+            item, target, action = self.quit_item
+            item.setTarget_(target)
+            item.setAction_(action)
+            self.quit_item = None
         self.hotkey.stop()
         if self.app is not None and self.delegate is not None:
             if self.app.delegate() is self.delegate:

@@ -88,9 +88,10 @@ class VolumeLockTests(unittest.TestCase):
 
                     with patch.object(mac_automation, "_osascript", side_effect=media) as script, \
                          patch.object(tts.Speaker, "available", return_value=True), \
+                         patch.object(tts, "get_deep_male_voice", return_value="Tom"), \
                          patch.object(tts.subprocess, "Popen", side_effect=launch) as popen, \
                          patch.object(tts, "_kill_say", side_effect=lambda _: finished.set()):
-                        speaker = tts.Speaker(enabled=True, duck_enabled=duck_enabled, audio_device=None)
+                        speaker = tts.Speaker(voice="Tom", enabled=True, duck_enabled=duck_enabled, audio_device=None)
                         try:
                             speaker.speak("Sire, the volume stays as you set it.")
                             self.assertTrue(started.wait(2))

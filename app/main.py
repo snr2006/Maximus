@@ -1,9 +1,13 @@
 import os
+import collections
+import statistics
 import queue
-import subprocess
+import sqlite3
+from utils import processes as subprocess
 import sys
 import threading
 import time
+from contextlib import suppress
 from enum import Enum
 
 # Match the daemon wrapper and standalone TTS defaults before importing the voice stack.
@@ -19,13 +23,18 @@ from models.llm import (
     GenerationCancelled,
     cancel_generation_flag,
     clear_cancellation,
+    cancellation_epoch,
+    generation_cancelled,
+    is_generating,
     request_cancellation,
     unload_model,
 )
 from utils.ipc import TextIpcServer
 from utils import tts
+from utils.voice_history import SpeechTurn
 from utils.logging_config import setup_service_logging
 from utils.features import start_feature_runtime, stop_feature_runtime
+from core.daemon import install_shutdown, claim_instance, start_session_retention
 from voice.stt import ACTIVATE, DEACTIVATE, MUTE, classify_trigger, resolve_whisper_repo
 
 
@@ -34,7 +43,8 @@ WARNING_GRACE_PERIOD_SECONDS = 60
 ENABLE_VOICE_ALERT = False
 IDLE_CHECK_INTERVAL_SECONDS = 30
 
-ACTIVATION_REPLY = "Ready to help."
+ACTIVATION_REPLY = "At your service, Sire."
+VOICE_ACKNOWLEDGEMENT = "On it, Boss."
 DEEP_SLEEP_REPLY = "Entering background standby."
 MUTE_REPLY = "Microphone completely disabled."
 
@@ -63,10 +73,26 @@ _idle_released = False
 _activity_lock = threading.Lock()
 
 # Set by start_voice() so deep_sleep() can discard speech captured before sleeping.
-_speech_queue: "queue.Queue[str] | None" = None
+_speech_queue: "queue.Queue[str | None] | None" = None
 _voice_listener = None
 _ipc_server: TextIpcServer | None = None
 _response_lock = threading.Lock()
+_shutdown = None
+
+
+def _cleanup_runtime():
+    from core.swarm_jobs import JOBS
+    JOBS.close()
+    from memory.graph_context import close_context
+    close_context()
+    # Never wait for generation, HTTP unload, or a response lock on OS shutdown.
+    cancel_generation_flag.set()
+    if _ipc_server is not None:
+        _ipc_server.stop(timeout=0)
+    if _voice_listener is not None:
+        _voice_listener.stop()
+    tts.close_playback_reference()
+    stop_feature_runtime(timeout=0)
 
 
 def _drain_speech() -> None:
@@ -176,10 +202,32 @@ def hard_mute() -> None:
     )
 
 
-def interrupt_speech() -> None:
-    """True barge-in: abandon the in-flight reply and kill `say` this instant."""
-    request_cancellation()
+_barge_times = collections.deque(maxlen=256)
+
+
+def trigger_barge_in(onset_ns):
+    """Invalidate all old chunks and signal the transport and playback without waiting."""
+    request_cancellation(wait_seconds=0)
+    abort = time.monotonic_ns()
     tts.stop()
+    stopped = time.monotonic_ns()
+    _drain_speech()
+    _barge_times.append({'onset_to_playback_stop_ms': (stopped - onset_ns) / 1e6,
+                         'onset_to_generation_abort_ms': (abort - onset_ns) / 1e6,
+                         'total_barge_in_ms': (max(abort, stopped) - onset_ns) / 1e6})
+
+
+def get_barge_in_stats():
+    samples = tuple(_barge_times)
+    values = sorted(item['total_barge_in_ms'] for item in samples)
+    return {'count': len(samples), 'last': dict(samples[-1]) if samples else None,
+            'p50': statistics.median(values) if values else None,
+            'p95': values[(len(values)*95+99)//100-1] if values else None,
+            'max': values[-1] if values else None}
+
+
+def interrupt_speech() -> None:
+    trigger_barge_in(time.monotonic_ns())
 
 
 def _announce(reply: str) -> None:
@@ -220,11 +268,9 @@ def _warn_and_wait() -> bool:
     warned_at = time.monotonic()
 
     if ENABLE_VOICE_ALERT and not SILENT_MODE:
-        subprocess.run(
-            tts.build_say_command(
-                "Maximus is idle. Shutting down in "
-                f"{WARNING_GRACE_PERIOD_SECONDS} seconds unless resumed."
-            )
+        tts.speak(
+            "Maximus is idle. Shutting down in "
+            f"{WARNING_GRACE_PERIOD_SECONDS} seconds unless resumed."
         )
 
     while time.monotonic() - warned_at < WARNING_GRACE_PERIOD_SECONDS:
@@ -280,45 +326,73 @@ class _ReplyVoice:
     keeps a little lookahead so short honorifics stay with the surrounding clause.
     """
 
-    def __init__(self) -> None:
-        self._sentences = tts.SentenceStream()
+    def __init__(self, fast_start: bool = False, track_history: bool = False) -> None:
+        self._sentences = tts.SentenceStream(fast_start=fast_start)
+        self._epoch = cancellation_epoch()
+        self.history = SpeechTurn() if track_history else None
+
+    def acknowledge(self):
+        for sentence in self._sentences.feed(VOICE_ACKNOWLEDGEMENT + " "):
+            tts.speak(sentence)  # Conversational padding is not saved as answer content.
+
+    def _speak(self, sentence):
+        if self.history is None:
+            tts.speak(sentence)
+            return
+        spoken = tts.speakable(sentence)
+        progress = self.history.clause(spoken)
+        if not tts.speak(spoken, on_progress=progress):
+            progress(0, True)
 
     def feed(self, fragment: str) -> None:
         # The listener thread may have cancelled between chunks. Checking here as well
         # as in query_ollama closes the gap where a sentence completes just as the user
         # says "shut down" and would otherwise still be queued.
-        if cancel_generation_flag.is_set():
+        if generation_cancelled(self._epoch):
             return
         for sentence in self._sentences.feed(fragment):
-            tts.speak(sentence)
+            self._speak(sentence)
 
     def finish(self) -> None:
         """Speak the trailing text, for replies not ending in punctuation."""
-        if cancel_generation_flag.is_set():
-            return
-        for sentence in self._sentences.flush():
-            tts.speak(sentence)
+        if not generation_cancelled(self._epoch):
+            for sentence in self._sentences.flush():
+                self._speak(sentence)
+        if self.history is not None:
+            self.history.seal()
 
 
 def _respond(assistant: MaximusAssistant, text: str, source: str = "voice",
              session_id: str | None = None, *, incognito: bool = False,
-             history: list[dict] | None = None) -> str | None:
+             history: list[dict] | None = None, **data_options) -> str | None:
     """Process one request; text requests are deliberately never sent to TTS."""
-    with _response_lock:
+    if not _response_lock.acquire(blocking=False):
+        return "Maximus is busy with another request. Please try again when it finishes."
+    # Admission only. A simulation never owns the global turn/retention lock.
+    _response_lock.release()
+    try:
+        if _shutdown is not None and _shutdown.stopping:
+            return "Maximus is shutting down."
         mark_activity()
-        if source == "text":
-            # A previous microphone mute/sleep cancelled a voice generation. Text IPC
-            # is independent and must work while the microphone is disabled.
-            clear_cancellation()
-        voice = _ReplyVoice() if source != "text" and not SILENT_MODE and tts.available() else None
+        # Each accepted turn gets a fresh cancellation flag. Older generations
+        # retain their epoch and cannot resume after this flag is cleared.
+        clear_cancellation()
+        voice = _ReplyVoice(fast_start=True, track_history=not incognito) if source != "text" and not SILENT_MODE and tts.available() else None
+        if voice is not None:
+            voice.acknowledge()
 
         try:
             options = {"incognito": True, "history": history} if incognito else {}
+            options.update(data_options)
+            if voice is not None and voice.history is not None:
+                options["on_reply_saved"] = voice.history.bind
             reply = assistant.process_input(text, on_text=voice.feed if voice else None,
                                             session_id=session_id, modality=source, **options)
         except GenerationCancelled:
             # Deep sleep or hard mute cancelled this request on the listener thread.
             return "Request cancelled." if source == "text" else None
+        except (sqlite3.Error, OSError):
+            return "Local storage or a system service is unavailable. The request was not retried; an action may already have completed."
 
         if voice is not None:
             voice.finish()
@@ -328,6 +402,8 @@ def _respond(assistant: MaximusAssistant, text: str, source: str = "voice",
 
         mark_activity()
         return reply
+    finally:
+        mark_activity()
 
 
 def _enable_microphone() -> str:
@@ -351,12 +427,12 @@ def _enable_microphone() -> str:
 
 
 def _handle_daemon_text(assistant: MaximusAssistant, text: str, session_id: str | None = None,
-                        *, incognito: bool = False, history: list[dict] | None = None) -> str:
+                        *, incognito: bool = False, history: list[dict] | None = None, **data_options) -> str:
     normalized = " ".join(text.lower().split())
     if session_id is None and normalized in {"enable microphone", "enable mic", "start listening"}:
         return _enable_microphone()
     return _respond(assistant, text, source="text", session_id=session_id,
-                    incognito=incognito, history=history) or "(no response)"
+                    incognito=incognito, history=history, **data_options) or "(no response)"
 
 
 def _banner(mode: str) -> None:
@@ -382,6 +458,7 @@ def _banner(mode: str) -> None:
 
 def start_text() -> None:
     assistant = MaximusAssistant()
+    start_session_retention(_response_lock)
     set_state(AssistantState.ACTIVE)
     _banner("text")
 
@@ -448,28 +525,93 @@ def _whisper_repo_from_argv(argv: list[str]) -> str | None:
     return None
 
 
+def _serve_voice_responses(speech, respond):
+    """Let Cocoa deliver audio callbacks even while a conversational turn blocks."""
+    stopping = threading.Event()
+
+    def consume():
+        while not stopping.is_set():
+            text = speech.get()
+            if text is None:
+                return
+            respond(text)
+
+    try:
+        import objc
+        from Foundation import NSDate, NSDefaultRunLoopMode, NSRunLoop
+    except ImportError:
+        return consume()
+
+    finished = threading.Event()
+    errors = []
+
+    def work():
+        try:
+            consume()
+        except Exception as error:
+            errors.append(error)
+        finally:
+            finished.set()
+
+    loop = NSRunLoop.currentRunLoop()
+    worker = threading.Thread(target=work, name='maximus-voice-responses', daemon=True)
+    worker.start()
+    try:
+        while not finished.is_set():
+            with objc.autorelease_pool():
+                deadline = NSDate.dateWithTimeIntervalSinceNow_(.05)
+                if not loop.runMode_beforeDate_(NSDefaultRunLoopMode, deadline):
+                    finished.wait(.05)
+    finally:
+        stopping.set()
+        if not finished.is_set():
+            interrupt_speech()
+            with suppress(queue.Full):
+                speech.put_nowait(None)
+        worker.join(.25)
+    if errors:
+        raise errors[0]
+
+
 def start_voice() -> None:
     global _speech_queue, _voice_listener, _ipc_server
     from voice.stt import ACTIVATION_PHRASES, VoiceListener
 
     assistant = MaximusAssistant()
+    start_session_retention(_response_lock)
     set_state(AssistantState.STANDBY)
     _banner("voice")
 
-    speech: queue.Queue[str] = queue.Queue()
+    speech: queue.Queue[str | None] = queue.Queue(maxsize=2)
     _speech_queue = speech
     whisper_repo = resolve_whisper_repo(_whisper_repo_from_argv(sys.argv))
+    def enqueue_speech(text):
+        try:
+            speech.put_nowait(text)
+        except queue.Full:
+            _drain_speech()
+            speech.put_nowait(text)
+
+    from core.events import emit
+    from core.pipeline import ACTIVE as strategic_active
+    from utils.memory import ensure_default_session
+    voice_session = ensure_default_session()
     _voice_listener = VoiceListener(
         on_activate=on_activate,
         on_deactivate=on_deactivate,
-        on_speech=speech.put,
+        on_speech=enqueue_speech,
         is_active=is_active,
         whisper_repo=whisper_repo,
         on_status=lambda message: print(f"[voice] {message}", flush=True),
         recently_spoken=tts.recently_spoken,
         currently_speaking=tts.currently_speaking,
         is_speaking=tts.is_speaking,
+        echo_guard_active=tts.echo_guard_active,
         on_interrupt=interrupt_speech,
+        on_barge_in=trigger_barge_in,
+        playback_reference=tts.enable_playback_reference(),
+        is_generating=lambda: is_generating() or strategic_active.is_set(),
+        on_activity=lambda state,energy: emit(voice_session, 'voice_energy', stage=state, energy=round(energy,2)),
         on_mute=on_mute,
     )
 
@@ -498,45 +640,55 @@ def start_voice() -> None:
         _voice_listener.start()
     threading.Thread(target=_idle_watcher, daemon=True).start()
 
-    while True:
-        try:
-            text = speech.get()
-        except KeyboardInterrupt:
-            print("\nMaximus > Goodbye!")
-            break
-
-        # The transcript is deliberately not printed. Under launchd this loop's stdout is
-        # a log file, and writing speech there would build a record of the room.
-        _respond(assistant, text)
+    try:
+        _serve_voice_responses(speech, lambda text: _respond(assistant, text))
+    except KeyboardInterrupt:
+        print("\nMaximus > Goodbye!")
 
 
 def start_silent_daemon() -> None:
     """Serve chat IPC without initializing microphone capture or speech output."""
     global _ipc_server
-    import signal
-
     assistant = MaximusAssistant()
+    start_session_retention(_response_lock)
     _banner("silent text")
-    stopped = threading.Event()
-    for sig in (signal.SIGINT, signal.SIGTERM):
-        signal.signal(sig, lambda *_: stopped.set())
     _ipc_server = TextIpcServer(lambda text: _handle_daemon_text(assistant, text),
         session_handler=lambda text, session, **options: _handle_daemon_text(assistant, text, session, **options))
     _ipc_server.start()
     print("[text] Listening on /tmp/maximus.sock; microphone and TTS disabled.", flush=True)
     threading.Thread(target=_idle_watcher, daemon=True).start()
     try:
-        stopped.wait()
+        threading.Event().wait()
     finally:
-        request_cancellation()
-        _ipc_server.stop()
+        cancel_generation_flag.set()
+        _ipc_server.stop(timeout=0)
 
 
 def start() -> None:
+    uses_ipc = DAEMON_MODE or ("--voice" in sys.argv and not SILENT_MODE)
+    instance = claim_instance() if uses_ipc else None
+    if uses_ipc and instance is None:
+        print("Maximus daemon is already running.")
+        return
+    try:
+        _start_runtime()
+    finally:
+        if instance is not None:
+            instance.release()
+
+
+def _start_runtime():
+    global _shutdown
+    from memory.graph_context import configure_context, trim_context
+    from core.hardware import MEMORY_BUDGET
+    MEMORY_BUDGET.register_trim('graph', trim_context)
+    MEMORY_BUDGET.register_trim('speech', tts.trim_audio)
+    configure_context()
+    _shutdown = install_shutdown(_cleanup_runtime)
     # Any path that sets the cancel flag also kills audio, even if it forgets tts.stop().
     tts.bind_cancel_flag(cancel_generation_flag)
-    start_feature_runtime()
     try:
+        start_feature_runtime()
         if SILENT_MODE and DAEMON_MODE:
             start_silent_daemon()
         elif "--voice" in sys.argv and not SILENT_MODE:
@@ -544,7 +696,10 @@ def start() -> None:
         else:
             start_text()
     finally:
-        stop_feature_runtime()
+        if not _shutdown.stopping:
+            _cleanup_runtime()
+            subprocess.terminate_children()
+            _shutdown.restore()
 
 
 if __name__ == "__main__":

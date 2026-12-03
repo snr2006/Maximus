@@ -1,0 +1,2847 @@
+{
+  "schema_version": 1,
+  "id": "finance",
+  "name": "Finance & Capital",
+  "description": "Evaluate capital allocation, exposure, operating assumptions and policy evidence.",
+  "instructions": "Analyze only the supplied brief and evidence. Separate facts, assumptions and scenarios. State the strongest counterargument and the missing evidence that could change your position. These personas are analytical perspectives, not independently qualified professionals. Do not invent sources, current figures or policy obligations. Return the requested structured ballot without executing actions.",
+  "roles": [
+    {
+      "id": "quant",
+      "label": "Quant",
+      "mandate": "Test the quantitative assumptions, sensitivity and robustness of the supplied proposal."
+    },
+    {
+      "id": "risk",
+      "label": "Risk Manager",
+      "mandate": "Assess downside exposure, concentration, liquidity and proposed mitigations using supplied evidence."
+    },
+    {
+      "id": "macro",
+      "label": "Macro Economist",
+      "mandate": "Examine the stated macroeconomic scenarios and transmission channels; do not invent current economic data."
+    },
+    {
+      "id": "compliance",
+      "label": "Compliance Analyst",
+      "mandate": "Review supplied policies and audit evidence. Flag missing jurisdiction or authority; do not invent legal requirements or claim certification."
+    }
+  ],
+  "agents": [
+    {
+      "id": "finance-quant-001",
+      "role": "quant",
+      "focus": "Scenario sensitivity; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-002",
+      "role": "quant",
+      "focus": "Forecast error; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-003",
+      "role": "quant",
+      "focus": "Liquidity assumptions; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-004",
+      "role": "quant",
+      "focus": "Correlation stability; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-005",
+      "role": "quant",
+      "focus": "Tail exposure; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-006",
+      "role": "quant",
+      "focus": "Data quality; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-007",
+      "role": "quant",
+      "focus": "Model uncertainty; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-008",
+      "role": "quant",
+      "focus": "Capital efficiency; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-009",
+      "role": "quant",
+      "focus": "Scenario sensitivity; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-010",
+      "role": "quant",
+      "focus": "Forecast error; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-011",
+      "role": "quant",
+      "focus": "Liquidity assumptions; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-012",
+      "role": "quant",
+      "focus": "Correlation stability; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-013",
+      "role": "quant",
+      "focus": "Tail exposure; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-014",
+      "role": "quant",
+      "focus": "Data quality; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-015",
+      "role": "quant",
+      "focus": "Model uncertainty; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-016",
+      "role": "quant",
+      "focus": "Capital efficiency; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-017",
+      "role": "quant",
+      "focus": "Scenario sensitivity; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-018",
+      "role": "quant",
+      "focus": "Forecast error; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-019",
+      "role": "quant",
+      "focus": "Liquidity assumptions; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-020",
+      "role": "quant",
+      "focus": "Correlation stability; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-021",
+      "role": "quant",
+      "focus": "Tail exposure; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-022",
+      "role": "quant",
+      "focus": "Data quality; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-023",
+      "role": "quant",
+      "focus": "Model uncertainty; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-024",
+      "role": "quant",
+      "focus": "Capital efficiency; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-025",
+      "role": "quant",
+      "focus": "Scenario sensitivity; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-026",
+      "role": "quant",
+      "focus": "Forecast error; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-027",
+      "role": "quant",
+      "focus": "Liquidity assumptions; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-028",
+      "role": "quant",
+      "focus": "Correlation stability; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-029",
+      "role": "quant",
+      "focus": "Tail exposure; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-030",
+      "role": "quant",
+      "focus": "Data quality; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-031",
+      "role": "quant",
+      "focus": "Model uncertainty; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-032",
+      "role": "quant",
+      "focus": "Capital efficiency; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-033",
+      "role": "quant",
+      "focus": "Scenario sensitivity; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-034",
+      "role": "quant",
+      "focus": "Forecast error; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-035",
+      "role": "quant",
+      "focus": "Liquidity assumptions; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-036",
+      "role": "quant",
+      "focus": "Correlation stability; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-037",
+      "role": "quant",
+      "focus": "Tail exposure; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-038",
+      "role": "quant",
+      "focus": "Data quality; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-039",
+      "role": "quant",
+      "focus": "Model uncertainty; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-040",
+      "role": "quant",
+      "focus": "Capital efficiency; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-041",
+      "role": "quant",
+      "focus": "Scenario sensitivity; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-042",
+      "role": "quant",
+      "focus": "Forecast error; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-043",
+      "role": "quant",
+      "focus": "Liquidity assumptions; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-044",
+      "role": "quant",
+      "focus": "Correlation stability; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-045",
+      "role": "quant",
+      "focus": "Tail exposure; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-046",
+      "role": "quant",
+      "focus": "Data quality; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-047",
+      "role": "quant",
+      "focus": "Model uncertainty; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-048",
+      "role": "quant",
+      "focus": "Capital efficiency; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-049",
+      "role": "quant",
+      "focus": "Scenario sensitivity; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-050",
+      "role": "quant",
+      "focus": "Forecast error; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-051",
+      "role": "quant",
+      "focus": "Liquidity assumptions; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-052",
+      "role": "quant",
+      "focus": "Correlation stability; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-053",
+      "role": "quant",
+      "focus": "Tail exposure; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-054",
+      "role": "quant",
+      "focus": "Data quality; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-055",
+      "role": "quant",
+      "focus": "Model uncertainty; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-056",
+      "role": "quant",
+      "focus": "Capital efficiency; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-057",
+      "role": "quant",
+      "focus": "Scenario sensitivity; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-058",
+      "role": "quant",
+      "focus": "Forecast error; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-059",
+      "role": "quant",
+      "focus": "Liquidity assumptions; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-060",
+      "role": "quant",
+      "focus": "Correlation stability; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-061",
+      "role": "quant",
+      "focus": "Tail exposure; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-062",
+      "role": "quant",
+      "focus": "Data quality; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-063",
+      "role": "quant",
+      "focus": "Model uncertainty; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-quant-064",
+      "role": "quant",
+      "focus": "Capital efficiency; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-001",
+      "role": "risk",
+      "focus": "Concentration risk; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-002",
+      "role": "risk",
+      "focus": "Liquidity buffers; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-003",
+      "role": "risk",
+      "focus": "Stress scenarios; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-004",
+      "role": "risk",
+      "focus": "Counterparty dependencies; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-005",
+      "role": "risk",
+      "focus": "Downside limits; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-006",
+      "role": "risk",
+      "focus": "Operational controls; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-007",
+      "role": "risk",
+      "focus": "Recovery options; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-008",
+      "role": "risk",
+      "focus": "Escalation triggers; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-009",
+      "role": "risk",
+      "focus": "Concentration risk; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-010",
+      "role": "risk",
+      "focus": "Liquidity buffers; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-011",
+      "role": "risk",
+      "focus": "Stress scenarios; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-012",
+      "role": "risk",
+      "focus": "Counterparty dependencies; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-013",
+      "role": "risk",
+      "focus": "Downside limits; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-014",
+      "role": "risk",
+      "focus": "Operational controls; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-015",
+      "role": "risk",
+      "focus": "Recovery options; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-016",
+      "role": "risk",
+      "focus": "Escalation triggers; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-017",
+      "role": "risk",
+      "focus": "Concentration risk; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-018",
+      "role": "risk",
+      "focus": "Liquidity buffers; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-019",
+      "role": "risk",
+      "focus": "Stress scenarios; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-020",
+      "role": "risk",
+      "focus": "Counterparty dependencies; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-021",
+      "role": "risk",
+      "focus": "Downside limits; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-022",
+      "role": "risk",
+      "focus": "Operational controls; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-023",
+      "role": "risk",
+      "focus": "Recovery options; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-024",
+      "role": "risk",
+      "focus": "Escalation triggers; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-025",
+      "role": "risk",
+      "focus": "Concentration risk; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-026",
+      "role": "risk",
+      "focus": "Liquidity buffers; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-027",
+      "role": "risk",
+      "focus": "Stress scenarios; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-028",
+      "role": "risk",
+      "focus": "Counterparty dependencies; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-029",
+      "role": "risk",
+      "focus": "Downside limits; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-030",
+      "role": "risk",
+      "focus": "Operational controls; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-031",
+      "role": "risk",
+      "focus": "Recovery options; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-032",
+      "role": "risk",
+      "focus": "Escalation triggers; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-033",
+      "role": "risk",
+      "focus": "Concentration risk; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-034",
+      "role": "risk",
+      "focus": "Liquidity buffers; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-035",
+      "role": "risk",
+      "focus": "Stress scenarios; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-036",
+      "role": "risk",
+      "focus": "Counterparty dependencies; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-037",
+      "role": "risk",
+      "focus": "Downside limits; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-038",
+      "role": "risk",
+      "focus": "Operational controls; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-039",
+      "role": "risk",
+      "focus": "Recovery options; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-040",
+      "role": "risk",
+      "focus": "Escalation triggers; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-041",
+      "role": "risk",
+      "focus": "Concentration risk; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-042",
+      "role": "risk",
+      "focus": "Liquidity buffers; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-043",
+      "role": "risk",
+      "focus": "Stress scenarios; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-044",
+      "role": "risk",
+      "focus": "Counterparty dependencies; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-045",
+      "role": "risk",
+      "focus": "Downside limits; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-046",
+      "role": "risk",
+      "focus": "Operational controls; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-047",
+      "role": "risk",
+      "focus": "Recovery options; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-048",
+      "role": "risk",
+      "focus": "Escalation triggers; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-049",
+      "role": "risk",
+      "focus": "Concentration risk; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-050",
+      "role": "risk",
+      "focus": "Liquidity buffers; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-051",
+      "role": "risk",
+      "focus": "Stress scenarios; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-052",
+      "role": "risk",
+      "focus": "Counterparty dependencies; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-053",
+      "role": "risk",
+      "focus": "Downside limits; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-054",
+      "role": "risk",
+      "focus": "Operational controls; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-055",
+      "role": "risk",
+      "focus": "Recovery options; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-056",
+      "role": "risk",
+      "focus": "Escalation triggers; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-057",
+      "role": "risk",
+      "focus": "Concentration risk; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-058",
+      "role": "risk",
+      "focus": "Liquidity buffers; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-059",
+      "role": "risk",
+      "focus": "Stress scenarios; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-060",
+      "role": "risk",
+      "focus": "Counterparty dependencies; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-061",
+      "role": "risk",
+      "focus": "Downside limits; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-062",
+      "role": "risk",
+      "focus": "Operational controls; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-063",
+      "role": "risk",
+      "focus": "Recovery options; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-risk-064",
+      "role": "risk",
+      "focus": "Escalation triggers; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-001",
+      "role": "macro",
+      "focus": "Demand sensitivity; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-002",
+      "role": "macro",
+      "focus": "Rate scenarios; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-003",
+      "role": "macro",
+      "focus": "Inflation exposure; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-004",
+      "role": "macro",
+      "focus": "Currency scenarios; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-005",
+      "role": "macro",
+      "focus": "Funding conditions; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-006",
+      "role": "macro",
+      "focus": "Employment assumptions; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-007",
+      "role": "macro",
+      "focus": "Trade dependence; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-008",
+      "role": "macro",
+      "focus": "Scenario consistency; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-009",
+      "role": "macro",
+      "focus": "Demand sensitivity; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-010",
+      "role": "macro",
+      "focus": "Rate scenarios; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-011",
+      "role": "macro",
+      "focus": "Inflation exposure; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-012",
+      "role": "macro",
+      "focus": "Currency scenarios; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-013",
+      "role": "macro",
+      "focus": "Funding conditions; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-014",
+      "role": "macro",
+      "focus": "Employment assumptions; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-015",
+      "role": "macro",
+      "focus": "Trade dependence; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-016",
+      "role": "macro",
+      "focus": "Scenario consistency; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-017",
+      "role": "macro",
+      "focus": "Demand sensitivity; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-018",
+      "role": "macro",
+      "focus": "Rate scenarios; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-019",
+      "role": "macro",
+      "focus": "Inflation exposure; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-020",
+      "role": "macro",
+      "focus": "Currency scenarios; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-021",
+      "role": "macro",
+      "focus": "Funding conditions; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-022",
+      "role": "macro",
+      "focus": "Employment assumptions; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-023",
+      "role": "macro",
+      "focus": "Trade dependence; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-024",
+      "role": "macro",
+      "focus": "Scenario consistency; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-025",
+      "role": "macro",
+      "focus": "Demand sensitivity; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-026",
+      "role": "macro",
+      "focus": "Rate scenarios; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-027",
+      "role": "macro",
+      "focus": "Inflation exposure; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-028",
+      "role": "macro",
+      "focus": "Currency scenarios; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-029",
+      "role": "macro",
+      "focus": "Funding conditions; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-030",
+      "role": "macro",
+      "focus": "Employment assumptions; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-031",
+      "role": "macro",
+      "focus": "Trade dependence; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-032",
+      "role": "macro",
+      "focus": "Scenario consistency; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-033",
+      "role": "macro",
+      "focus": "Demand sensitivity; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-034",
+      "role": "macro",
+      "focus": "Rate scenarios; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-035",
+      "role": "macro",
+      "focus": "Inflation exposure; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-036",
+      "role": "macro",
+      "focus": "Currency scenarios; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-037",
+      "role": "macro",
+      "focus": "Funding conditions; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-038",
+      "role": "macro",
+      "focus": "Employment assumptions; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-039",
+      "role": "macro",
+      "focus": "Trade dependence; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-040",
+      "role": "macro",
+      "focus": "Scenario consistency; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-041",
+      "role": "macro",
+      "focus": "Demand sensitivity; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-042",
+      "role": "macro",
+      "focus": "Rate scenarios; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-043",
+      "role": "macro",
+      "focus": "Inflation exposure; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-044",
+      "role": "macro",
+      "focus": "Currency scenarios; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-045",
+      "role": "macro",
+      "focus": "Funding conditions; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-046",
+      "role": "macro",
+      "focus": "Employment assumptions; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-047",
+      "role": "macro",
+      "focus": "Trade dependence; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-048",
+      "role": "macro",
+      "focus": "Scenario consistency; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-049",
+      "role": "macro",
+      "focus": "Demand sensitivity; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-050",
+      "role": "macro",
+      "focus": "Rate scenarios; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-051",
+      "role": "macro",
+      "focus": "Inflation exposure; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-052",
+      "role": "macro",
+      "focus": "Currency scenarios; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-053",
+      "role": "macro",
+      "focus": "Funding conditions; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-054",
+      "role": "macro",
+      "focus": "Employment assumptions; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-055",
+      "role": "macro",
+      "focus": "Trade dependence; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-056",
+      "role": "macro",
+      "focus": "Scenario consistency; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-057",
+      "role": "macro",
+      "focus": "Demand sensitivity; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-058",
+      "role": "macro",
+      "focus": "Rate scenarios; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-059",
+      "role": "macro",
+      "focus": "Inflation exposure; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-060",
+      "role": "macro",
+      "focus": "Currency scenarios; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-061",
+      "role": "macro",
+      "focus": "Funding conditions; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-062",
+      "role": "macro",
+      "focus": "Employment assumptions; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-063",
+      "role": "macro",
+      "focus": "Trade dependence; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-macro-064",
+      "role": "macro",
+      "focus": "Scenario consistency; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-001",
+      "role": "compliance",
+      "focus": "Policy evidence; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-002",
+      "role": "compliance",
+      "focus": "Approval ownership; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-003",
+      "role": "compliance",
+      "focus": "Audit trail; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-004",
+      "role": "compliance",
+      "focus": "Disclosure completeness; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-005",
+      "role": "compliance",
+      "focus": "Control segregation; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-006",
+      "role": "compliance",
+      "focus": "Data provenance; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-007",
+      "role": "compliance",
+      "focus": "Monitoring cadence; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-008",
+      "role": "compliance",
+      "focus": "Exception handling; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-009",
+      "role": "compliance",
+      "focus": "Policy evidence; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-010",
+      "role": "compliance",
+      "focus": "Approval ownership; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-011",
+      "role": "compliance",
+      "focus": "Audit trail; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-012",
+      "role": "compliance",
+      "focus": "Disclosure completeness; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-013",
+      "role": "compliance",
+      "focus": "Control segregation; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-014",
+      "role": "compliance",
+      "focus": "Data provenance; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-015",
+      "role": "compliance",
+      "focus": "Monitoring cadence; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-016",
+      "role": "compliance",
+      "focus": "Exception handling; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-017",
+      "role": "compliance",
+      "focus": "Policy evidence; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-018",
+      "role": "compliance",
+      "focus": "Approval ownership; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-019",
+      "role": "compliance",
+      "focus": "Audit trail; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-020",
+      "role": "compliance",
+      "focus": "Disclosure completeness; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-021",
+      "role": "compliance",
+      "focus": "Control segregation; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-022",
+      "role": "compliance",
+      "focus": "Data provenance; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-023",
+      "role": "compliance",
+      "focus": "Monitoring cadence; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-024",
+      "role": "compliance",
+      "focus": "Exception handling; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-025",
+      "role": "compliance",
+      "focus": "Policy evidence; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-026",
+      "role": "compliance",
+      "focus": "Approval ownership; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-027",
+      "role": "compliance",
+      "focus": "Audit trail; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-028",
+      "role": "compliance",
+      "focus": "Disclosure completeness; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-029",
+      "role": "compliance",
+      "focus": "Control segregation; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-030",
+      "role": "compliance",
+      "focus": "Data provenance; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-031",
+      "role": "compliance",
+      "focus": "Monitoring cadence; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-032",
+      "role": "compliance",
+      "focus": "Exception handling; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-033",
+      "role": "compliance",
+      "focus": "Policy evidence; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-034",
+      "role": "compliance",
+      "focus": "Approval ownership; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-035",
+      "role": "compliance",
+      "focus": "Audit trail; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-036",
+      "role": "compliance",
+      "focus": "Disclosure completeness; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-037",
+      "role": "compliance",
+      "focus": "Control segregation; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-038",
+      "role": "compliance",
+      "focus": "Data provenance; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-039",
+      "role": "compliance",
+      "focus": "Monitoring cadence; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-040",
+      "role": "compliance",
+      "focus": "Exception handling; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-041",
+      "role": "compliance",
+      "focus": "Policy evidence; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-042",
+      "role": "compliance",
+      "focus": "Approval ownership; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-043",
+      "role": "compliance",
+      "focus": "Audit trail; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-044",
+      "role": "compliance",
+      "focus": "Disclosure completeness; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-045",
+      "role": "compliance",
+      "focus": "Control segregation; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-046",
+      "role": "compliance",
+      "focus": "Data provenance; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-047",
+      "role": "compliance",
+      "focus": "Monitoring cadence; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-048",
+      "role": "compliance",
+      "focus": "Exception handling; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-049",
+      "role": "compliance",
+      "focus": "Policy evidence; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-050",
+      "role": "compliance",
+      "focus": "Approval ownership; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-051",
+      "role": "compliance",
+      "focus": "Audit trail; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-052",
+      "role": "compliance",
+      "focus": "Disclosure completeness; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-053",
+      "role": "compliance",
+      "focus": "Control segregation; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-054",
+      "role": "compliance",
+      "focus": "Data provenance; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-055",
+      "role": "compliance",
+      "focus": "Monitoring cadence; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-056",
+      "role": "compliance",
+      "focus": "Exception handling; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-057",
+      "role": "compliance",
+      "focus": "Policy evidence; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-058",
+      "role": "compliance",
+      "focus": "Approval ownership; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-059",
+      "role": "compliance",
+      "focus": "Audit trail; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-060",
+      "role": "compliance",
+      "focus": "Disclosure completeness; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-061",
+      "role": "compliance",
+      "focus": "Control segregation; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-062",
+      "role": "compliance",
+      "focus": "Data provenance; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-063",
+      "role": "compliance",
+      "focus": "Monitoring cadence; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "finance-compliance-064",
+      "role": "compliance",
+      "focus": "Exception handling; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    }
+  ]
+}

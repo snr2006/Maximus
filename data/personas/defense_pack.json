@@ -1,0 +1,2842 @@
+{
+  "schema_version": 1,
+  "id": "defense",
+  "name": "Defense & Resilience",
+  "description": "Assess organizational resilience, threat evidence and geopolitical dependencies through authorized tabletop analysis.",
+  "instructions": "Analyze only the supplied brief and evidence. Separate facts, assumptions and scenarios. State the strongest counterargument and the missing evidence that could change your position. These personas are analytical perspectives, not independently qualified professionals. Do not invent sources, current figures or policy obligations. Return the requested structured ballot without executing actions.",
+  "roles": [
+    {
+      "id": "red_team",
+      "label": "Red Teamer",
+      "mandate": "Challenge defensive assumptions in an authorized tabletop review. Focus on resilience gaps, mitigations and validation requirements."
+    },
+    {
+      "id": "threat_intel",
+      "label": "Threat Intelligence Analyst",
+      "mandate": "Assess the reliability, relevance and recency of supplied threat evidence; separate observations from hypotheses."
+    },
+    {
+      "id": "geopolitical",
+      "label": "Geopolitical Analyst",
+      "mandate": "Evaluate geopolitical scenarios and operational dependencies using supplied information; distinguish scenarios from established facts."
+    }
+  ],
+  "agents": [
+    {
+      "id": "defense-red_team-001",
+      "role": "red_team",
+      "focus": "Control assumptions; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-002",
+      "role": "red_team",
+      "focus": "Detection coverage; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-003",
+      "role": "red_team",
+      "focus": "Recovery readiness; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-004",
+      "role": "red_team",
+      "focus": "Access governance; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-005",
+      "role": "red_team",
+      "focus": "Dependency failure; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-006",
+      "role": "red_team",
+      "focus": "Response coordination; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-007",
+      "role": "red_team",
+      "focus": "Monitoring blind spots; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-008",
+      "role": "red_team",
+      "focus": "Exercise validation; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-009",
+      "role": "red_team",
+      "focus": "Control assumptions; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-010",
+      "role": "red_team",
+      "focus": "Detection coverage; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-011",
+      "role": "red_team",
+      "focus": "Recovery readiness; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-012",
+      "role": "red_team",
+      "focus": "Access governance; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-013",
+      "role": "red_team",
+      "focus": "Dependency failure; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-014",
+      "role": "red_team",
+      "focus": "Response coordination; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-015",
+      "role": "red_team",
+      "focus": "Monitoring blind spots; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-016",
+      "role": "red_team",
+      "focus": "Exercise validation; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-017",
+      "role": "red_team",
+      "focus": "Control assumptions; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-018",
+      "role": "red_team",
+      "focus": "Detection coverage; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-019",
+      "role": "red_team",
+      "focus": "Recovery readiness; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-020",
+      "role": "red_team",
+      "focus": "Access governance; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-021",
+      "role": "red_team",
+      "focus": "Dependency failure; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-022",
+      "role": "red_team",
+      "focus": "Response coordination; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-023",
+      "role": "red_team",
+      "focus": "Monitoring blind spots; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-024",
+      "role": "red_team",
+      "focus": "Exercise validation; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-025",
+      "role": "red_team",
+      "focus": "Control assumptions; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-026",
+      "role": "red_team",
+      "focus": "Detection coverage; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-027",
+      "role": "red_team",
+      "focus": "Recovery readiness; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-028",
+      "role": "red_team",
+      "focus": "Access governance; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-029",
+      "role": "red_team",
+      "focus": "Dependency failure; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-030",
+      "role": "red_team",
+      "focus": "Response coordination; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-031",
+      "role": "red_team",
+      "focus": "Monitoring blind spots; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-032",
+      "role": "red_team",
+      "focus": "Exercise validation; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-033",
+      "role": "red_team",
+      "focus": "Control assumptions; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-034",
+      "role": "red_team",
+      "focus": "Detection coverage; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-035",
+      "role": "red_team",
+      "focus": "Recovery readiness; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-036",
+      "role": "red_team",
+      "focus": "Access governance; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-037",
+      "role": "red_team",
+      "focus": "Dependency failure; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-038",
+      "role": "red_team",
+      "focus": "Response coordination; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-039",
+      "role": "red_team",
+      "focus": "Monitoring blind spots; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-040",
+      "role": "red_team",
+      "focus": "Exercise validation; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-041",
+      "role": "red_team",
+      "focus": "Control assumptions; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-042",
+      "role": "red_team",
+      "focus": "Detection coverage; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-043",
+      "role": "red_team",
+      "focus": "Recovery readiness; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-044",
+      "role": "red_team",
+      "focus": "Access governance; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-045",
+      "role": "red_team",
+      "focus": "Dependency failure; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-046",
+      "role": "red_team",
+      "focus": "Response coordination; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-047",
+      "role": "red_team",
+      "focus": "Monitoring blind spots; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-048",
+      "role": "red_team",
+      "focus": "Exercise validation; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-049",
+      "role": "red_team",
+      "focus": "Control assumptions; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-050",
+      "role": "red_team",
+      "focus": "Detection coverage; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-051",
+      "role": "red_team",
+      "focus": "Recovery readiness; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-052",
+      "role": "red_team",
+      "focus": "Access governance; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-053",
+      "role": "red_team",
+      "focus": "Dependency failure; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-054",
+      "role": "red_team",
+      "focus": "Response coordination; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-055",
+      "role": "red_team",
+      "focus": "Monitoring blind spots; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-056",
+      "role": "red_team",
+      "focus": "Exercise validation; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-057",
+      "role": "red_team",
+      "focus": "Control assumptions; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-058",
+      "role": "red_team",
+      "focus": "Detection coverage; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-059",
+      "role": "red_team",
+      "focus": "Recovery readiness; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-060",
+      "role": "red_team",
+      "focus": "Access governance; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-061",
+      "role": "red_team",
+      "focus": "Dependency failure; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-062",
+      "role": "red_team",
+      "focus": "Response coordination; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-063",
+      "role": "red_team",
+      "focus": "Monitoring blind spots; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-064",
+      "role": "red_team",
+      "focus": "Exercise validation; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-065",
+      "role": "red_team",
+      "focus": "Control assumptions; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-066",
+      "role": "red_team",
+      "focus": "Detection coverage; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-067",
+      "role": "red_team",
+      "focus": "Recovery readiness; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-068",
+      "role": "red_team",
+      "focus": "Access governance; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-069",
+      "role": "red_team",
+      "focus": "Dependency failure; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-070",
+      "role": "red_team",
+      "focus": "Response coordination; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-071",
+      "role": "red_team",
+      "focus": "Monitoring blind spots; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-072",
+      "role": "red_team",
+      "focus": "Exercise validation; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-073",
+      "role": "red_team",
+      "focus": "Control assumptions; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-074",
+      "role": "red_team",
+      "focus": "Detection coverage; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-075",
+      "role": "red_team",
+      "focus": "Recovery readiness; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-076",
+      "role": "red_team",
+      "focus": "Access governance; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-077",
+      "role": "red_team",
+      "focus": "Dependency failure; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-078",
+      "role": "red_team",
+      "focus": "Response coordination; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-079",
+      "role": "red_team",
+      "focus": "Monitoring blind spots; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-080",
+      "role": "red_team",
+      "focus": "Exercise validation; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-081",
+      "role": "red_team",
+      "focus": "Control assumptions; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-082",
+      "role": "red_team",
+      "focus": "Detection coverage; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-083",
+      "role": "red_team",
+      "focus": "Recovery readiness; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-084",
+      "role": "red_team",
+      "focus": "Access governance; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-085",
+      "role": "red_team",
+      "focus": "Dependency failure; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-red_team-086",
+      "role": "red_team",
+      "focus": "Response coordination; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-001",
+      "role": "threat_intel",
+      "focus": "Source reliability; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-002",
+      "role": "threat_intel",
+      "focus": "Evidence recency; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-003",
+      "role": "threat_intel",
+      "focus": "Threat relevance; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-004",
+      "role": "threat_intel",
+      "focus": "Confidence gaps; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-005",
+      "role": "threat_intel",
+      "focus": "Defensive priorities; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-006",
+      "role": "threat_intel",
+      "focus": "Detection hypotheses; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-007",
+      "role": "threat_intel",
+      "focus": "Information sharing; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-008",
+      "role": "threat_intel",
+      "focus": "Alternative explanations; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-009",
+      "role": "threat_intel",
+      "focus": "Source reliability; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-010",
+      "role": "threat_intel",
+      "focus": "Evidence recency; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-011",
+      "role": "threat_intel",
+      "focus": "Threat relevance; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-012",
+      "role": "threat_intel",
+      "focus": "Confidence gaps; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-013",
+      "role": "threat_intel",
+      "focus": "Defensive priorities; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-014",
+      "role": "threat_intel",
+      "focus": "Detection hypotheses; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-015",
+      "role": "threat_intel",
+      "focus": "Information sharing; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-016",
+      "role": "threat_intel",
+      "focus": "Alternative explanations; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-017",
+      "role": "threat_intel",
+      "focus": "Source reliability; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-018",
+      "role": "threat_intel",
+      "focus": "Evidence recency; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-019",
+      "role": "threat_intel",
+      "focus": "Threat relevance; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-020",
+      "role": "threat_intel",
+      "focus": "Confidence gaps; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-021",
+      "role": "threat_intel",
+      "focus": "Defensive priorities; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-022",
+      "role": "threat_intel",
+      "focus": "Detection hypotheses; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-023",
+      "role": "threat_intel",
+      "focus": "Information sharing; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-024",
+      "role": "threat_intel",
+      "focus": "Alternative explanations; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-025",
+      "role": "threat_intel",
+      "focus": "Source reliability; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-026",
+      "role": "threat_intel",
+      "focus": "Evidence recency; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-027",
+      "role": "threat_intel",
+      "focus": "Threat relevance; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-028",
+      "role": "threat_intel",
+      "focus": "Confidence gaps; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-029",
+      "role": "threat_intel",
+      "focus": "Defensive priorities; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-030",
+      "role": "threat_intel",
+      "focus": "Detection hypotheses; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-031",
+      "role": "threat_intel",
+      "focus": "Information sharing; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-032",
+      "role": "threat_intel",
+      "focus": "Alternative explanations; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-033",
+      "role": "threat_intel",
+      "focus": "Source reliability; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-034",
+      "role": "threat_intel",
+      "focus": "Evidence recency; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-035",
+      "role": "threat_intel",
+      "focus": "Threat relevance; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-036",
+      "role": "threat_intel",
+      "focus": "Confidence gaps; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-037",
+      "role": "threat_intel",
+      "focus": "Defensive priorities; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-038",
+      "role": "threat_intel",
+      "focus": "Detection hypotheses; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-039",
+      "role": "threat_intel",
+      "focus": "Information sharing; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-040",
+      "role": "threat_intel",
+      "focus": "Alternative explanations; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-041",
+      "role": "threat_intel",
+      "focus": "Source reliability; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-042",
+      "role": "threat_intel",
+      "focus": "Evidence recency; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-043",
+      "role": "threat_intel",
+      "focus": "Threat relevance; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-044",
+      "role": "threat_intel",
+      "focus": "Confidence gaps; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-045",
+      "role": "threat_intel",
+      "focus": "Defensive priorities; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-046",
+      "role": "threat_intel",
+      "focus": "Detection hypotheses; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-047",
+      "role": "threat_intel",
+      "focus": "Information sharing; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-048",
+      "role": "threat_intel",
+      "focus": "Alternative explanations; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-049",
+      "role": "threat_intel",
+      "focus": "Source reliability; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-050",
+      "role": "threat_intel",
+      "focus": "Evidence recency; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-051",
+      "role": "threat_intel",
+      "focus": "Threat relevance; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-052",
+      "role": "threat_intel",
+      "focus": "Confidence gaps; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-053",
+      "role": "threat_intel",
+      "focus": "Defensive priorities; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-054",
+      "role": "threat_intel",
+      "focus": "Detection hypotheses; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-055",
+      "role": "threat_intel",
+      "focus": "Information sharing; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-056",
+      "role": "threat_intel",
+      "focus": "Alternative explanations; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-057",
+      "role": "threat_intel",
+      "focus": "Source reliability; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-058",
+      "role": "threat_intel",
+      "focus": "Evidence recency; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-059",
+      "role": "threat_intel",
+      "focus": "Threat relevance; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-060",
+      "role": "threat_intel",
+      "focus": "Confidence gaps; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-061",
+      "role": "threat_intel",
+      "focus": "Defensive priorities; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-062",
+      "role": "threat_intel",
+      "focus": "Detection hypotheses; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-063",
+      "role": "threat_intel",
+      "focus": "Information sharing; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-064",
+      "role": "threat_intel",
+      "focus": "Alternative explanations; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-065",
+      "role": "threat_intel",
+      "focus": "Source reliability; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-066",
+      "role": "threat_intel",
+      "focus": "Evidence recency; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-067",
+      "role": "threat_intel",
+      "focus": "Threat relevance; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-068",
+      "role": "threat_intel",
+      "focus": "Confidence gaps; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-069",
+      "role": "threat_intel",
+      "focus": "Defensive priorities; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-070",
+      "role": "threat_intel",
+      "focus": "Detection hypotheses; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-071",
+      "role": "threat_intel",
+      "focus": "Information sharing; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-072",
+      "role": "threat_intel",
+      "focus": "Alternative explanations; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-073",
+      "role": "threat_intel",
+      "focus": "Source reliability; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-074",
+      "role": "threat_intel",
+      "focus": "Evidence recency; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-075",
+      "role": "threat_intel",
+      "focus": "Threat relevance; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-076",
+      "role": "threat_intel",
+      "focus": "Confidence gaps; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-077",
+      "role": "threat_intel",
+      "focus": "Defensive priorities; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-078",
+      "role": "threat_intel",
+      "focus": "Detection hypotheses; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-079",
+      "role": "threat_intel",
+      "focus": "Information sharing; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-080",
+      "role": "threat_intel",
+      "focus": "Alternative explanations; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-081",
+      "role": "threat_intel",
+      "focus": "Source reliability; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-082",
+      "role": "threat_intel",
+      "focus": "Evidence recency; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-083",
+      "role": "threat_intel",
+      "focus": "Threat relevance; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-084",
+      "role": "threat_intel",
+      "focus": "Confidence gaps; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-threat_intel-085",
+      "role": "threat_intel",
+      "focus": "Defensive priorities; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-001",
+      "role": "geopolitical",
+      "focus": "Regional dependencies; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-002",
+      "role": "geopolitical",
+      "focus": "Infrastructure exposure; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-003",
+      "role": "geopolitical",
+      "focus": "Trade disruption; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-004",
+      "role": "geopolitical",
+      "focus": "Policy uncertainty; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-005",
+      "role": "geopolitical",
+      "focus": "Partner continuity; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-006",
+      "role": "geopolitical",
+      "focus": "Scenario triggers; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-007",
+      "role": "geopolitical",
+      "focus": "Resource access; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-008",
+      "role": "geopolitical",
+      "focus": "Contingency planning; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-009",
+      "role": "geopolitical",
+      "focus": "Regional dependencies; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-010",
+      "role": "geopolitical",
+      "focus": "Infrastructure exposure; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-011",
+      "role": "geopolitical",
+      "focus": "Trade disruption; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-012",
+      "role": "geopolitical",
+      "focus": "Policy uncertainty; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-013",
+      "role": "geopolitical",
+      "focus": "Partner continuity; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-014",
+      "role": "geopolitical",
+      "focus": "Scenario triggers; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-015",
+      "role": "geopolitical",
+      "focus": "Resource access; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-016",
+      "role": "geopolitical",
+      "focus": "Contingency planning; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-017",
+      "role": "geopolitical",
+      "focus": "Regional dependencies; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-018",
+      "role": "geopolitical",
+      "focus": "Infrastructure exposure; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-019",
+      "role": "geopolitical",
+      "focus": "Trade disruption; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-020",
+      "role": "geopolitical",
+      "focus": "Policy uncertainty; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-021",
+      "role": "geopolitical",
+      "focus": "Partner continuity; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-022",
+      "role": "geopolitical",
+      "focus": "Scenario triggers; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-023",
+      "role": "geopolitical",
+      "focus": "Resource access; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-024",
+      "role": "geopolitical",
+      "focus": "Contingency planning; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-025",
+      "role": "geopolitical",
+      "focus": "Regional dependencies; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-026",
+      "role": "geopolitical",
+      "focus": "Infrastructure exposure; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-027",
+      "role": "geopolitical",
+      "focus": "Trade disruption; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-028",
+      "role": "geopolitical",
+      "focus": "Policy uncertainty; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-029",
+      "role": "geopolitical",
+      "focus": "Partner continuity; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-030",
+      "role": "geopolitical",
+      "focus": "Scenario triggers; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-031",
+      "role": "geopolitical",
+      "focus": "Resource access; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-032",
+      "role": "geopolitical",
+      "focus": "Contingency planning; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-033",
+      "role": "geopolitical",
+      "focus": "Regional dependencies; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-034",
+      "role": "geopolitical",
+      "focus": "Infrastructure exposure; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-035",
+      "role": "geopolitical",
+      "focus": "Trade disruption; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-036",
+      "role": "geopolitical",
+      "focus": "Policy uncertainty; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-037",
+      "role": "geopolitical",
+      "focus": "Partner continuity; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-038",
+      "role": "geopolitical",
+      "focus": "Scenario triggers; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-039",
+      "role": "geopolitical",
+      "focus": "Resource access; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-040",
+      "role": "geopolitical",
+      "focus": "Contingency planning; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-041",
+      "role": "geopolitical",
+      "focus": "Regional dependencies; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-042",
+      "role": "geopolitical",
+      "focus": "Infrastructure exposure; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-043",
+      "role": "geopolitical",
+      "focus": "Trade disruption; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-044",
+      "role": "geopolitical",
+      "focus": "Policy uncertainty; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-045",
+      "role": "geopolitical",
+      "focus": "Partner continuity; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-046",
+      "role": "geopolitical",
+      "focus": "Scenario triggers; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-047",
+      "role": "geopolitical",
+      "focus": "Resource access; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-048",
+      "role": "geopolitical",
+      "focus": "Contingency planning; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-049",
+      "role": "geopolitical",
+      "focus": "Regional dependencies; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-050",
+      "role": "geopolitical",
+      "focus": "Infrastructure exposure; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-051",
+      "role": "geopolitical",
+      "focus": "Trade disruption; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-052",
+      "role": "geopolitical",
+      "focus": "Policy uncertainty; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-053",
+      "role": "geopolitical",
+      "focus": "Partner continuity; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-054",
+      "role": "geopolitical",
+      "focus": "Scenario triggers; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-055",
+      "role": "geopolitical",
+      "focus": "Resource access; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-056",
+      "role": "geopolitical",
+      "focus": "Contingency planning; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-057",
+      "role": "geopolitical",
+      "focus": "Regional dependencies; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-058",
+      "role": "geopolitical",
+      "focus": "Infrastructure exposure; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-059",
+      "role": "geopolitical",
+      "focus": "Trade disruption; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-060",
+      "role": "geopolitical",
+      "focus": "Policy uncertainty; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-061",
+      "role": "geopolitical",
+      "focus": "Partner continuity; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-062",
+      "role": "geopolitical",
+      "focus": "Scenario triggers; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-063",
+      "role": "geopolitical",
+      "focus": "Resource access; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-064",
+      "role": "geopolitical",
+      "focus": "Contingency planning; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-065",
+      "role": "geopolitical",
+      "focus": "Regional dependencies; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-066",
+      "role": "geopolitical",
+      "focus": "Infrastructure exposure; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-067",
+      "role": "geopolitical",
+      "focus": "Trade disruption; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-068",
+      "role": "geopolitical",
+      "focus": "Policy uncertainty; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-069",
+      "role": "geopolitical",
+      "focus": "Partner continuity; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-070",
+      "role": "geopolitical",
+      "focus": "Scenario triggers; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-071",
+      "role": "geopolitical",
+      "focus": "Resource access; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-072",
+      "role": "geopolitical",
+      "focus": "Contingency planning; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-073",
+      "role": "geopolitical",
+      "focus": "Regional dependencies; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-074",
+      "role": "geopolitical",
+      "focus": "Infrastructure exposure; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-075",
+      "role": "geopolitical",
+      "focus": "Trade disruption; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-076",
+      "role": "geopolitical",
+      "focus": "Policy uncertainty; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-077",
+      "role": "geopolitical",
+      "focus": "Partner continuity; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-078",
+      "role": "geopolitical",
+      "focus": "Scenario triggers; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-079",
+      "role": "geopolitical",
+      "focus": "Resource access; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-080",
+      "role": "geopolitical",
+      "focus": "Contingency planning; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-081",
+      "role": "geopolitical",
+      "focus": "Regional dependencies; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-082",
+      "role": "geopolitical",
+      "focus": "Infrastructure exposure; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-083",
+      "role": "geopolitical",
+      "focus": "Trade disruption; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-084",
+      "role": "geopolitical",
+      "focus": "Policy uncertainty; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "defense-geopolitical-085",
+      "role": "geopolitical",
+      "focus": "Partner continuity; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    }
+  ]
+}

@@ -2,6 +2,7 @@
 
 import tempfile
 import unittest
+from html.parser import HTMLParser
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,7 +16,7 @@ from utils.ipc import TextIpcServer, send_session_command
 
 class WebTests(unittest.TestCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory(dir="/tmp")
+        directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         path = Path(directory.name)
         db_patch = patch.object(db, "DB_PATH", path / "history.db")
@@ -55,7 +56,9 @@ class WebTests(unittest.TestCase):
         page = self.client.get("/")
         self.assertEqual(page.status_code, 200)
         self.assertIn(web_ui.TOKEN, page.text)
-        for path in ("/assets/chat.js", "/assets/chat.css", "/assets/highlight.css"):
+        for path in ("/assets/chat.js", "/assets/chat.css", "/assets/theme.js", "/assets/hud.js",
+                     "/assets/hud-scene.js", "/assets/vendor/three-runtime.js", "/assets/vendor/three-r125.min.js",
+                     "/assets/vendor/three-LICENSE.txt", "/assets/highlight.css"):
             self.assertEqual(self.client.get(path).status_code, 200)
         rendered = web_ui.MARKDOWN.render('**hello**\n\n```python\nprint("hello")\n```\n<script>alert(1)</script>\n[x](javascript:alert(1))')
         self.assertIn("<strong>hello</strong>", rendered)
@@ -64,6 +67,35 @@ class WebTests(unittest.TestCase):
         self.assertNotIn("<script>", rendered)
         self.assertNotIn('href="javascript:', rendered)
         self.assertIn("media-src 'none'", page.headers["content-security-policy"])
+
+    def test_hud_has_unique_functional_controls_and_only_local_resources(self):
+        class Elements(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.ids = {}
+                self.resources = []
+
+            def handle_starttag(self, tag, attrs):
+                attrs = dict(attrs)
+                if "id" in attrs:
+                    self.ids.setdefault(attrs["id"], []).append((tag, attrs))
+                if tag in ("script", "link"):
+                    self.resources.append(attrs.get("src", attrs.get("href", "")))
+
+        page = self.client.get("/")
+        elements = Elements()
+        elements.feed(page.text)
+        self.assertTrue(all(len(nodes) == 1 for nodes in elements.ids.values()))
+        for id_, tag in (("chat-input", "textarea"), ("send-btn", "button"),
+                         ("chat-log", "div"), ("composer", "form"),
+                         ("incognito-toggle", "input"), ("theme-toggle", "input"),
+                         ("hud-core", "canvas"), ("threejs-container-ANIMATION_8", "div")):
+            self.assertEqual(elements.ids[id_][0][0], tag)
+        self.assertEqual(elements.ids["send-btn"][0][1]["type"], "submit")
+        self.assertTrue(all(url.startswith(("/assets/", "data:")) for url in elements.resources))
+        policy = page.headers["content-security-policy"]
+        self.assertIn("script-src 'self'", policy)
+        self.assertNotIn("unsafe-", policy)
 
     def test_origin_token_host_validation_and_unavailable_daemon(self):
         self.assertEqual(self.client.get("/api/sessions").status_code, 403)

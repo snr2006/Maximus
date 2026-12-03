@@ -1,14 +1,16 @@
 """Loopback-only, silent chat UI. Run: .venv/bin/python -m app.web_ui."""
 
 import html
+import asyncio
+import json
 import secrets
 import sys
 import threading
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markdown_it import MarkdownIt
@@ -29,6 +31,15 @@ ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 TOKEN = secrets.token_urlsafe(32)
 CHAT_LOCK = threading.Lock()
 FORMATTER = HtmlFormatter(nowrap=True, style="github-dark")
+
+
+@contextmanager
+def chat_slot():
+    # A short admission gate only; never serialize model or swarm execution.
+    if not CHAT_LOCK.acquire(blocking=False):
+        raise HTTPException(409, "Maximus is busy with another request. Please try again when it finishes.")
+    CHAT_LOCK.release()
+    yield
 
 
 def _code_block(tokens, index, _options, _env) -> str:
@@ -92,6 +103,40 @@ class ChatInput(BaseModel):
     command: str = Field(min_length=1, max_length=16000)
     incognito: StrictBool = Field(default=False, description="Strict amnesia: no saved history or personal memory; RAM chat only.")
     history: list[ContextMessage] | None = Field(default=None, max_length=6)
+    structured_data: dict | list | str | None = None
+    source_path: str | None = Field(default=None, max_length=1024)
+    provider: dict | None = None
+    as_of: str | None = Field(default=None, max_length=40)
+    execution_mode: Literal['inline', 'background'] = 'inline'
+    background_prediction: StrictBool | None = None
+
+    def prediction_mode(self):
+        if self.background_prediction is None:
+            return self.execution_mode
+        mode = 'background' if self.background_prediction else 'inline'
+        if 'execution_mode' in self.model_fields_set and mode != self.execution_mode:
+            raise HTTPException(422, 'Conflicting prediction modes')
+        return mode
+
+
+class ConfirmationInput(BaseModel):
+    confirmation_token: str = Field(min_length=16, max_length=128)
+
+
+@app.post('/api/sessions/{session_id}/confirm')
+def confirm_action(session_id: str, payload: ConfirmationInput):
+    from utils.ipc import exchange
+    with chat_slot():
+        response = exchange(json.dumps({'operation': 'confirm_action', 'session_id': session_id,
+                                       'confirmation_token': payload.confirmation_token}).encode() + b'\n')
+        return json.loads(response)
+
+
+@app.get('/api/sessions/{session_id}/events')
+async def action_events(session_id: str, request: Request, after: int = 0):
+    if not 0 <= after < 2**63 or not 1 <= len(session_id) <= 128:
+        raise HTTPException(422, 'Invalid event cursor or session')
+    return _telemetry_stream(request, {'operation':'action_events','session_id':session_id,'after':after})
 
 
 def _require_session(session_id: str) -> dict:
@@ -139,10 +184,19 @@ def messages(session_id: str):
 
 @app.delete("/api/sessions/{session_id}", status_code=204)
 def remove_session(session_id: str):
-    with CHAT_LOCK:
+    with chat_slot():
         if not memory.delete_session(session_id):
             raise HTTPException(404, "Chat session does not exist.")
     return Response(status_code=204)
+
+
+class SessionChatInput(ChatInput):
+    session_id: str = Field(min_length=1, max_length=128)
+
+
+@app.post('/api/chat')
+def unified_chat(payload: SessionChatInput):
+    return chat(payload.session_id, payload)
 
 
 @app.post("/api/sessions/{session_id}/messages")
@@ -150,7 +204,7 @@ def chat(session_id: str, payload: ChatInput):
     command = payload.command.strip()
     if not command:
         raise HTTPException(422, "Enter a message first.")
-    with CHAT_LOCK:
+    with chat_slot():
         if payload.incognito:
             if not memory.is_incognito_session(session_id):
                 raise HTTPException(422, "Start a separate Incognito chat first.")
@@ -164,8 +218,13 @@ def chat(session_id: str, payload: ChatInput):
                 raise HTTPException(422, "Temporary history cannot be saved in an ordinary chat.")
             _require_session(session_id)
         try:
-            reply = (send_session_command(command, session_id, incognito=True, history=history)
-                     if payload.incognito else send_session_command(command, session_id))
+            data_options = {key: value for key in ('structured_data', 'source_path', 'provider', 'as_of')
+                            if (value := getattr(payload, key)) is not None}
+            mode = payload.prediction_mode()
+            if mode != 'inline':
+                data_options['execution_mode'] = mode
+            reply = (send_session_command(command, session_id, incognito=True, history=history, **data_options)
+                     if payload.incognito else send_session_command(command, session_id, **data_options))
         except (OSError, RuntimeError, ValueError) as error:
             # Do not retry automatically: the daemon may already have executed a tool.
             raise HTTPException(503, str(error)) from error
@@ -173,7 +232,114 @@ def chat(session_id: str, payload: ChatInput):
             "incognito": payload.incognito}
 
 
-if __name__ == "__main__":
+def _job_exchange(payload):
+    from utils.ipc import exchange, MAX_REQUEST_BYTES
+    encoded = json.dumps(payload, allow_nan=False).encode() + b'\n'
+    if len(encoded) >= MAX_REQUEST_BYTES:
+        raise HTTPException(422, 'Job payload exceeds the input budget')
+    try:
+        result = json.loads(exchange(encoded))
+    except (ValueError, RuntimeError, OSError) as error:
+        raise HTTPException(503, 'Prediction service unavailable') from error
+    if 'error' in result:
+        raise HTTPException(result.get('status', 422), result['error'])
+    return result
+
+
+@app.post('/api/swarm/jobs', status_code=202)
+def submit_swarm_job(payload: SessionChatInput):
+    if payload.history:
+        raise HTTPException(422, 'Background workers receive operational data only, not chat history')
+    return _job_exchange(dict(payload.model_dump(exclude_none=True), operation='swarm_job_submit'))
+
+
+@app.get('/api/swarm/jobs/{job_id}')
+def swarm_job_status(job_id: str, session_id: str, incognito: bool = False):
+    return _job_exchange(dict(operation='swarm_job_status', job_id=job_id, session_id=session_id, incognito=incognito))
+
+
+@app.get('/api/swarm/jobs/{job_id}/result')
+def swarm_job_result(job_id: str, session_id: str, incognito: bool = False):
+    result = _job_exchange(dict(operation='swarm_job_result', job_id=job_id, session_id=session_id, incognito=incognito))
+    if result.get('response'):
+        result['rendered_content'] = MARKDOWN.render(result['response'])
+    return result
+
+
+@app.delete('/api/swarm/jobs/{job_id}')
+def cancel_swarm_job(job_id: str, session_id: str, incognito: bool = False):
+    return _job_exchange(dict(operation='swarm_job_cancel', job_id=job_id, session_id=session_id, incognito=incognito))
+
+
+@app.get("/api/sessions/{session_id}/swarm")
+async def swarm_events(session_id: str, request: Request):
+    if not 1 <= len(session_id) <= 128:
+        raise HTTPException(422, "Invalid session ID")
+    return _telemetry_stream(request, {'operation': 'swarm_snapshot', 'session_id': session_id})
+
+
+@app.get("/api/replay")
+async def replay_events(request: Request):
+    return _telemetry_stream(request, {'operation': 'replay_snapshot'})
+
+
+def _telemetry_stream(request, payload):
+    from utils.ipc import SOCKET_PATH
+    async def events():
+        # Separate short Unix exchanges cannot occupy chat worker slots indefinitely.
+        for _ in range(60):
+            if await request.is_disconnected():
+                break
+            writer = None
+            try:
+                async with asyncio.timeout(2):
+                    reader, writer = await asyncio.open_unix_connection(str(SOCKET_PATH))
+                    writer.write(json.dumps(payload).encode() + b'\n')
+                    await writer.drain()
+                    data = bytearray()
+                    while True:
+                        chunk = await reader.read(1024)
+                        if not chunk:
+                            break
+                        data.extend(chunk)
+                        if len(data) > 4096:
+                            raise ValueError('Telemetry response too large')
+                    state = json.loads(data)
+                    if payload.get('operation') == 'action_events' and state.get('events'):
+                        payload['after'] = state['events'][-1]['id']
+            except (OSError, ValueError, asyncio.TimeoutError):
+                yield 'data: {"state":"unavailable","active":0,"progress":0}\n\n'
+                break
+            finally:
+                if writer:
+                    writer.close()
+                    try:
+                        await asyncio.wait_for(writer.wait_closed(), .2)
+                    except (OSError, asyncio.TimeoutError):
+                        pass
+            yield 'data: ' + json.dumps(state) + '\n\n'
+            await asyncio.sleep(.25)
+    return StreamingResponse(events(), media_type='text/event-stream')
+
+
+def run_web():
     import uvicorn
+    from utils.lifecycle import ShutdownManager
     setup_service_logging("web")
-    uvicorn.run(app, host="127.0.0.1", port=8000, access_log=False, log_config=None)
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=8000,
+                           access_log=False, log_config=None, timeout_graceful_shutdown=0.2))
+    shutdown = ShutdownManager(lambda: setattr(server, "should_exit", True))
+    shutdown.install()
+    worker = threading.Thread(target=server.run, name="maximus-web", daemon=True)
+    try:
+        worker.start()
+        while worker.is_alive():
+            worker.join(0.1)
+    finally:
+        server.should_exit = True
+        if not shutdown.stopping:
+            shutdown.restore()
+
+
+if __name__ == "__main__":
+    run_web()

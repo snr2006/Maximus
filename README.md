@@ -10,9 +10,221 @@ Use **Cmd + Option + M** to summon/hide it; conversations and tools remain silen
 The browser interface at `127.0.0.1:8000` is optional. Optional voice mode listens for spoken wake and sleep phrases with local speech-to-text. Maximus
 unloads the model so your RAM goes back to you — either when you leave it idle or when you tell it to stand down.
 
-Maximus uses a neutral, concise and factual persona, without honorifics or character
-roleplay. New feature scripts load inside the daemon without resetting active LLM
+Maximus keeps generated text concise and factual. Optional spoken acknowledgments
+use a deep male local voice (Tom preferred, with installed-voice fallback) and the existing
+“Boss”/“Sire” acknowledgments; silent text replies retain the
+neutral core persona. New feature scripts load inside the daemon without resetting active LLM
 context; each successful integration immediately updates the project architecture record.
+
+## Current release — Maximus Core v1.0 Feature Complete
+
+**Verified December 3, 2026.** All **577 tests passed**. The signed native client
+is installed at `/Applications/Maximus.app`. The assistant and web LaunchAgents
+run silently, and local Ollama serves `qwen2.5:14b`. The browser HUD returned
+all 12 assets and passed dark and light layout checks at three viewport sizes.
+During an active 256-persona job, five private creator-identity queries took
+**0.19–0.74 ms** round trip. [Open the local HUD](http://127.0.0.1:8000).
+[Release verification and native performance measurements](docs/PROJECT_STATE.md#december-3-release-verification)
+
+The repository's `AGENTS.md` contains the requested hardware and subsystem blueprint.
+`CLAUDE.md` points to it through `@AGENTS.md`. Its verification commands use this
+checkout's Python unittest suite and JavaScript rendering checks. The blueprint names
+the target `src/` layout and Hermes model. The current implementation uses `core/`,
+`utils/`, `voice/` and `ui/`, with the runtime model selected through `LLM_MODEL`.
+
+### Strategic conversations and local replay
+
+**Unified Maximus ↔ Swarm bridge.** Chat, voice, authenticated
+HTTP and Unix IPC normalize inputs into `MaximusDataEnvelope`. Forecast/scenario
+requests and attached observations select a 256-persona industry pack. Ordinary
+tasks bypass pack loading and swarm execution. Global chat locks cover admission
+only; ongoing simulations cannot hold them while another request runs.
+
+`/api/chat` and the session message route accept optional `structured_data`
+(flat JSON observations, a `records` array, or CSV text), `source_path` (a CSV/JSON
+file inside this repository), `provider` (an explicit finance/weather request),
+`as_of` (timezone-aware evidence cutoff), and the boolean `background_prediction`.
+The earlier `execution_mode` field remains supported. Supplying conflicting modes
+returns HTTP 422. Inputs are capped at 128 rows / 64 KiB. Pasted datasets are
+parsed before a worker sees the question. The cutoff applies to every row, and
+outcome, target and private fields are excluded from the worker brief.
+Saved operational observations enter the async graph writer's immediate overlay.
+Workers see only explicitly marked operational graph evidence, never saved
+personal facts or private chat history. Incognito builds its graph in RAM and
+closes it after each prediction. Its verified replay trace also stays in RAM.
+
+Inline swarm inference has a **four-second execution budget**, followed by bounded
+trace verification/formatting. Explicit provider fetching has its own five-second
+network budget. If inference is offline, busy, incomplete or over its deadline,
+Maximus returns a **labeled deterministic baseline**, using the same seeded
+reference predictors as historical replay. Numeric forecasts disclose the selected
+signal, predictor spread and directional disagreement. Absent observations produce
+an uncertain assessment. Forecast accuracy and credibility updates require an
+observed outcome. Each assessment includes a verified replay ID, dissent and
+provenance. A temporary ID identifies an in-memory trace.
+
+Select **Background prediction**, include “in the background” in a forecast, or
+POST to `/api/swarm/jobs` with the same session/input fields. At most two background
+workers run, with eight active/queued jobs total and 32 retained results. A finished
+result expires five minutes after its terminal update. A background run gets up to
+90 minutes for local inference before the same fallback.
+GET `/api/swarm/jobs/{id}` and `/{id}/result`, or DELETE `/{id}`, with `session_id`
+and `incognito` query parameters for status, result or cancellation. The Unix
+operations are `swarm_job_submit`, `swarm_job_status`, `swarm_job_result`, and
+`swarm_job_cancel`. Results require the originating session and privacy mode.
+The HUD receives job completion and consensus dissent over session SSE. A live
+forecast shows its outcome as pending. Historical replay plots the actual error.
+
+Foreground model admission takes priority over background inference. An occupied
+swarm lane closes its owned HTTP socket, releases admission, then resumes after the
+foreground request. This bounds Maximus-side contention; local model computation
+and Ollama's internal scheduler still determine answer latency.
+
+Ask “Forecast the effect of a one-day warehouse delay using the supply chain pack”
+in the Command Center, the text client or an explicitly enabled voice session.
+Maximus retrieves local evidence, runs the selected 256-persona pack, verifies
+its ballots against the trace, and streams the assessment with its replay ID.
+Finance and defense packs use the same workflow. Saved chats enqueue the
+assessment and its industry relation in GraphRAG. Incognito keeps its context
+and trace in RAM and omits saved evidence. The HUD shows the current stage.
+
+Ordinary questions also retrieve local graph evidence within a bounded context.
+The dispatcher validates tool arguments. Sleep, appearance changes, closing apps
+or windows, and installations require confirmation in the originating chat.
+Select **Confirm action** in the HUD or say **Confirm pending action** when
+there is one outstanding request. Confirmations expire after 60 seconds.
+
+Set `LLM_MODEL` to an installed Ollama tag. A missing primary tag falls back to
+an available local 14B model. `MAXIMUS_HERMES_MODEL` identifies a custom Hermes
+tag. Chat and swarm share memory admission for 4,096-token contexts. The voice
+pipeline uses local Silero, WebRTC, or calibrated energy detection in that
+order. The project virtual environment used for this audit has the optional
+macOS arm64 package `webrtcvad-wheels==2.0.14.post1`.
+
+In explicit voice mode, Maximus compares microphone frames with a local
+4 kHz reference synthesized from the active voice and clause. It keeps that
+reference in RAM for playback and the 500 ms echo tail. The voice process
+services macOS audio callbacks while the assistant generates a reply. When
+the native reference is unavailable, the detector uses the measured playback
+level. Silent background sessions never start the renderer.
+
+On this Mac Hermes 4 14B Q4_K_M produced a validated tool call using local
+weights. The Qwen 14B supply-chain run returned 256 valid ballots and a
+byte-identical recorded replay. The native timing checks cover speech onset,
+model cancellation and WebKit frame delivery under load. [November 16 measurements](docs/PROJECT_STATE.md#production-readiness-verification)
+
+On November 15, 2026, all **525 tests** passed, followed by the local model probe, signed
+installation, silent daemon restart, live socket-to-WebGL checks and process cleanup
+verification. The scorecard includes interruption timing, context size, frame pacing
+and daemon memory. [End-to-end audit results](docs/PROJECT_STATE.md#current-status)
+
+**Phase 25: Autonomous Self-Optimization & Hyper-Refinement (2026-11-13).**
+Live swarm inference now uses shared adaptive admission between one and four requests,
+with bounded native memory/CPU/thermal probes, immediate downward adjustment on sampled
+pressure above 85%, and gradual recovery. Graph context automatically compresses older
+nodes into deterministic summaries and compact vectors while retaining the temporal archive.
+The HUD has 256 aggregate agent particles and a bounded, curved Multiverse divergence
+trace. Core v1.0 remains feature complete; background operation remains strictly silent.
+Phase 25 validation and deployment results are recorded below and in the project save state.
+
+**Phase 24: Commercial Export, Industry Swarm Packs & HUD Polish (2026-11-13).**
+Maximus Core is **v1.0 Feature Complete** for the local orchestration, deterministic
+replay and commercial packaging scope. Three validated 256-agent industry packs cover
+finance, defense/resilience and supply chain operations. Explicit live pack runs return
+structured consensus; replay packs use the existing sandboxed reference predictors.
+The new export engine produces private, self-contained Markdown and HTML executive
+reports. The Command Center now uses a restrained dark/light palette, clearer hierarchy
+and a dedicated predicted/historical/Divergence Delta panel. Existing chat controls,
+Incognito, silent operation and the single WebGL render loop are preserved.
+
+**Phase 24 validation:** all **494 Python tests pass** (20 new pack/export cases).
+The required full-suite → signed desktop installation → assistant kickstart sequence
+succeeded. All 11 privacy checks, headless WebGL lifecycle checks, HTML desktop/mobile/print
+checks and the installed native self-test pass. Live acceptance verified a 256-agent
+finance replay/Nexus run, 11/11 socket metrics, authenticated SSE, matching installed HUD
+assets and 256 valid synthetic live-pack assessments. Workers were reaped and workspaces
+removed. Both background services remain silent/TTS/duck **1/0/0**. No new dependency or sudo.
+This core milestone does not claim live-model forecast calibration, real-room voice
+acceptance or completion of the broader provenance-aware ingestion roadmap.
+
+**Phase 23: Deterministic Backtesting, Nexus Branching, and Swarm Evolution (2026-11-13).**
+Chronological replay now supports up to eight independent hypothetical timelines,
+point-in-time credibility weighting, and live Divergence Delta updates through the
+existing Unix socket and authenticated HUD stream. Each timeline schedules 256 logical
+reference agents in bounded sandbox batches. Only baseline outcomes train the separate
+SQLite credibility ledger; future training evidence cannot weight an earlier replay.
+JSON/Markdown Evolution & Accuracy Reports include branch comparisons and persona scores.
+Historical forks isolate the source graph. Phase 23 validated the temporal graph
+and ingestion foundations. Continuous ingestion remains roadmap work. Its **474 Python tests passed**, including 37 replay cases. The required
+full-suite → signed desktop installation → assistant kickstart sequence succeeded.
+The installed native self-test, all 11 frontend privacy checks and WebGL lifecycle checks
+pass. Assistant and web services run with silent/TTS/duck **1/0/0**. A live 256-agent
+Nexus run delivered all 11 telemetry packets through the owned mode-0600 socket and
+its authenticated SSE stream; workers were reaped and workspaces removed.
+The synthetic [Evolution & Accuracy Report](data/reports/replay-01a584fdff34977be751fdc1456774d2582bbd19dcff8633f2e1864f67053dad/report.md)
+uses a separate demo credibility database under `data/reports/`.
+
+**Phase 21: User-Space Sandboxed Agent Execution Mesh (2026-11-12).** Swarm workers
+can request isolated Python calculations, inline-data filtering and simulations, then
+return structured execution receipts for final reconciliation. Each worker has a
+disposable workspace, a clean environment, native macOS filesystem/network/process
+restrictions, resource limits and external memory/timeout monitoring. Inputs and results
+stay in RAM; only the trusted runner is written to the temporary workspace. No sudo,
+Docker, new package or persistent execution service is required. All **437 Python tests
+pass**, including 25 new sandbox cases. The required test → signed app installation →
+assistant kickstart sequence succeeded. Live mode-0600 Unix telemetry, the installed
+native self-test, all 11 frontend privacy checks and WebGL lifecycle checks also pass.
+The restarted assistant retains silent/TTS/duck settings **1/0/0**.
+
+**Previous voice deployment — 2026-11-12.** Additional voice process-safety fixes contain failed history
+callbacks and release owned process groups on playback errors and after leader exit.
+All **412 Python tests pass**, including 28 discoverable voice-loop cases. Four new
+cleanup/reaping regressions use silent Python child fixtures. The full unittest → signed
+desktop installation → assistant kickstart sequence completed successfully. The missing
+assistant job was loaded from its existing silent plist before kickstart succeeded.
+All 11 frontend privacy checks, headless WebGL lifecycle checks, the installed native
+self-test and live mode-0600 Unix telemetry pass; silent/TTS/duck settings remain **1/0/0**.
+The user explicitly allowed test temporary files, app installation and service runtime
+files as exceptions to project-only writes. No sudo was used; source edits stayed in
+Maximus. An earlier project-only build guard correctly denied the native icon tool's
+system-temp write before those exceptions were authorized.
+
+**Previous deployment — 2026-11-11:** The Voice System Upgrade adds deep male voice selection,
+strict acoustic-feedback gating and frozen interruption history. **408 Python tests**,
+all 11 frontend Incognito checks, headless Chrome HUD checks, and the installed app's
+self-test passed. The requested test → desktop install → assistant kickstart sequence
+completed successfully again during follow-up review. The initial deployment restored
+the previously unregistered assistant from its existing silent plist. Live Unix telemetry and silent 1/0/0
+service settings were verified. Authenticated SSE was verified in Phase 20. These are
+recorded deployment results, not a
+continuous service-health monitor.
+
+| Completed phase | Available behavior |
+| --- | --- |
+| 18 — Memory management | Configurable 30-day saved-session retention; explicit durable-fact policy; list and forget fact tools. |
+| 18.5 — Backend stabilization | Bounded IPC deadlines, serialized SQLite writes, tracked child cleanup and contained tool failures. |
+| 19 — Voice pipeline, upgraded November 11 | Optional warm Whisper STT, adaptive energy VAD, 150/220 ms endpoint decisions, deep male voice fallback, 500 ms echo tail, immediate interruption and frozen spoken-history prefixes. |
+| 20 — Swarm orchestrator | Bounded asyncio task dispatch, ordered draft aggregation, cancellation and live session-isolated HUD progress. |
+| 21 — Sandboxed execution mesh | Isolated standard-library Python calculations, bounded JSON receipts, native host-access restrictions and owned-process cleanup. |
+| 24 — Commercial core packaging | Three 256-agent industry packs, executive Markdown/HTML exports and a polished scenario-monitor HUD. |
+| 23 — Deterministic multiverse replay | Temporal CSV/JSON and graph snapshots, 256 sandboxed agents, Nexus branches, SQLite credibility, live accuracy drift and local evolution reports. |
+
+The swarm supports 256 scheduled tasks. The local Qwen 14B supply-chain benchmark
+completed 0.152 personas per second across a full pack. Wake-to-audible latency
+on a physical microphone remains unmeasured.
+
+Background services default to **`MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`,
+`MAXIMUS_DUCK=0`**. Saved-chat retrieval remains **six messages per session**. RAM-only
+Incognito, Offline-First routing, strict Chrome browser routing, the Universal App
+Scanner and the WebGL HUD lifecycle remain in place.
+
+See [memory controls](#session-retention-and-durable-fact-policy-phase-18),
+[backend stability](#backend-stability-phase-185),
+[swarm behavior](#swarm-reasoning-and-live-progress-phase-20),
+[sandbox execution](#phase-21-user-space-sandboxed-agent-execution-mesh),
+[deterministic replay](#phase-23-deterministic-backtesting--replay-engine), and
+[industry packs and exports](#phase-24-commercial-packaging--core-v10-feature-complete), and
+[remaining roadmap work](#roadmap).
 
 ## Maximus identity
 
@@ -36,7 +248,7 @@ locally by Ollama. Web and terminal identity replies stay silent.
 ## Requirements
 
 - macOS (Apple Silicon recommended, 16 GB RAM for `qwen2.5:14b`)
-- Python 3.10+ (the CLI uses the standard library; the web UI needs the packages below)
+- Python 3.11+ (Phase 20 SSE uses `asyncio.timeout`; the web UI needs the packages below)
 - [Ollama](https://ollama.com):
 
 ```bash
@@ -159,7 +371,7 @@ auto-revive and one retry; unavailable web tools return a friendly local alterna
 
 Maximus has a native **1000 × 800** resizable floating macOS chat window with the
 standard red, yellow and green title-bar controls, a custom **M** application icon,
-and Dock access. Its sessions, theme, 800px chat column and strict Incognito controls
+and Dock access. Its sessions, theme, spatial HUD and strict Incognito controls
 match the web interface. **pywebview alone owns the main-thread Cocoa event loop**;
 there is no rumps or pystray runtime. FastAPI and the permission-aware pynput hotkey
 supervisor run in background daemon threads. FastAPI binds `127.0.0.1:8001`, leaving
@@ -174,9 +386,32 @@ Click its Dock icon or use **Maximus → Show Maximus** to restore a hidden wind
 The native application menu contains **Show Maximus**, **Restart Daemon**, and
 **Quit Completely**. Restart leaves the chat page intact. Complete quit (also Cmd+Q)
 unloads the exact Maximus assistant/web KeepAlive jobs, stops the hotkey and closes
-the client. Installed plists and shared Ollama remain intact. Reopening restores
+the client. Installed plists and independently running Ollama remain intact; an Ollama
+server spawned by Maximus is owned by the daemon and terminated with it. Reopening restores
 verified silent jobs if they are unloaded; existing loaded jobs are left untouched.
 Desktop controls never manually unlink the Unix socket.
+
+**Graceful Signal Shutdown / Thread Safety & Freeze Fix (1.2.1):** SIGINT, SIGTERM
+and SIGHUP use one bounded cleanup path in the desktop, daemon and optional web
+service. macOS termination is accepted immediately instead of being cancelled while
+launchctl runs. Cmd+Q and the explicit Quit Completely menu retain service unloading;
+the red close button still hides. Shutdown closes accepted IPC connections, removes
+only the daemon's owned socket, cancels generation, stops listeners/watchers and sends
+TERM to tracked child process groups, then KILL to remaining helpers. A final 0.8-second
+exit deadline prevents stuck third-party threads from vetoing termination. Pre-existing
+Ollama services and unrelated processes are never selected for cleanup.
+
+The native window opens a short startup screen while daemon workers restore services
+and check the local server. Network/LLM calls, link launches and bridge JavaScript run
+off the Cocoa thread. HTTP calls have a **15-second total budget** (including slow
+headers/bodies; existing shorter checks stay shorter), and IPC request/response reads
+have **15-second total deadlines**, replacing the old 20-minute response wait. A long
+request can time out before its tool finishes; it is never automatically replayed.
+Concurrent chat/deletion attempts report busy instead of queuing behind a lock; the
+IPC server caps accepted clients at 16. Existing Unix JSON/plain-text formats and
+`/tmp/maximus.sock` stay unchanged—no migration to `/tmp/maximus_ipc.sock`. Startup
+still removes only owned stale sockets and refuses live sockets, symlinks or ordinary
+files. The HUD, real-time app scanner and Offline-First routing are unchanged.
 
 **Global shortcut:** Cmd + Option + M. Allow **Maximus** in System Settings → Privacy &
 Security → **Accessibility** and **Input Monitoring**. The listener starts automatically
@@ -212,9 +447,13 @@ sizes with `sips` and compiled using `iconutil` into `Contents/Resources/AppIcon
 The app renders the local UI inside its own Cocoa/WebKit window; the internal loopback
 address is an implementation detail, and startup never opens Chrome or Safari. The
 external-link bridge uses `run_js` directly, retaining the strict CSP without `unsafe-eval`.
-The installed 1.2.0 client passes signature/resource and launch checks. All 303 Python
-regressions and nine frontend checks pass; native HTTP-to-Unix Incognito verification
-leaves saved row counts unchanged. Lifecycle, hotkey, recovery and OS/media behavior
+The 1.2.1 stability update passes 315 Python regressions, nine frontend privacy
+checks and the isolated 3D HUD browser suite. Signal tests use temporary sockets and
+owned test children, including stalled reads and a stuck non-daemon thread.
+`tests/check_native_shutdown.py` exercises isolated hidden Cocoa windows with a
+temporary database/profile and no real service or hotkey actions. All three signals
+and native termination exited with status 0 in 0.05–0.10 seconds on this Mac; this
+does not perform or certify an actual macOS restart. Lifecycle, hotkey, recovery and OS/media behavior
 are tested with mocks or guarded fake executables, without audio or system controls.
 Native controls are configured in Cocoa's synchronous pre-show hook. A narrow
 pywebview delegate extension preserves restoration behavior and handles Dock reopen
@@ -346,12 +585,33 @@ Enter sends; Shift + Enter inserts a newline; Cmd/Ctrl + K creates a chat. Mobil
 have a collapsible sidebar. Titles come from each chat's first message, and recent
 activity moves the chat to the top. Your selected session survives a page refresh.
 
-The main chat column, conversation, message list, and composer share an **800px maximum width**,
-centered in the available space, with readable **16px** body/input/textarea text and native macOS typography. Frosted
-sidebar/header/input surfaces, soft message shadows, tactile buttons, and brief message
-entrances give the interface subtle depth. Reduced-motion preferences disable animation.
-All five chat layers use `max-width: 800px !important`, `width: 100% !important`, and
-`margin: 0 auto !important` so ordinary component rules cannot stretch them.
+The **Stitch-inspired 3D HUD** uses a cyan/emerald grid, frosted panels, corner-bracket
+message cards, and an **Execute** command dock. The header spans the available window;
+conversation and composer use a centered **1040px maximum width**, with readable
+**16px** body/input/textarea text and local system fonts. The header's draggable
+particle sphere now uses the supplied **Three.js r125** scene: 750 particles,
+a wireframe nucleus, two tilted orbital rings and satellites. It fits an 80px header
+slot at the native **1000×800** size, shrinks to 52px on smaller screens, and hides
+below 421px. Its canvas cannot overlap the chat, input or status badges; drag events
+stay on the core. The dark base is `#080C10`, with cyan `#00F0FF` and emerald
+`#00FF66`. Light mode keeps a dark well behind the glowing core for contrast.
+
+One render loop caps drawing at **30 fps**, requests a low-power context, bounds the
+pixel ratio to 1.5 and caps the drawing buffer at 240px per side. Rendering pauses
+when the page/core is hidden, the window loses focus, or reduced motion is enabled.
+The prior local Canvas drawing is a static, draggable fallback when WebGL/Three.js is
+unavailable or the GPU context is lost; GPU failure cannot stop chat. On final page
+unload, textures, geometry, materials and renderer resources are disposed. A cached
+page can resume its retained renderer without creating a second loop.
+
+The runtime and MIT license are bundled in `ui/static/vendor/` (source and hash are
+recorded there). A small local shim predeclares r125's generator-runtime variable,
+avoiding its eval fallback under the existing strict CSP. There are no runtime CDN
+requests, external fonts, Tailwind runtime, or additional Python/npm application
+packages. Mock telemetry, sample conversations and unsupported microphone/security
+claims remain omitted. Existing chat/session/Incognito/keyboard/copy handlers,
+`#chat-input`, `#send-btn`, `#chat-log`, `#incognito-toggle`, and HTTP → Unix transport
+are unchanged by this 3D integration. Native hotkey focus supports both input IDs.
 The page fills a fixed, non-scrolling viewport; only the conversation/sidebar scroll.
 The viewport meta sets `initial-scale=1.0`, `maximum-scale=1.0`, and `user-scalable=no`,
 with automatic text-size adjustment disabled. Mobile dynamic viewport height caps the
@@ -364,6 +624,8 @@ an airy light palette, including syntax highlighting. The choice is saved locall
 flash on refresh. Dark is the default. This preference stores no conversation content.
 Theme changes also synchronize between open Maximus tabs. Refresh your browser tab
 after HTML/CSS/JS updates; these frontend assets do not require a service restart.
+The 2026-10-14 3D HUD build is installed at `/Applications/Maximus.app`; relaunch the
+native client to load it. Its currently retained page is not automatically reloaded.
 On mobile, the collapsed sidebar stays out of the keyboard tab order; opening it moves
 focus into its controls, and Escape returns focus to the menu button.
 
@@ -402,6 +664,80 @@ for API access. Raw HTML in markdown is disabled. The UI shows daemon/reload fai
 without retrying commands automatically, because a command may already have run.
 After a web service restart, refresh the page to obtain its new token.
 
+### Session retention and durable fact policy (Phase 18)
+
+`SESSION_RETENTION_DAYS = 30` in `utils/memory.py` controls saved-chat retention.
+Set it to a non-negative whole number of days; `0` disables automatic pruning.
+Changes take effect on the next assistant startup. Once per startup (silent daemon,
+voice, or terminal), a background worker deletes sessions whose `updated_at` is
+strictly older than the UTC cutoff, including their cascading messages. Recent
+activity preserves a session regardless of its creation date. This is startup cleanup,
+not a periodic timer. The worker shares the response lock so it cannot delete a session
+mid-turn, and cleanup failures leave the assistant running. Legacy timestamp formats
+are supported. The six-message LLM context limit is unchanged.
+
+Durable personal facts live separately in `data/memory_bank.db` and never expire with
+sessions. The LLM is instructed to save only facts explicitly stated as permanent
+preferences or traits, rather than inferring permanence from casual conversation.
+For corrections, it must remove old facts before saving their replacements.
+
+- Ask **“What do you know about me?”** to use `list_all_facts()`: every stored fact,
+  with its stable ID, category, key, and exact value, without the search-result limit.
+- Ask **“Forget fact 3”** to use `forget_fact(3)` for exactly that ID, or **“Forget my
+  preferred editor”** for a matching keyword. Keywords match literal substrings in
+  category, key, or value (case-insensitive using SQLite's built-in ASCII folding);
+  all matches are deleted. `%` and `_` are literal characters, not wildcards.
+  Numeric text is always an ID; empty selectors are rejected. Prefer an ID for one
+  specific fact. Results report the deleted count or no matches.
+- `recall_facts` still returns up to five relevant facts. Deleting facts does not
+  erase saved chat messages or backups. Chat deletion/pruning does not erase facts
+  or retained backups. All four personal-memory tools are disabled in Incognito.
+
+Existing fact IDs and foreign-key cascades are reused; no schema migration or new
+dependency is required. These controls apply to the live databases, not secure erasure
+of SQLite free pages or historical backups.
+
+```bash
+.venv/bin/python -m unittest tests.test_retention tests.test_sessions tests.test_incognito
+```
+
+### Backend stability (Phase 18.5)
+
+The Unix transport retains `/tmp/maximus.sock`; there is no active
+`/tmp/maximus_ipc.sock` transport or new alias. Session and terminal clients share a
+15-second connect/send/read budget, validate replies, and never retry uncertain
+actions. Server reads and sends have bounded timeouts. Failed thread startup releases
+the socket, connection slot and listener lock. Existing user-only permissions and
+inode-safe cleanup remain in place.
+
+Session and fact writes use separate process-local locks with five-second acquisition
+limits and `BEGIN IMMEDIATE` transactions. SQLite also has a five-second busy timeout
+for contention with other processes. Connections are opened, used and closed in the
+same operation/thread, so `check_same_thread=True` remains enabled; none are shared
+across threads. External database locks can still cause a bounded, recoverable error.
+Fact-search context uses at most 2,000 characters of a long request; the full chat
+message and six-message context limit remain unchanged.
+
+Tool dispatch runs on one daemon worker at a time, retaining the request's feature
+snapshot and Offline-First policy. Exceptions, malformed results and timeouts become
+JSON error receipts for the model; errors cannot become a “Done” success. Ordinary
+tools have a 60-second outer budget; app installation retains its existing provider
+timeouts within a 2,760-second outer budget. A timed-out Python tool cannot be forcibly
+stopped safely: its execution slot stays reserved until it returns, and further tool
+actions in that turn are suppressed. The reply says the earlier action may still
+complete. The 15-second client transport deadline remains independent.
+
+Owned child processes have a daemon reaper, and private process groups remain tracked
+when a launcher exits before its helpers. Shutdown signals those groups and reaps
+direct children with shared bounded waits; unrelated apps and pre-existing Ollama are
+not selected. Terminal `clear` uses an escape sequence, without spawning a shell.
+Desktop bridge/page-close races are contained. All application-created background
+threads are daemons; the existing sub-second shutdown fallback remains.
+
+```bash
+.venv/bin/python -m unittest discover -s tests -q
+```
+
 ### Incognito Mode
 
 Turn on **Incognito Mode** in the sidebar to start a separate temporary chat. Its
@@ -418,7 +754,7 @@ Each private request includes `incognito: true`, an `incognito-<UUID>` session I
 bounded RAM history. The daemon uses up to six messages with a 12,000-character limit
 on prior context, so an assistant restart does not lose the open page's context.
 A web server restart requires a refresh, which clears the private conversation.
-Personal fact recall and saving are disabled during Incognito chats. Creator identity
+Personal fact recall, listing, saving, and deletion are disabled during Incognito chats. Creator identity
 and the Chrome-only browser policy still apply. Files or browser history produced by
 explicit tool actions follow those tools' normal behavior.
 
@@ -604,6 +940,20 @@ tests its background worker against an isolated socket without opening dialogs o
 contacting the live daemon. Native dialog and notification delivery still require a
 manual desktop check; the development session lacked Computer Use permission.
 
+Optional HUD browser regression check (requires Playwright available to Node and
+an installed Chrome; it uses a temporary profile, synthetic API replies and no real
+chat database or daemon):
+
+```bash
+NODE_PATH=/path/to/node_modules node tests/test_hud_browser.js
+```
+
+Set `MAXIMUS_TEST_CHROME` if Chrome is installed at a different executable path.
+The check covers rendering/fallback, motion limits, control hit testing, responsive
+layout and chat/Incognito controls. Screenshots go to ignored `build/hud-three-*.png`.
+Native Cocoa frame pacing still needs a real-window acceptance check; browser timing
+numbers are not a native GPU/CPU performance guarantee.
+
 ## How it works
 
 ```
@@ -612,17 +962,33 @@ app/web_ui.py            Loopback FastAPI + Jinja2 session chat and local markdo
 app/desktop.py           Main-thread framed Cocoa chat window, background loopback web server
 app/desktop_hotkey.py    Listen-only background hotkey and retained native-window lifecycle
 app/desktop_services.py  Silent LaunchAgent restoration, restart and complete quit workers
-ui/templates/chat.html   Responsive dark web interface
-ui/static/              Local browser JS/CSS assets
+ui/templates/chat.html   Responsive spatial HUD and chat controls
+ui/static/              Local chat/theme JS/CSS, hologram scene/lifecycle and vendored Three.js
 core/assistant.py        MaximusAssistant: commands → LLM + tool-calling loop → SQLite
+core/daemon.py           Shared daemon signal lifecycle and background session retention
+core/swarm.py            Adaptive live inference, bounded workers, industry simulations and telemetry
+core/hardware.py         On-demand macOS pressure/thermal probes and shared 1–4 request admission
+core/swarm_packs.py      Strict, immutable snapshots of the three 256-agent industry templates
+core/backtest.py         Temporal replay, Nexus branches, scoring and credibility weighting
+core/credibility.py      Point-in-time evidence and per-persona credibility scores
+utils/export.py         Atomic local Markdown/HTML executive reports
+data/personas/          Three versioned industry pack JSON files (only public data/ exception)
+utils/lifecycle.py       Bounded signal/Cocoa termination and final exit deadline
+utils/processes.py       Owned child-process/group tracking and shutdown
+utils/tool_runtime.py    Context-preserving daemon tool dispatch and structured failures
+utils/network.py         Daemon HTTP workers and total request deadlines
 core/commands.py         Built-in commands
 models/llm.py            SYSTEM_PROMPT, streaming query_ollama(), unload_model()
 utils/tools.py           Tool schemas (AVAILABLE_TOOLS), system tools, execute_tool_call()
 utils/mac_automation.py  Dynamic app scanner, native/system tools, media, URLs and installation
-voice/stt.py             Mic capture, Whisper STT, fuzzy wake/sleep matching
-utils/memory.py          Session CRUD, isolated history, and legacy migration
+voice/stt.py             Continuous PCM capture, adaptive energy VAD, warm Whisper and wake matching
+utils/tts.py             Deep male voice fallback, playback/tail echo context and immediate cancellation
+utils/voice_history.py   Conservative confirmed-speech prefixes and asynchronous history writes
+utils/memory.py          Session CRUD, retention, isolated history, and durable-fact helpers
 memory/db.py             SQLite connection and backwards-compatible memory API
-utils/ipc.py             Silent text-command socket for the running daemon
+memory/memory_manager.py Durable fact bank: save, search, list all, and explicit deletion
+utils/ipc.py             Bounded Unix text-command transport and read-only swarm snapshots
+ui/static/swarm.js       Authenticated progress stream and HUD badge lifecycle
 core/persona.py          Neutral persona and conservative final-reply address cleanup
 utils/features.py        Versioned imports, pinned tool snapshots and atomic state records
 features/                Hot-loaded feature scripts with FEATURE manifests
@@ -636,6 +1002,11 @@ scripts/install_desktop_app.sh  Guarded native app rebuild/install with rollback
 scripts/install_desktop_shortcut.sh  Persistent Desktop shortcut to installed app
 dist/Maximus.app/        Generated standalone chat client; private files stay outside
 MaximusUI.app/           Generated Dock launcher; rebuild when project paths change
+tests/test_swarm.py      Scheduler concurrency, aggregation, cancellation, Unix/SSE telemetry
+tests/test_voice_auto.py Synthetic PCM endpointing and TTS interruption without audio hardware
+tests/test_voice_loop.py Synthetic voice inventory, feedback loops, tail/capture races and frozen SQLite prefixes
+tests/test_voice_realtime.py  Voice timing, cancellation and warm-model regression checks
+tests/test_voice_history.py   Confirmed-prefix persistence and interrupted voice history
 tests/test_triggers.py   Fuzzy matching corpus
 tests/test_ui_app.py     Compiled Dock app + isolated IPC integration checks
 logs/                    Daemon logs (created on first daemon run)
@@ -724,8 +1095,10 @@ backend and rotating logs remain intact. No dependency or database migration is 
 | `open_new_tab` | Opens a blank Google Chrome tab |
 | `search_web` | Tier-3 Google research through Chrome with a bounded HTML snapshot |
 | `fetch_web_info` | Tier-3 page text/source links from its own Google Chrome tab |
-| `remember_fact` | Saves an important user fact in the shared memory bank |
+| `remember_fact` | Saves an explicitly permanent preference or trait in the durable bank |
 | `recall_facts` | Retrieves relevant saved facts |
+| `list_all_facts` | Lists every durable fact with its stable ID and exact value |
+| `forget_fact` | Deletes durable facts by exact ID or literal keyword upon request |
 | `close_app_or_window` | Quits an app, closes a window, or closes the active browser tab |
 | `install_or_update_app` | Installs/updates apps via `brew --cask` or `mas` |
 
@@ -818,11 +1191,19 @@ or `...` and earns a full reply. Real short commands like `yes`, `stop`, and `pl
 
 `voice/stt.py` captures microphone audio with `pyaudio` at 16 kHz and transcribes each
 utterance locally with `mlx-whisper` (`mlx-community/whisper-small.en-mlx` by default).
-A simple energy gate, calibrated against room noise at startup, decides when you're
-speaking and waits for **0.48 s of silence** (16 audio frames, reduced from 0.8 s in
-Phase 14) before transcribing. Further speech resets that timer, keeping short pauses
-within the utterance. Audio is passed to Whisper as a numpy array, so **ffmpeg is not
-required**. Real-world endpoint timing still depends on room noise and speaking pace.
+Phase 19 uses **10 ms frames** with an adaptive RMS/noise gate, hysteresis, and 80 ms
+of pre-roll. Clear speech ends after **150 ms of silence**; soft/noisy endings receive
+220 ms. Speech resets the endpoint timer. Audio is passed directly as a numpy array;
+**ffmpeg is not required**. Shorter endpoints can split deliberate pauses and need
+real-room tuning. Capture and decoding run on separate daemon threads, so Whisper
+never blocks microphone reads. The two-item audio queue drops the oldest queued
+segment if decoding falls behind rather than replaying a long backlog.
+
+The selected MLX model is pinned, materialized in unified memory and warmed once per
+listener. Decoding uses FP16, English, temperature zero without multi-temperature
+retries, no word timestamps, and no previous-transcript conditioning. Weights stay
+resident across standby/mute while the listener object lives. Silent mode blocks
+model loading and microphone startup entirely.
 
 Phase 10 upgraded the checkpoint from `whisper-base.en-mlx` to `whisper-small.en-mlx`
 so wake phrases survive Whisper more often. `small.en` is the default on this 16 GB
@@ -834,9 +1215,9 @@ MAXIMUS_WHISPER_REPO=mlx-community/whisper-medium.en-mlx .venv/bin/python -m app
 .venv/bin/python -m app.main --voice --whisper-repo mlx-community/whisper-medium.en-mlx
 ```
 
-The listener runs on its own thread and keeps listening while the LLM generates, so you
-can interrupt a reply in progress. Ordinary speech goes onto a queue for the main thread;
-only the trigger callbacks run on the listener thread.
+Capture continues while Whisper, the LLM, tools, and TTS run. Trigger callbacks run on
+the decoder worker; ordinary speech enters a bounded two-command queue for the response
+loop. Stop/mute invalidates in-flight decoding, and interruption drops queued commands.
 
 ### Fuzzy trigger matching
 
@@ -879,7 +1260,7 @@ Three rules keep false positives away, all found by testing:
 > and `MATCH_THRESHOLD` stays at **0.65** with the precision gate. Raising it would only
 > hide remaining mishears; lowering it reintroduces `"what does maximus mean in latin"`.
 
-Activation phrases are only checked in `STANDBY` and sleep phrases only in `ACTIVE`.
+Activation phrases are checked in `STANDBY` and during speech; sleep phrases only in `ACTIVE`.
 Hard mute is checked in both. On a tie, mute wins, then sleep, then wake.
 
 **Activation:** `maximus online`, `wake up maximus`, `listen in maximus`, `maximus are
@@ -895,7 +1276,7 @@ deactivate`, `retire maximus`, `maximus sign off`, `go to sleep maximus`,
 `take a break maximus`, `rest now maximus`, `enter standby mode`, `pause operations`,
 `maximus standby`, `hibernate maximus`, `take five maximus`, `stand down now`
 
-**Hard mute (unload + process exit, mic off):** `mute microphone`,
+**Hard mute (unload + mic off, text service stays alive):** `mute microphone`,
 `stop listening completely`, `kill microphone`, `maximus mute`, `go deaf maximus`,
 `cut the mic`, `disable audio`, `shut down listening`, `total silence maximus`,
 `terminate audio`, `turn off microphone`, `maximus go deaf`, `kill audio`
@@ -913,26 +1294,40 @@ python3 -m tests.test_triggers
 
 ### Interrupting a reply
 
-`query_ollama` streams (`stream=True`) and checks `cancel_generation_flag` between
-chunks. When the listener hears a deactivation phrase mid-reply it sets that flag; the
-stream stops, the half-finished sentence is discarded (never printed or saved) and
-`GenerationCancelled` is raised, then Maximus acknowledges, unloads the model and drops to
-standby. `request_cancellation()` waits briefly for the generation to actually stop so
-Ollama is idle before the unload. Because the flag is checked per chunk, cancelling is
-near instant once tokens are flowing, but if the model is still loading it takes effect
-when the first chunk arrives. Speech stops at the same moment — see below.
+`query_ollama` retains streaming and its 15-second network deadline. Cancellation now
+uses an epoch as well as the flag: clearing the flag for a new turn cannot revive an
+old stream or speech buffer. The barge-in path calls `request_cancellation(wait_seconds=0)`,
+shuts down the active response socket to wake a blocked read, and immediately signals
+TTS. It never waits for LLM generation or child reaping. Voice waits on tools are
+interruptible too; an already executing tool may still finish and retains its Phase
+18.5 execution slot, preventing overlapping/replayed actions.
 
 ## Spoken replies (text-to-speech)
 
-Maximus talks back through the macOS `say` command using the British `Daniel` voice. It's
-an OS service with locally installed voices, so nothing is sent anywhere, and it needs no
-pip packages. This optional voice setting does not add role styling: the core persona
-remains neutral. The installed daemon stays silent.
+Maximus talks back through the macOS `say` command, requesting **Tom** by default.
+`get_deep_male_voice()` parses `say -v '?'` and prefers installed Tom, Oliver, Alex,
+Daniel, Rishi, Fred, Ralph, then Bruce. `MAXIMUS_TTS_VOICE` is read for each queued
+clause, so an installed user override takes precedence, including voices outside that
+list. Localized/enhanced names are preserved. The inventory is cached for the process;
+restart optional voice mode after installing new voices. If discovery fails or no
+recognized male fallback is installed, the clause stays silent. This order reflects
+voice preferences: macOS's listing provides no measured pitch/gender metadata. On this
+Mac, the November 11 metadata check resolves the default to **Daniel (English (UK))**
+because Tom, Oliver and Alex are absent. No voice is downloaded or previewed.
 
-Replies are spoken **a clause at a time while the rest is still being generated**.
-`query_ollama` supports an `on_text` callback, but the assistant now buffers LLM replies
-until action verification completes. Optional voice receives only the verified reply;
-it no longer speaks unverified model tokens while a tool decision is pending.
+Speech remains local and needs no additional pip packages. Voice selection is lazy;
+silent background startup performs no voice discovery or playback. Wake feedback is
+“At your service, Sire.” and an accepted spoken request
+queues “On it, Boss.” immediately, before model/tool work. These are acknowledgments,
+not claims that an action succeeded. Text/system prompts remain neutral, and the
+installed daemon stays strictly silent (`MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`).
+The optional idle voice alert also uses this guarded speaker; it remains disabled by default.
+
+Acknowledgment speech starts while generation/tools continue. `SentenceStream(fast_start=True)`
+releases the first complete 3–4-word phrase without waiting for the following sentence.
+The assistant still buffers generated action prose until verification, then streams
+verified clauses to the speaker queue. Raw unverified LLM tokens are not spoken;
+this preserves truthful Chrome/tool receipts while giving immediate conversational feedback.
 `SentenceStream` in `utils/tts.py` recognizes
 clause boundaries at `.` `?` `!` `,` `:` `;` or a newline, and `Speaker` plays the chunks
 in order on a worker thread. Phase 14 keeps one completed clause pending until the
@@ -947,18 +1342,60 @@ edge remains buffered, so `1,000` and token-split `21.22%` stay intact.
 
 Regression checks: `python3 -m unittest tests.test_responsiveness`,
 `python3 -m tests.test_voice_loop`, and `python3 -m tests.test_triggers`.
-These use synthetic audio and mocked Ollama responses; live end-to-end latency has
-not been benchmarked for Phase 14. Restart a running daemon to load these code changes
-(see the restart command under auto-start mode).
+The discoverable `tests.test_voice_loop` suite also verifies runtime voice changes between
+queued clauses and rejects isolated energy spikes before they can authorize a transcript.
+Phase 19 adds `python3 -m unittest tests.test_voice_realtime`: synthetic endpoint,
+concurrent capture, warm-model, immediate feedback, cancellation-epoch and silent-mode
+checks. Guarded fake-say tests enforce a stop-call time under 50 ms. **Sub-second
+wake-to-audible-speech is a target, not a measured hardware guarantee**: it includes
+endpointing, Whisper decode and native `say` startup. No real microphone/end-to-end
+benchmark is claimed by these tests.
 
 Before speaking, `speakable()` strips markdown, emoji, and code ticks, so you hear
 "Task complete" rather than "star star Task complete star star".
 
 **Interruption / barge-in.** `"stop"`, `"hold on"`, `"that's enough"`, or a sleep phrase
-sets `cancel_generation_flag` and calls `tts.stop()` on the listener thread. `stop()`
-SIGKILLs the `say` process group and flushes the queue, so audio dies mid-word. `"stop"`
-cancels and stays awake; a sleep phrase then deep-sleeps. The worker also polls the
-cancel flag every 50 ms, so a missed `tts.stop()` still cuts the voice.
+sets cancellation and calls `tts.stop()` without waiting. `stop()` SIGKILLs the `say`
+process group and invalidates/clears queued clauses; Phase 18.5's reaper collects the
+child off the capture thread. “Stop” works while active even between spoken clauses.
+The worker checks cancellation every 10 ms. Optional media restoration happens on
+the speaker worker, never in the hot interruption path.
+History callback exceptions are contained so they cannot terminate that worker or skip
+cleanup. An unexpected playback wait error kills the owned group and finalizes history
+conservatively. Group cleanup also reaches surviving helpers after the leader exits;
+the existing ownership registry/reaper collects children without waiting on capture.
+
+An energy surge above a learned TTS baseline can interrupt before transcription:
+100 ms of audible output establishes the speaker-output baseline, then two 10 ms onset frames trigger
+interruption. This heuristic is **not acoustic echo cancellation**; quiet overlapping
+speech may be missed and sudden speaker/noise changes may interrupt unnecessarily.
+Startup silence and speaker pauses do not decay the learned baseline. It remains active
+through the 500 ms playback tail so trailing audio cannot become a new command.
+Keyword recognition still depends on Whisper, so the <50 ms target refers to signaling
+`SIGKILL` after detection, not recognizing an arbitrary spoken phrase within 50 ms.
+
+**Interrupted spoken history.** Live voice replies initially save an empty assistant
+row, not the unspoken generated answer. `say --interactive=bold` runs through a private
+PTY to report word highlighting in memory; none of that text goes into service logs.
+Only the prefix before the highlighted word is confirmed. The word currently in progress
+is omitted on interruption; a successful, uninterrupted clause exit confirms its full text.
+Interruption freezes confirmation immediately, before signaling the process group.
+Late PTY output, a late success result, or stale callbacks cannot extend that prefix.
+A daemon
+history writer updates that exact voice row using the existing SQLite write lock.
+Abandoned clause callbacks run on the speaker worker, keeping SQLite scheduling off
+the capture/kill path. Queued clauses and conversational acknowledgment padding never
+enter answer history. Echo candidates retain full attempted speech only in bounded RAM;
+that separate filter buffer is never persisted as spoken history.
+Empty final replies are removed; deleted sessions are never recreated. Incognito never
+binds a history writer. The six-message retrieval limit is unchanged.
+
+This uses synthesizer progress, not a recording of what the listener heard. If the
+native progress format is unavailable/unrecognized, it conservatively retains completed
+clauses only. Database contention may delay saving the latest confirmed prefix, but
+unspoken generated suffixes are never committed by this voice path. Synthetic tests
+cover partial words, cancellation, row/session isolation, and a real **non-audio** child
+emitting progress markers; native word highlighting still needs live acceptance.
 
 **Master-volume lock and optional media pause.** All master-volume modification is
 **permanently hard-disabled per user preference**, including explicit `volume_up` /
@@ -1000,11 +1437,17 @@ is dropped even if it happens to look like "shut down maximus".
 Whisper also hallucinates freely from speaker audio (`GIF stitch strokes Silence` was a
 real field transcript). Those lines share almost no words with the source, so a
 similarity filter alone cannot catch them — and sending them to the LLM is what caused
-the echo loop. While `say` is running, leftover non-echo transcripts are treated as echo
-too. The only things that get through mid-speech are a barge-in (`stop`, `hold on`) or a
-sleep phrase that is *not* part of the current line.
+the echo loop. During `say` and for **500 ms after completion or interruption**, every
+transcript needs an independent energy onset before it can become a command, including
+wake, stop, sleep and mute phrases. Speaker-only capture is discarded before Whisper.
+Echo matching still runs first even after an onset. Capture records playback that starts
+mid-utterance and all observed clauses, retaining that snapshot through delayed decoding.
+The separate 20-second/32-clause recent-text buffer covers recognition lag, with expiry
+measured from playback completion. Confirmed ordinary speech may start a fresh turn;
+unconfirmed background transcripts cannot trigger wake acknowledgments or tool actions.
 
 ```bash
+python3 -m unittest tests.test_voice_loop tests.test_voice_history -q
 python3 -m tests.test_voice_loop
 ```
 
@@ -1115,6 +1558,10 @@ the model immediately. It never raises: if Ollama isn't reachable it just return
   `GENERATION_OPTIONS` (`num_ctx=4096`, `temperature=0.1`) in `models/llm.py`
 - Saved history length / max tool rounds: `HISTORY_LIMIT=6` / `MAX_TOOL_ROUNDS`
   in `core/assistant.py`
+- Saved-session retention: `SESSION_RETENTION_DAYS=30` in `utils/memory.py` (`0` disables);
+  applied once in the background at assistant startup. Durable facts are excluded.
+- Durable fact policy: `MEMORY_PROMPT` in `models/llm.py`; explicit list/delete tools
+  in `utils/tools.py`, backed by `memory/memory_manager.py`
 - Neutral persona and final-reply cleanup: `core/persona.py`
 - Clarification rules, tool guidance and final replies: `CLARIFICATION_PROMPT` /
   `TOOL_PROMPT` / `FINAL_REPLY_PROMPT` in `models/llm.py`
@@ -1123,7 +1570,7 @@ the model immediately. It never raises: if Ollama isn't reachable it just return
 - Timeouts, browser and terminal lists: top of `utils/mac_automation.py`
 - Idle timer, voice alert, conversation logging: top of `app/main.py`
 - Wake/sleep phrases, match threshold (0.65), echo filter, Whisper model, audio gating
-  (`SILENCE_HANGOVER_SECONDS=0.48`):
+  (`FRAME_MS=10`, `SILENCE_HANGOVER_SECONDS=0.15`, soft endpoint 0.22 s):
   top of `voice/stt.py` (or `MAXIMUS_WHISPER_REPO` / `--whisper-repo`)
 - Voice, enable switch, echo memory, media pause/resume, output device: top of `utils/tts.py`
   (or `MAXIMUS_TTS`, `MAXIMUS_TTS_VOICE`, `MAXIMUS_AUDIO_DEVICE`, `MAXIMUS_DUCK`)
@@ -1150,19 +1597,488 @@ You > What is my CPU and RAM usage right now?
 Maximus > Currently, your CPU usage is 21.22% ... battery is at 79%, discharging ...
 ```
 
-Unambiguous requests are acted on immediately. Named media defaults to YouTube without
+Consequential actions require a session-bound confirmation. Named media defaults to YouTube without
 asking for a platform, and an explicit platform is respected. Clarifying questions are
 reserved for genuinely missing targets. See `CLARIFICATION_PROMPT` in
 `models/llm.py`.
 
+## Swarm reasoning and live progress (Phase 20)
+
+Implemented and deployed: **384 Python tests pass**, plus frontend privacy and headless
+HUD checks with live synthetic telemetry. The native installer, assistant restart and
+web-service reload succeeded; live Unix/SSE and the installed app self-test pass.
+Background services retain `MAXIMUS_SILENT=1` and TTS disabled.
+
+Long local reasoning requests (at least 1,200 characters beginning with analyze,
+compare, explain, design, plan, review or summarize) use `core/swarm.py`. The dispatcher
+splits the current prompt at nearby paragraph/sentence boundaries and collects ordered
+draft observations and optional isolated calculation receipts. The existing assistant reconciles those drafts against
+the full original request and its unchanged six-message context to produce one answer.
+Short requests, Chrome launches and online research retain their existing routes.
+Workers receive no saved history, durable facts or host tool access; all host actions remain on
+the existing verified single-turn tool path. Incognito remains RAM-only.
+
+The native asyncio scheduler supports **256 simultaneous stateless worker tasks**.
+Actual local Ollama inference defaults to **two concurrent requests**, with a six-second
+analysis deadline, bounded responses and cancellation cleanup. Partial or unavailable
+analysis falls back to the normal reply; the deadline is additional analysis time, not
+a faster-response guarantee. Defaults live in `core/swarm.py`; injected async workers
+can use a different concurrency up to 256. Phase 21 adds at most two disposable Python
+workers across the daemon; ordinary text analysis still needs no child process.
+
+The HUD header displays active workers, execution state and percentage of successful
+analysis drafts. This is preparation for final reconciliation, not a claim that models
+agree. Token-protected SSE reads short `swarm_snapshot` exchanges over the existing
+`/tmp/maximus.sock` every 250 ms while a chat is busy. Metadata contains no prompts,
+facts or results; it is isolated by session, expires after 60 seconds and is capped at
+64 entries. Browser streams abort when hidden/leaving the page and resume on return.
+The WebGL renderer, socket ownership/timeouts and silent deployment remain intact.
+
+`tests/test_swarm.py` exercises 256 simultaneous synthetic workers, ordered aggregation,
+timeouts, cancellation, fallback, real Unix telemetry and SSE authentication/framing.
+`tests/test_voice_auto.py` feeds synthetic PCM through capture endpointing and checks
+Daniel phrase buffering and interruption without a microphone, model or audible output.
+
+## Phase 21: User-Space Sandboxed Agent Execution Mesh
+
+`utils/sandbox.py` exposes:
+
+```python
+from utils.sandbox import SandboxManager
+
+receipt = await SandboxManager().execute_python(code, timeout=10.0, max_memory_mb=512)
+# {"stdout": "...", "stderr": "...", "exit_code": 0, "timed_out": False}
+```
+
+Non-success receipts also include `error`. Timeouts and memory/output violations kill
+the owned process group with SIGKILL. Cancellation propagates after killing/reaping the
+worker, closing its descriptors and removing its `TemporaryDirectory`. The existing
+Phase 18.5 process registry also owns these children during daemon shutdown.
+
+The trusted bootstrap starts a clean base interpreter with `-I -S -B`, applies
+`resource.setrlimit`, installs a deny-by-default macOS Seatbelt policy, and only then
+executes code received through stdin. No HOME, API keys, inherited handles, site packages
+or user Python paths enter the worker. Network sockets (including Unix IPC), child
+processes, host signals, Mach services and filesystem writes are disabled. Read access
+is limited to the trusted workspace, Python standard library and required system
+libraries. These workers are for in-memory calculations, not host automation or package
+installation. Python socket blocking/audit hooks provide friendly errors; they are
+[not the isolation boundary](https://docs.python.org/3.14/library/sys.html#sys.addaudithook).
+Explicit process-info/sysctl/IOKit/NVRAM denies also close macOS operation families that
+do not inherit the default deny rule; native process-argument/environment probes use
+fake-credential peer fixtures to verify this boundary.
+
+Limits: 64 KiB code, 8 KiB per output stream, two global execution slots, 32–512 MiB
+memory (512 MiB default), and at most 30 seconds per direct call (10 seconds default).
+CPU, descriptors, file size and core dumps use hard rlimits. Darwin rejects or treats
+some memory rlimits as advisory, so a required parent-side native RSS/footprint monitor
+checks every 10 ms and kills over-budget workers. Memory can overshoot between samples;
+this is bounded user-space execution, not a VM-level hard memory guarantee. The native
+Seatbelt API is deprecated; unsupported systems or failed policy/monitor initialization
+return errors without running user code. There is no unisolated fallback.
+
+Swarm models may return exactly `{"tool":"execute_python","code":"..."}` for a
+calculation; code fences and ordinary observations do not trigger execution. A swarm
+run permits four calculations, retains its existing six-second overall deadline, and
+reserves time for timeout receipts. Receipt JSON stays valid under aggregation limits.
+The final assistant checks errors and exit status and treats generated code/results as
+untrusted calculations, never evidence of a host action or proof of numeric correctness.
+Incognito inputs/results are not written to disk or saved memory. The six-message memory
+window, voice cancellation, Chrome routing, `/tmp/maximus.sock`, HUD lifecycle and silent
+background defaults are unchanged.
+
+`tests/test_sandbox.py` runs real disposable children for math/filtering/simulation,
+environment and filesystem isolation, native socket/process bypass attempts, memory and
+timeout kills, output floods, cancellation, reaping and structured swarm failure receipts.
+
+## Phase 23: Deterministic Backtesting & Replay Engine
+
+Run the included **synthetic** fixture without a model, microphone, browser or live data:
+
+```bash
+.venv/bin/python -m core.backtest tests/fixtures/backtest_synthetic.json --features signal --signal signal --seed 17
+```
+
+The command prints paths to `data/reports/replay-<content hash>/report.json` and
+`report.md`. Both formats publish together via an atomic directory rename; identical
+inputs, point-in-time training evidence and configuration produce identical reports on the same Python runtime. Existing
+reports are checked rather than overwritten. Reports contain outcomes and predictions,
+so they remain local, private runtime data excluded from Git.
+
+CSV headers or JSON records must supply `timestamp`, explicitly selected feature columns,
+`actual`, and `outcome_timestamp`. JSON also accepts `{"records":[...]}`. Timestamps need
+explicit timezones and normalize to UTC. `timestamp` is the decision time when the
+features were available; `outcome_timestamp` must be strictly later. Unsorted input is
+sorted; duplicate decision times, missing columns, nested feature values and non-finite
+numbers are rejected. Null actuals are unscored. Do not put future-derived values into
+selected features: availability must be truthful at the data source. The engine does
+not infer whether a mislabeled feature already contains an answer.
+
+```python
+from core.backtest import AgentSpec, ReplayEngine
+
+engine = ReplayEngine(seed=17)  # 256 reference agents; regression by default
+result = await engine.run(
+    "data/history.json", feature_columns=["signal"], signal_field="signal"
+)
+# For named columns: timestamp_column="observed_at", outcome_column="target",
+# outcome_timestamp_column="target_available_at".
+```
+
+`DataIngestionEngine.load()` separates targets from immutable feature records. Agents
+receive no complete feed, source path, future target timestamp, live graph handle or
+saved chat context. A tick's view contains selected current observations, a bounded
+past window and its graph snapshot. Explicit future ISO timestamps inside that view
+are rejected. Seeds depend only on the configured seed, current decision time and agent
+index, never future row counts, outcomes or dataset hashes. Previous outcomes enter the
+baseline graph only when their availability timestamp has arrived. Each forecast freezes
+before scoring; metrics are released at outcome availability. After the last decision,
+the replay clock advances through remaining outcome times without invoking any agents.
+
+Nexus branching is available before a run or while awaiting it:
+
+```python
+engine.inject_counterfactual({"features": {"signal": 30}}, tick=1)
+# tick is a zero-based decision index, or an exact timezone-qualified decision timestamp.
+# Optional graph_nodes: [{"id": "scenario-signal", "properties": {"signal": 30}}]
+```
+
+The equivalent CLI option is `--inject 1 '{"features":{"signal":30}}'`. Up to eight
+independent branches fork the baseline just before their chosen tick. Earlier predictions
+are shared unchanged. Feature overrides affect that observation and subsequent history;
+graph node versions persist in the branch. Later supplied observations remain historical
+inputs, not a causal simulation of how the hypothetical event would change the world.
+A running engine accepts injections only for ticks that have not started. Target
+fields, unselected features, future timestamps and oversized events are rejected.
+Post-fork historical outcomes are withheld from the alternative agents' graph context.
+Branch accuracy compares against a **historical reference**, since actual alternative
+outcomes are unknown; branch scores never train agent credibility.
+
+`GraphMemory` stores node/edge versions and tombstones in `data/graph_memory.db`, with
+both `observed_at` and `available_at`. Snapshot queries filter both times before selecting
+the latest version. A correction recorded later cannot appear in an earlier snapshot.
+`fork()` freezes a consistent database revision into a private in-memory branch;
+`fork(as_of=...)` and `rollback_to(...)` support temporal snapshots/rewinds. Destructive
+rewinds are prohibited on the persistent database. Nested `savepoint()` contexts always
+roll back speculative changes. `savepoint(commit=True)` retains successful ticks only
+on in-memory branches and rolls back errors/cancellation. Replay never holds a live
+graph write lock during agent execution and does not create a live database just to run the synthetic fixture.
+
+The existing `SwarmOrchestrator` schedules 256 logical agents. Groups of 16 run through
+the Phase 21 sandbox, with at most two physical workers active. Workspaces live under
+`build/replay-workers/`, are removed after execution and contain no feed payloads. The
+same native host-file/network restrictions, memory watchdog and owned SIGKILL/reaping
+apply. Current strategies are `last`, seeded bootstrap `mean`, one-observation `trend`,
+classification `majority`, and `graph` (a selected node's signal property). Configure
+them with `AgentSpec(strategy, window, confidence, graph_node, persona)` and `ReplayEngine(agents=...)`.
+Classification uses string labels up to 64 characters. These are versioned reference
+predictors, not live LLM forecasts or arbitrary strategy scripts; configured confidence
+is not calibrated probability of correctness.
+
+Consensus weights multiply configured confidence by the persona's credibility, with a
+stable lexical tie-break for classifications. `data/agent_credibility.db` stores immutable
+`agent_evidence` and an `agent_credibility` aggregate with `agent_credibility_score`.
+Each run freezes evidence whose outcomes were available by its first decision; the
+latest global aggregate is never used for historical weighting. Later runs can use
+matured training evidence. Same-runtime replay with the same frozen training evidence
+is deterministic, and repeated identical observation/target samples do not train twice.
+Persona identities include the versioned strategy, index, mode, signal field and seed.
+For isolated experiments, pass `credibility_path="data/reports/experiment-credibility.db"`
+to `ReplayEngine`; the live synthetic verification uses this separation.
+
+Classification quality is 1 for correct and 0 for wrong. Regression quality is
+`1 / (1 + abs(predicted - actual) / max(1, abs(actual)))`. Credibility is
+`(1 + sum(quality)) / (2 + samples)`, with two neutral prior samples. Good results
+promote weights; poor results demote them. Abstentions and missing targets do not train.
+Reports show starting and projected post-run scores; persistent aggregates may also
+include later evidence excluded from this historical evaluation. Evidence writes occur
+in one short transaction after inference and roll back if report publication fails.
+
+The Butterfly Effect HUD receives compact prediction/actual/delta packets via
+`replay_publish` on the existing owned mode-0600 `/tmp/maximus.sock`. Read-only
+`replay_snapshot` feeds authenticated `/api/replay` SSE. Regression delta is predicted
+minus actual; classification delta is 0/1 mismatch. The ticker displays the delta;
+normalized error changes the existing WebGL rings' color and radius, with a canvas
+fallback. This shares the existing render loop and honors hidden-page/reduced-motion
+behavior. Metrics live in RAM for at most 60 seconds, contain no feed paths or prompts,
+and never dispatch chat, model or voice actions. Each socket exchange has a 250 ms
+budget; an unavailable HUD disables further delivery without affecting scoring.
+Use `--no-telemetry` to run without HUD updates. CLI output reports delivery counts.
+
+Zero-confidence or missing predictions abstain. Reports include participation and labeled
+coverage, regression MAE/RMSE/bias or classification accuracy, overall accuracy including
+abstentions, Brier score and confusion matrix. Divergence is weighted standard deviation
+for regression and one minus winning vote share for classification. JSON also includes
+all ordered agent forecasts, frozen credibility weights, branch prediction deltas and
+dataset/graph/predictor hashes for reproducibility.
+
+Bounds: 16 MiB feeds, 10,000 parsed rows, 512 replay ticks, 1–256 agents, default 32-row
+history/64-node graph view, 40 KiB context and 16 MiB reports. Defaults are 10 seconds per
+tick and 120 seconds per run. Failed or timed-out workers abort the run and publish no
+partial accuracy report. Cancellation rolls back the branch and drains/reaps all workers.
+New replay feeds, graph writes, fixtures, scratch directories and reports stay inside
+Maximus. Existing test-temp/install/service-runtime exceptions apply only to the required
+regression/deployment commands. Silent background settings remain `1/0/0`.
+
+`tests/test_backtest.py` covers future-data perturbations, delayed graph corrections,
+snapshot/rollback, source-graph isolation, 256-agent Nexus repeatability, live injection,
+branch contamination, future-trained weight exclusion, idempotent evidence, report
+failure rollback, authenticated SSE, real Unix streaming and sandbox cancellation/reaping.
+
+## Phase 24: Commercial Packaging — Core v1.0 Feature Complete
+
+The Core v1.0 milestone packages the existing local assistant, bounded swarm, sandbox,
+temporal replay and scenario HUD. The native desktop wrapper keeps its existing bundle
+version; the core milestone is not a downgrade of that wrapper.
+
+### Industry swarm packs
+
+| Pack | Analytical roles | Allocation |
+| --- | --- | --- |
+| `finance` | Quants, Risk Managers, Macro Economists, Compliance Analysts | 64 each |
+| `defense` | Red Teamers, Threat Intelligence, Geopolitical Analysts | 86 / 85 / 85 |
+| `supply_chain` | Logistics, Climate Risk, Procurement | 86 / 85 / 85 |
+
+Templates live in `data/personas/finance_pack.json`, `defense_pack.json` and
+`supply_chain_pack.json`. Each explicitly defines 256 unique IDs, role mandates,
+focus areas and regression/classification reference-predictor settings. The loader
+accepts a pack ID, its filename or its exact project-local path. Each load validates
+schema, count, duplicate IDs/JSON keys, known predictors, finite confidence, size and
+path boundaries, then returns an immutable snapshot and content fingerprint. Reloading
+picks up valid edits for the next run without changing an active configuration.
+Only these three templates are included in source control; all other `data/` content,
+including reports, exports and private databases, remains ignored.
+
+```python
+from core.swarm import SwarmOrchestrator
+from utils.export import export_report
+
+pack = SwarmOrchestrator.load_pack("finance")  # Metadata only; no inference or writes.
+swarm = SwarmOrchestrator(timeout=300)          # Default: two concurrent model requests.
+result = await swarm.run_pack(
+    "Assess the proposed operating plan using the supplied evidence: ...", "finance"
+)
+paths = export_report(result, title="Operating Plan Review")  # Explicit local export.
+```
+
+`run_pack()` is an explicit API; ordinary chat keeps the existing Phase 20 dispatch.
+The full supplied brief (up to 12,000 characters) and one role are sent to each worker;
+no saved facts/history or host tools are provided. Pack ballots cannot dispatch tools.
+Outputs contain support/oppose/uncertain positions, stated confidence, rationale and
+issues. Confidence-weighted voting has a deterministic tie rule; invalid, missing or
+zero-confidence ballots abstain. Returned coverage and complete/partial/timed-out/failed
+status remain explicit. Results stay in RAM until an export is requested. For private
+work set `incognito=True`; the export engine rejects private results.
+
+The ordinary six-second scheduler default is preserved. A full 256-role model run needs
+an explicitly chosen larger deadline, such as the example above, and may still time out
+on local hardware. Live consensus measures agreement across analytical perspectives,
+not measured accuracy or professional qualification. No live-model throughput claim is
+made by the synthetic tests.
+
+Replay can use the same pack's reference-predictor configuration:
+
+```bash
+.venv/bin/python -m core.backtest tests/fixtures/backtest_synthetic.json --features signal --signal signal --pack finance --seed 17
+```
+
+Or pass `pack="finance"` to `ReplayEngine`. Packs define all 256 agents and cannot be
+combined with an explicit `agents` list or another agent count. Only IDs and bounded
+numeric strategy settings enter the Phase 21 workers; role prose never enters temporal
+agent views. Replay reports record the pack fingerprint/allocation. These fixed
+reference strategies retain Phase 23 temporal isolation and are not industry-trained
+forecasting models. Use a separate `credibility_path` for synthetic experiments.
+
+### Executive report export
+
+```bash
+.venv/bin/python -m utils.export data/reports/replay-<hash>/report.json --title "Scenario Performance Review"
+# Add --format md or --format html for one format; default is both.
+```
+
+`ExportEngine().export(...)` and `export_report(...)` accept a live `run_pack()` result,
+a replay result envelope, a raw Phase 23 report dict, or a project-local JSON file.
+Options include `title`, `audience`, `classification`, `formats` and `output_dir`
+(which must stay below `data/exports/`). Returned keys are `md_path` and/or `html_path`.
+The engine does not invoke a model or invent an executive conclusion. It presents
+source metrics, participation, live role assessments or historical tick results,
+Nexus caveats, credibility changes and provenance in a consistent executive format.
+Live consensus totals are checked against the supplied assessments. Missing outcomes,
+abstentions and partial runs remain visible; counterfactual comparisons are explicitly
+historical references rather than observed alternative-world outcomes.
+
+Exports are deterministic for the same input/options and implementation, stored in
+`data/exports/export-<hash>/` with mode-0600 files and a mode-0700 report directory.
+Both formats publish together by atomic rename. Existing matching files are reused;
+tampered files, unsafe paths/symlinks and unsupported formats fail without overwriting.
+Inputs are limited to 16 MiB and each rendered format to 8 MiB. Untrusted content is
+escaped for both formats. HTML uses inline local CSS, semantic tables, responsive and
+print styles, no scripts/assets/network calls, and a restrictive content policy.
+Incognito input and envelopes are rejected before any export is created.
+
+Local verification examples (synthetic data, excluded from Git):
+[finance replay HTML](data/exports/export-9d609a013a4a96b8c0bec7c5ab1bedc71a0a372e951063a997da1425eba6e725/report.html),
+[finance replay Markdown](data/exports/export-9d609a013a4a96b8c0bec7c5ab1bedc71a0a372e951063a997da1425eba6e725/report.md), and
+[live supply-chain fixture HTML](data/exports/export-e50aec4ed46a97ca7c050572743a0b847b7f0b3b93d965c1e75d2459c242a0d1/report.html).
+
+### Executive HUD
+
+The Command Center retains every chat/control ID and its existing authenticated IPC/SSE
+paths. A separate scenario panel labels Predicted, Historical and Divergence Delta,
+with compact numeric formatting, accessible status updates and full-value tooltips.
+Pending outcomes remain pending. Swarm progress has its own status strip. Dark/light
+palettes, spacing and mobile layouts are refined; the WebGL ring drift behavior,
+reduced motion, hidden-page cleanup, GPU-loss fallback and one render loop remain.
+
+`tests/test_export_packs.py` exercises pack validation/reload, 256-role bounded scheduling,
+invalid ballots/tool denial, cancellation/deadlines, replay mapping, safe exports,
+private guards, provenance, idempotence and atomic failures. The optional
+`tests/check_export_browser.js` verifies HTML at desktop/mobile/print sizes without
+remote requests; the existing HUD and privacy browser checks cover the polished UI.
+
+## Phase 25: Autonomous Self-Optimization & Hyper-Refinement
+
+`core/hardware.py` samples only during live inference. It reads `sysctl`, `vm_stat`,
+query-only `memory_pressure -Q`, and `pmset -g therm`; when pmset lacks Apple Silicon
+thermal counters it uses the public `NSProcessInfo.thermalState` API. It uses the greater
+of resident occupancy (with free/inactive/speculative pages reclaimable) and the native
+pressure query. CPU load is the one-minute runnable load divided by logical CPU count;
+thermal severity is an OS signal, not a temperature measurement. Every command has a
+350 ms deadline and uses the owned process wrapper. Cancellation waits for bounded probe
+cleanup. No sudo, persistent sampler thread, stress command or model restart is used.
+
+Default live `SwarmOrchestrator` and `run_pack()` calls share a process-wide admission
+gate across concurrent runs. Pressure **above 85%**, rising swapouts, serious thermal
+state or very high CPU load reduces new admission to **one request** on the next sample.
+Moderate pressure caps it at two. Recovery requires three healthy samples per added lane,
+up to four, with roughly 2 GiB of reclaimable headroom per lane. Samples run approximately
+once per second; active requests drain without being cancelled. Unavailable required
+counters choose one lane. Sampling is bounded but does not provide hard real-time guarantees.
+Custom workers retain their explicit concurrency; deterministic replay keeps its two
+physical sandbox workers and its existing 256 logical agents.
+
+`OLLAMA_NUM_PARALLEL`, when provided to Maximus, acts as an additional ceiling (1–4).
+**Ollama reads its own parallelism configuration at server startup.** Dynamic admission
+does not rewrite a running server's environment, release its already allocated KV cache,
+or force four actual GPU lanes on a server configured for fewer. Configure that shared
+server separately for the desired maximum; Maximus never restarts it during inference.
+See the [official Ollama concurrency documentation](https://github.com/ollama/ollama/blob/main/docs/faq.mdx).
+Long local worker prompts are explicitly marked and shortened to a conservative UTF-8
+budget, reserving the fixed system prompt, wrappers and output inside the existing 4096
+context allocation. Missing text must not be inferred.
+
+`GraphMemory.snapshot()` automatically applies a **2048-byte graph context budget**;
+`prune(as_of, byte_budget=..., protected_ids=..., property_keys=...)` exposes the same
+routine explicitly. Recent nodes remain readable, and older overflow becomes at most
+three namespace clusters with extractive excerpts and **32-dimensional signed hash
+vectors**. These deterministic quantized vectors do not require an embedding model and
+are not learned semantic embeddings. Compression is lossy and disclosed in its metadata.
+Required predictor identities and signal values are protected; irreducibly oversized
+mandatory inputs are rejected before inference. Source `graph_versions` are never deleted
+by pruning, so historical snapshots and Nexus rollback remain possible.
+
+SQLite `graph_context_cache(cache_key, cutoff_us, payload)` holds at most 32 derived
+contexts. Writes invalidate it; savepoints roll back speculative summaries; explicit
+RAM time travel clears it. Cache identity includes the source revision, cutoff and budgets.
+Nodes, edges and even text going into vectors are validated against the replay cutoff
+before summarization. Future versions, outcomes and wall-clock access statistics cannot
+influence selection. Graph rows stream through bounded accumulators rather than a full
+payload `fetchall()`. Very wide replay observations/history are projected to the selected
+signal with an explicit omission manifest; all signal history remains intact. Default
+small workloads retain their forecasts. The existing 40 KB replay transport guard remains;
+reference predictors do not invoke the language model. These safeguards prevent oversized
+context dispatch; they cannot promise every possible workload succeeds or every model's
+external server remains error-free.
+
+The Command Center renders **256 reusable particle positions**, driven by aggregate
+completed/active/aligned counts. They visualize aggregate progress, not individual agent
+identities or independently verified votes. A 48-outcome cubic Bézier trace shows normalized
+prediction error, blue for alignment, orange/red for divergence, resetting by run/timeline.
+Historical predicted/actual/delta values remain separate and pending outcomes stay pending.
+SSE buffers are capped at 8 KiB, server payloads contain only bounded metadata, GPU geometry
+and textures are reused, and readers/observers are released on shutdown. No extra animation
+loop, full-screen bloom, remote asset or private conversation data is added.
+
+Active work targets **60 fps**, with 30 fps idle/economy pacing after sustained missed
+frames or expensive rendering. Reduced-motion, hidden/unfocused-page pause, bounded Retina
+resolution, GPU-loss fallback and existing chat controls remain intact. Frame pacing is a
+target, not a universal guarantee of native 60 fps or zero GPU load. Repeat-run allocation,
+cancellation and GPU-object checks measure retention; they cannot prove the absence of
+all leaks in the OS, model server or third-party WebKit/Chrome drivers.
+
+`tests/test_optimization.py` covers native counter parsing, memory/thermal/swap policy,
+shared admission and cancellation, prompt/context boundaries, future-data exclusion,
+non-destructive compression, cache rollback/bounds, repeated allocations, Nexus signal
+preservation and IPC payload limits. `tests/test_optimization_frontend.js` checks malformed
+payloads and a 5,000-update bounded trail; the expanded browser check verifies the 256
+particle buffer, stable GPU object counts, responsive controls and lifecycle behavior.
+
+The November 13 Phase 25 regression run passed all 516 tests. The signed desktop install
+and assistant kickstart both succeeded. The November 15 audit extends the same suite.
+
+## End-to-end audit and local feed adapters
+
+`tests/test_e2e_full_audit.py` runs through unittest discovery. It needs macOS, the
+project virtual environment, an installed English voice and Chrome with Node/Playwright.
+The fixture-backed browser tests include JS syntax, GPU loss, motion preferences,
+privacy and responsive layouts. Set `MAXIMUS_TEST_NODE` and `NODE_PATH` to select a
+Node runtime and modules. Use a short `TMPDIR` under the project for macOS Unix sockets.
+The speech check writes to a disposable AIFF file, measures interruption through waitpid
+and deletes the file. All audit exports and synthetic databases are temporary.
+
+The model probe reads the same configuration as the assistant. The `LLM_MODEL` environment
+variable takes precedence over the project-local `.env`, followed by the built-in
+`qwen2.5:14b` default. See [.env.example](.env.example). The probe runs `ollama list`
+and verifies one generated token on loopback. After installation and the assistant
+kickstart, `python -m tests.check_e2e_deployed live` checks authenticated SSE, native
+bundle assets, resident memory, and WebGL rendering using actual daemon telemetry.
+
+`DataIngestionEngine.pull('finance', currency='USD')` reads the ECB daily exchange
+rate. `pull('weather', latitude=..., longitude=...)` reads Open-Meteo current temperature.
+Each result names its unit, source, observation time and local receipt time. Call
+`observation.store(graph)` to save that version. `push(path, feature_columns=...)`
+reads project-local CSV/JSON through the existing historical parser. The audit supplies
+provider response fixtures to keep results reproducible. [ECB reference rates](https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html)
+and [Open-Meteo weather API](https://open-meteo.com/en/docs).
+
+`LocalGraphMemory.traverse(identity, as_of, max_hops=2, limit=64)` returns visible
+entities with their shortest directed hop counts. Traversal uses one SQLite snapshot,
+respects tombstones and remains available when older nodes have been compressed in the
+model context. External local simulations can publish bounded aggregate counters through
+the owner-only socket with `swarm_publish`. The existing swarm and replay SSE routes
+display those counters and historical drift.
+
 ## Roadmap
 
 See [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md). Phase 16 (local web chat and
-session memory), Phase 17 (in-process feature hot reload), and Phase 12 (log rotation) are implemented,
-along with network/socket recovery and RAM-only Incognito chats. The default login
+session memory), Phase 17 (in-process feature hot reload), Phase 18 (Configurable Retention
+and Fact Policy), Phase 18.5 (Deep System Stabilization & Error Patching), Phase 19
+(Jarvis Ultra-Low Latency Voice Pipeline), Phase 20 (Custom Multi-Agent Swarm
+Orchestrator Engine), Phase 21 (User-Space Sandboxed Agent Execution Mesh), Phase 22
+(on-demand feed ingestion and point-in-time local GraphRAG), Phase 23
+(Deterministic Backtesting & Replay Engine), Phase 24 (commercial core packaging), Phase 25 (adaptive resources, context compression
+and cinematic telemetry), and Phase 12 (log rotation) are implemented, along with network/socket recovery and RAM-only
+Incognito chats. **Maximus Core v1.0 is Feature Complete.** The default login
 services are strictly silent. Phase 14 pacing regressions and the master-volume lock
-remain in place for optional voice runs. Next development work is configurable retention
-for saved sessions and a separate, explicit policy for durable personal facts.
+remain in place for optional voice runs. Configurable saved-session retention and separate
+durable-fact listing/deletion controls are complete. Remaining acceptance work includes
+real-room voice performance, sub-100 ms model-runner release, and a sustained
+native 60 fps measurement under load.
+The November 11 voice upgrade and follow-up review passed all 408 Python tests
+(24 new loop/voice tests),
+rebuilt and installed the signed native app, and restarted the assistant. Eleven frontend
+privacy checks, the isolated WebGL lifecycle suite, live Unix telemetry and the installed
+native self-test passed. Phase 23 added the local feed parser and temporal graph.
+The November 15 audit added on-demand finance and weather feeds with receipt-time
+provenance and point-in-time multi-hop retrieval. Continuous feed collection and
+evaluation against versioned, held-out datasets remain open.
+Background services remain silent; optional
+voice still requires an explicit voice-mode launch. Native microphone/progress timing
+acceptance remains pending.
+November 12 adds four process-safety regressions (28 discoverable voice-loop cases).
+All 412 tests and the installation/restart gates passed for that voice follow-up;
+Phase 21 subsequently passed the expanded 437-test suite and all deployment gates.
+Native real-room voice timing and echo acceptance remain optional follow-up work.
 Strict Incognito amnesia, restart-safe rotation, Wi-Fi-independent IPC recovery, and
 the native macOS desktop client, framed controls/Dock icon, bounded Ollama auto-revive,
 Offline-First router, dynamic app scanner and app/site routing are complete.

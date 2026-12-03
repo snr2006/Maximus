@@ -6,42 +6,27 @@ Usage:
     ./scripts/text_mode.py              # interactive prompt
 """
 
-import socket
-import json
 import argparse
 import sys
 
 from pathlib import Path
 
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from utils.ipc import SOCKET_PATH, exchange, send_session_command
+from utils.ipc import select_pack, PACK_TIMEOUT
 
-SOCKET_PATH = Path("/tmp/maximus.sock")
 
 
 def send(command: str, session_id: str | None = None) -> str:
-    request = (json.dumps({"command": command.strip(), "modality": "text", "session_id": session_id})
-               if session_id else command.strip())
-    if len(request.encode("utf-8")) >= 65535:
-        raise RuntimeError("Text command is too large.")
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
-        connection.settimeout(1200)
-        try:
-            connection.connect(str(SOCKET_PATH))
-        except FileNotFoundError as error:
-            raise RuntimeError("Maximus daemon is not running (socket unavailable).") from error
-        connection.sendall(request.encode("utf-8") + b"\n")
-        chunks: list[bytes] = []
-        while chunk := connection.recv(4096):
-            chunks.append(chunk)
-    reply = b"".join(chunks).decode("utf-8", errors="replace")
     if session_id:
-        try:
-            result = json.loads(reply)
-        except ValueError as error:
-            raise RuntimeError("Daemon needs a session-aware restart.") from error
-        if "error" in result:
-            raise RuntimeError(result["error"])
-        return result["response"]
-    return reply
+        return send_session_command(command.strip(), session_id, SOCKET_PATH)
+    encoded = command.strip().encode("utf-8") + b"\n"
+    if len(encoded) >= 65535:
+        raise RuntimeError("Text command is too large.")
+    if select_pack(command):
+        return exchange(encoded, SOCKET_PATH, response_timeout=PACK_TIMEOUT+60).decode("utf-8", errors="replace")
+    return exchange(encoded, SOCKET_PATH).decode("utf-8", errors="replace")
 
 
 def main() -> int:

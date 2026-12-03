@@ -14,7 +14,12 @@ dist/
 *.egg-info/
 
 # Private local conversation/fact databases and runtime output
-data/
+data/*
+!data/personas/
+data/personas/*
+!data/personas/finance_pack.json
+!data/personas/defense_pack.json
+!data/personas/supply_chain_pack.json
 logs/
 *.db
 *.db-*

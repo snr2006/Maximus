@@ -6,7 +6,7 @@ does nothing here; only an explicit complete quit unloads the Maximus jobs.
 
 import os
 import plistlib
-import subprocess
+from utils import processes as subprocess
 import threading
 import time
 from pathlib import Path

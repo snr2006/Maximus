@@ -6,7 +6,7 @@ import os
 import plistlib
 import re
 import shutil
-import subprocess
+from utils import processes as subprocess
 import tempfile
 import time
 import urllib.error
@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote, quote_plus, urljoin, urlparse
+from utils.network import run_http, open_url as http_open
 
 
 OSASCRIPT_TIMEOUT = 10
@@ -547,13 +548,17 @@ def _resolve_website(query: str) -> tuple[str, str | None]:
 
 
 def _resolve_youtube_video_id(query: str) -> str | None:
+    return run_http(lambda: _youtube_video_id(query), timeout=WEB_QUERY_TIMEOUT)
+
+
+def _youtube_video_id(query: str) -> str | None:
     """Resolve search HTML in Python; no browser, page JavaScript, or audio."""
     encoded_query = urllib.parse.quote(query, safe="")
     url = f"https://www.youtube.com/results?search_query={encoded_query}"
     request = urllib.request.Request(
         url, headers={"User-Agent": "Mozilla/5.0", "Accept-Language": "en-US,en;q=0.9"},
     )
-    with urllib.request.urlopen(request, timeout=WEB_QUERY_TIMEOUT) as response:
+    with http_open(urllib.request.urlopen, request, timeout=WEB_QUERY_TIMEOUT) as response:
         source = response.read(MAX_YOUTUBE_HTML_BYTES + 1)
     if len(source) > MAX_YOUTUBE_HTML_BYTES:
         raise ValueError("YouTube search response exceeded its size limit")

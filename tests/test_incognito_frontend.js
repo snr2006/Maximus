@@ -38,9 +38,14 @@ function harness(fetchHook = () => undefined) {
   }
   const ids = ['incognito-toggle', 'sessions', 'chat-title', 'sidebar', 'scrim', 'menu', 'messages', 'welcome',
                'conversation', 'input', 'error', 'new-chat', 'send', 'compose-status', 'mode-badge', 'privacy-status',
-               'welcome-note', 'history-label', 'incognito-note', 'composer'];
+               'welcome-note', 'history-label', 'incognito-note', 'composer', 'background-swarm'];
   for (const id of ids) nodes.set(id, new Element());
-  document = {getElementById: id => nodes.get(id), createElement: () => new Element(), activeElement: null,
+  // Exercise the real HUD IDs; aliases here only keep test assertions readable.
+  const hudNodes = new Map(nodes);
+  for (const [legacy, current] of Object.entries({input: 'chat-input', send: 'send-btn', messages: 'chat-log'})) {
+    hudNodes.set(current, nodes.get(legacy)); hudNodes.delete(legacy);
+  }
+  document = {getElementById: id => hudNodes.get(id), createElement: () => new Element(), activeElement: null,
               querySelector: () => ({content: 'test-token'}), querySelectorAll: () => [], addEventListener() {}};
   const sandbox = vm.createContext({document, crypto, setTimeout, navigator: {}, confirm: () => true,
     localStorage: {getItem: key => storage.get(key) || null, setItem: (key, value) => { writes.push([key, value]); storage.set(key, value); }, removeItem: key => storage.delete(key)},
@@ -61,6 +66,24 @@ function harness(fetchHook = () => undefined) {
 }
 
 const tests = [
+  ['window focus restores the chat cursor without changing private context or drafts', async () => {
+    const ui = harness(); await settle(); await ui.toggle(true);
+    const id = ui.run('privateId'), requestCount = ui.requests.length;
+    ui.nodes.get('input').value = 'Unsent private draft';
+    ui.nodes.get('new-chat').focus();
+    ui.listeners.focus();
+    assert.equal(ui.run("document.activeElement === el('input')"), true);
+    assert.equal(ui.nodes.get('input').value, 'Unsent private draft');
+    assert.equal(ui.run('privateId'), id);
+    assert.equal(ui.requests.length, requestCount);
+  }],
+  ['window focus leaves disabled input alone during an active request', async () => {
+    const ui = harness(); await settle();
+    ui.run('setBusy(true)'); ui.nodes.get('menu').focus();
+    ui.listeners.focus();
+    assert.equal(ui.run("document.activeElement === el('menu')"), true);
+    assert.equal(ui.nodes.get('input').disabled, true);
+  }],
   ['late initial session load cannot disable Incognito', async () => {
     const pending = deferred();
     const ui = harness(() => pending.promise);
@@ -86,12 +109,14 @@ const tests = [
   ['private payloads contain only current RAM history and never saved chats', async () => {
     const ui = harness(); await settle(); await ui.toggle(true);
     const count = ui.requests.length;
+    ui.nodes.get('background-swarm').checked = true;
     await ui.submit('TEMPORARY-QUESTION');
     await ui.submit('Follow up');
     const requests = ui.requests.slice(count);
     assert.equal(requests.length, 2);
+    assert.equal(requests[0].body.background_prediction, true);
     assert.ok(requests.every(request => request.method === 'POST' && request.body.incognito === true));
-    assert.ok(requests.every(request => /incognito-[a-f0-9-]+\/messages$/.test(request.url)));
+    assert.ok(requests.every(request => request.url === '/api/chat' && /^incognito-[a-f0-9-]+$/.test(request.body.session_id)));
     assert.deepEqual(requests[0].body.history, []);
     assert.deepEqual(requests[1].body.history, [{role: 'user', content: 'TEMPORARY-QUESTION'}, {role: 'assistant', content: 'Private reply'}]);
     assert.ok(!JSON.stringify(requests).includes('NORMAL-CONTEXT-SECRET'));
@@ -109,8 +134,10 @@ const tests = [
     await ui.submit('Normal question');
     const request = ui.requests.find(request => request.method === 'POST' && request.body.command === 'Normal question');
     assert.equal(request.body.incognito, false);
+    assert.equal(request.body.background_prediction, false);
     assert.equal(request.body.history, undefined);
-    assert.equal(request.url, '/api/sessions/saved-id/messages');
+    assert.equal(request.url, '/api/chat');
+    assert.equal(request.body.session_id, 'saved-id');
   }],
   ['New Chat in Incognito resets context without creating a saved session', async () => {
     const ui = harness(); await settle(); await ui.toggle(true); await ui.submit('TEMPORARY-QUESTION');

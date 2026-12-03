@@ -16,7 +16,7 @@ from utils import memory
 
 class IdentityTests(unittest.TestCase):
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory(dir="/tmp")
+        self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         root = Path(self.directory.name)
         self.bank = memory_manager.MemoryBank(root / "facts.db")

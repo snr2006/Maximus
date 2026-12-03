@@ -172,6 +172,17 @@ class DesktopControllerTests(unittest.TestCase):
         self.assertEqual(self.platform.calls[-2:], ["show", "focus_input"])
         self.window.destroy.assert_not_called()
 
+    def test_background_page_load_never_steals_focus_or_reveals_hidden_window(self):
+        for visible, active in ((True, False), (False, False)):
+            self.platform.visible, self.platform.active = visible, active
+            self.controller.focus_if_active()
+            self.platform.flush()
+            self.assertEqual(self.platform.calls, [])
+        self.platform.visible = self.platform.active = True
+        self.controller.focus_if_active()
+        self.platform.flush()
+        self.assertEqual(self.platform.calls, ["focus_input"])
+
     def test_queued_callbacks_after_stop_are_inert_and_remove_is_idempotent(self):
         self.controller.start()
         self.controller.show()
@@ -455,12 +466,17 @@ class HotkeyMonitorTests(unittest.TestCase):
 
 class CocoaWindowTests(unittest.TestCase):
     def setUp(self):
+        foundation = patch.dict("sys.modules", {"Foundation": types.SimpleNamespace(
+            NSTimer=Mock(), NSRunLoop=Mock(), NSRunLoopCommonModes="common")})
+        foundation.start()
+        self.addCleanup(foundation.stop)
         self.controller = Mock()
         self.native = self.controller.window.native
         self.window = desktop_hotkey.CocoaWindow(self.controller)
         self.window.hotkey = Mock()
         self.appkit = types.ModuleType("AppKit")
         self.appkit.NSApplication = Mock()
+        self.appkit.NSApplication.sharedApplication.return_value.mainMenu.return_value.itemArray.return_value = []
         self.appkit.NSApplicationActivationPolicyRegular = 0
         self.appkit.NSWindowCloseButton = 0
         self.appkit.NSWindowMiniaturizeButton = 1
@@ -529,13 +545,29 @@ class CocoaWindowTests(unittest.TestCase):
         self.native.deminiaturize_.assert_called_once_with(None)
         self.window.app.activateIgnoringOtherApps_.assert_called_once_with(True)
         self.native.makeKeyAndOrderFront_.assert_called_once_with(None)
-        self.native.orderFrontRegardless.assert_called_once_with()
+        self.native.orderFrontRegardless.assert_not_called()
+        self.native.setLevel_.assert_not_called()
+        self.native.isMiniaturized.return_value = False
         self.assertTrue(self.window.focused())
+        self.native.isMiniaturized.return_value = True
+        self.assertFalse(self.window.focused())
+        self.native.isMiniaturized.return_value = False
         self.window.app.isActive.return_value = False
         self.assertFalse(self.window.focused())
         self.window.hide()
         self.native.orderOut_.assert_called_once_with(None)
         self.controller.window.destroy.assert_not_called()
+
+    def test_duplicate_launch_notification_is_consumed_once_on_cocoa_tick(self):
+        self.window.app = Mock()
+        self.window.app.mainMenu.return_value = None
+        self.window.signals_refreshed = True
+        self.controller.show_requested = threading.Event()
+        self.controller.show_requested.set()
+        self.window._tick(None)
+        self.window._tick(None)
+        self.controller.show.assert_called_once_with()
+        self.assertFalse(self.controller.show_requested.is_set())
 
     def test_focus_is_native_async_javascript_without_csp_eval_or_main_thread_wait(self):
         self.window.focus_input()
@@ -583,7 +615,10 @@ class CocoaWindowTests(unittest.TestCase):
         self.assertIsInstance(delegate, RendererDelegate)
         self.assertTrue(delegate.applicationSupportsSecureRestorableState_(app))
         app.setDelegate_.assert_called_once_with(delegate)
-        self.assertEqual(delegate.applicationShouldTerminate_(app), 0)
+        self.assertEqual(delegate.applicationShouldTerminate_(app), 1)
+        self.controller.terminate.assert_called_once_with()
+        self.controller.quit_completely.assert_not_called()
+        delegate.maximusQuit_(app)
         self.controller.quit_completely.assert_called_once_with()
         self.assertIs(delegate.applicationShouldHandleReopen_hasVisibleWindows_(app, False), True)
         self.controller.show.assert_called_once_with()

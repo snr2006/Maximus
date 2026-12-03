@@ -19,6 +19,7 @@ import memory.db as db
 import models.llm as llm
 from utils.tts import SentenceStream
 from voice import stt
+from tests.voice_pcm import voiced_frame
 
 
 class SentencePacingTests(unittest.TestCase):
@@ -91,10 +92,10 @@ class SentencePacingTests(unittest.TestCase):
 class SpeechEndpointTests(unittest.TestCase):
     def test_short_pause_resets_hangover_and_preserves_word_endings(self):
         listener = stt.VoiceListener(lambda _: None, lambda _: None, lambda _: None, lambda: True)
-        speech = array.array("h", [1000] * stt.FRAME_SAMPLES)
         silence = array.array("h", [0] * stt.FRAME_SAMPLES)
-        # A 450 ms pause followed by more speech stays in the same utterance.
-        frames = [speech] * 12 + [silence] * 15 + [speech] * 4 + [silence] * 16
+        # A 100 ms intra-word pause stays in the same utterance; 150 ms ends it.
+        frames = ([voiced_frame(i, 1000) for i in range(20)] + [silence] * 10
+                  + [voiced_frame(i, 1000) for i in range(30, 42)] + [silence] * 15)
         captured = []
         reads = []
         frame_iterator = iter(frames)
@@ -104,19 +105,19 @@ class SpeechEndpointTests(unittest.TestCase):
             reads.append(frame)
             return frame
 
-        def handle(samples):
+        def handle(samples, *_):
             captured.append(samples)
             listener.stop()
 
         with patch.object(listener, "_read_frame", side_effect=read_frame), \
-             patch.object(listener, "_handle_utterance", side_effect=handle):
+             patch.object(listener, "_submit_audio", side_effect=handle):
             listener._listen_loop(None)
 
         self.assertEqual(len(captured), 1)
         self.assertEqual(len(reads), len(frames))
         self.assertEqual(captured[0], array.array("h", (s for f in frames for s in f)))
-        self.assertLessEqual(stt.SILENCE_HANGOVER_SECONDS, 0.5)
-        self.assertGreaterEqual(stt.SILENCE_HANGOVER_SECONDS, 0.45)
+        self.assertEqual(stt.SILENCE_HANGOVER_SECONDS, 0.15)
+        self.assertEqual(stt.FRAME_MS, 10)
 
 
 class LlmLatencyTests(unittest.TestCase):

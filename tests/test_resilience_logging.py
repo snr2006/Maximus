@@ -86,7 +86,7 @@ class NetworkTests(unittest.TestCase):
 
 class SocketTests(unittest.TestCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory(dir="/tmp")
+        directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.path = Path(directory.name) / "ipc.sock"
 

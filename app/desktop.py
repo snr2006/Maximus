@@ -5,8 +5,9 @@ import importlib.util
 import json
 import logging
 import os
+import signal
 import socket
-import subprocess
+from utils import processes as subprocess
 import sys
 import threading
 import time
@@ -16,6 +17,9 @@ from pathlib import Path
 
 from app.desktop_services import DesktopServices
 from app.desktop_hotkey import DesktopController
+from app.desktop_instance import DesktopInstance
+from utils.lifecycle import ShutdownManager
+from utils.network import open_url, run_http
 
 
 HOST = "127.0.0.1"
@@ -49,8 +53,15 @@ def configure_runtime() -> Path:
 
 def is_maximus_server(url: str) -> bool:
     try:
+        return run_http(lambda: _health_check(url), timeout=0.5)
+    except (OSError, ValueError):
+        return False
+
+
+def _health_check(url: str) -> bool:
+    try:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        with opener.open(url + "/health", timeout=0.5) as response:
+        with open_url(opener.open, url + "/health", timeout=0.5) as response:
             return response.status == 200 and json.loads(response.read(1024)) == {
                 "service": "maximus-web", "transport": "unix"}
     except (OSError, ValueError):
@@ -89,7 +100,8 @@ class DesktopServer:
             import uvicorn
             from app.web_ui import app
             config = uvicorn.Config(app, host=HOST, port=self.port, access_log=False,
-                                    log_config=None, loop="asyncio", http="h11")
+                                    log_config=None, loop="asyncio", http="h11",
+                                    timeout_graceful_shutdown=0.2)
             self.server = uvicorn.Server(config)
             if self.stop_requested.is_set():
                 return
@@ -104,6 +116,8 @@ class DesktopServer:
         self.thread.start()
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
+            if self.stop_requested.is_set():
+                raise RuntimeError("Desktop startup was cancelled.")
             if self.error is not None:
                 self.stop()
                 raise RuntimeError(f"Unable to start the local chat service on {self.url}.") from self.error
@@ -119,12 +133,12 @@ class DesktopServer:
         self.stop()
         raise RuntimeError("The local chat service did not become ready in time.")
 
-    def stop(self) -> None:
+    def stop(self, timeout: float = 0.5) -> None:
         self.stop_requested.set()
         if self.server is not None:
             self.server.should_exit = True
         if self.thread.is_alive() and self.thread is not threading.current_thread():
-            self.thread.join(timeout=3)
+            self.thread.join(timeout=timeout)
         # A reused LaunchAgent is deliberately left running for web/CLI clients.
 
 
@@ -145,12 +159,16 @@ class DesktopLinks:
             parsed = urllib.parse.urlsplit(url)
             if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
                 return False
-            subprocess.run(["/usr/bin/open", "-a", "Google Chrome", url],
-                           check=True, capture_output=True, timeout=10)
-            return True
-        except (OSError, ValueError, subprocess.SubprocessError):
-            LOG.warning("Desktop link launch was not accepted by Chrome")
+        except ValueError:
             return False
+        def launch():
+            try:
+                subprocess.run(["/usr/bin/open", "-a", "Google Chrome", url],
+                               check=True, capture_output=True, timeout=10)
+            except (OSError, subprocess.SubprocessError):
+                LOG.warning("Desktop link launch was not accepted by Chrome")
+        threading.Thread(target=launch, name="maximus-desktop-link", daemon=True).start()
+        return True  # Accepted for dispatch; JS does not wait on the native opener.
 
 
 CHROME_LINKS = """
@@ -192,56 +210,129 @@ OVERLAY_CHROME = """
 })();
 """
 
+STARTUP_HTML = """<!doctype html><html><body style="background:#080C10;color:#d6eeee;
+font:16px system-ui;padding:32px">Starting Maximus…</body></html>"""
+
 
 def run_desktop(port: int = DEFAULT_PORT) -> None:
     if threading.current_thread() is not threading.main_thread():
         raise RuntimeError("The Maximus desktop GUI must run on the main thread.")
+    instance = DesktopInstance()
+    try:
+        if not instance.acquire():
+            if instance.summon():
+                return
+            # The previous process may have been completing a quit while we
+            # tried to notify it. Only a newly acquired flock permits takeover.
+            if not instance.acquire():
+                LOG.warning("Maximus is already running; its window is not ready to be summoned.")
+                return
+        _run_desktop(port, instance)
+    finally:
+        instance.close()
+
+
+def _run_desktop(port, instance):
     root = configure_runtime()
     from utils.logging_config import setup_service_logging
     setup_service_logging("web", root=root)
-    import webview
     backend = DesktopServer(port)
     services = DesktopServices(root)
     controller = None
+    window = None
+    ready = threading.Event()
+
+    def cleanup():
+        instance.stop()
+        backend.stop(timeout=0)
+        if controller is not None:
+            controller.quitting = True
+            controller.platform.dispatch(controller.close_for_shutdown)
+
+    shutdown = ShutdownManager(cleanup, exit_on_signal=False)
+    shutdown.install()
     try:
-        try:
-            services.ensure_running()
-        except RuntimeError as error:
-            LOG.warning("Could not restore Maximus services: %s", error)
-        backend.start()
+        import webview
+        if shutdown.stopping:
+            return
         # The existing interface stays intact; the desktop's explicit-link bridge
         # prevents pywebview's default-browser fallback from selecting Safari.
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = False
         webview.settings["ALLOW_DOWNLOADS"] = False
         links = DesktopLinks()
-        window = webview.create_window("Maximus", backend.url, width=1000, height=800,
-                                       frameless=False, on_top=True, easy_drag=False,
+        window = webview.create_window("Maximus", html=STARTUP_HTML, width=1000, height=800,
+                                       frameless=False, on_top=False, easy_drag=False,
                                        text_select=True, zoomable=False,
-                                       background_color="#17191e", js_api=links)
+                                       background_color="#080C10", js_api=links)
         controller = DesktopController(window, services)
+        controller.shutdown = shutdown.shutdown
+        controller.refresh_signals = shutdown.install
+        controller.show_requested = instance.show_requested
         links._controller = controller
         window.events.closing += controller.on_closing
         # Cocoa emits before_show synchronously after assigning window.native.
         # Restore native controls on that thread; the hotkey monitor itself
         # runs on a daemon worker and never owns an application event loop.
         window.events.before_show += controller.start
+        def bootstrap():
+            try:
+                try:
+                    services.ensure_running()
+                except RuntimeError as error:
+                    LOG.warning("Could not restore Maximus services: %s", error)
+                if shutdown.stopping:
+                    return
+                backend.start()
+                if shutdown.stopping:
+                    return
+                ready.set()
+                window.load_url(backend.url)
+            except Exception as error:
+                LOG.error("Desktop startup failed (%s)", type(error).__name__)
+                if not shutdown.stopping:
+                    try:
+                        window.load_html(STARTUP_HTML.replace("Starting Maximus…",
+                                         "Maximus could not start its local service. Please reopen the app."))
+                    except Exception:
+                        LOG.warning("Desktop startup view is no longer available")
+
+        def start_workers():
+            threading.Thread(target=bootstrap, name="maximus-desktop-startup", daemon=True).start()
+
+        window.events.before_show += start_workers
         # No result is needed. evaluate_js wraps code in eval(), which the UI's
         # strict CSP intentionally forbids; run_js sends the trusted code as-is.
         def loaded():
-            window.run_js(CHROME_LINKS)
-            window.run_js(OVERLAY_CHROME)
-            controller.show()
+            if not ready.is_set() or shutdown.stopping:
+                return
+            def inject():
+                try:
+                    if shutdown.stopping:
+                        return
+                    window.run_js(CHROME_LINKS)
+                    window.run_js(OVERLAY_CHROME)
+                    controller.focus_if_active()
+                except Exception:
+                    LOG.warning("Desktop page changed before native controls were attached")
+            threading.Thread(target=inject, name="maximus-desktop-links", daemon=True).start()
         window.events.loaded += loaded
         from webview.menu import Menu, MenuAction
         native_menu = [Menu("__app__", [MenuAction("Show Maximus", controller.show),
                        MenuAction("Restart Daemon", controller.restart_daemon),
                        MenuAction("Quit Completely", controller.quit_completely)])]
+        if shutdown.stopping:
+            return
         webview.start(private_mode=False, storage_path=str(root / "data" / "desktop-profile"),
                       menu=native_menu)
     finally:
-        if controller is not None:
-            controller.stop()
-        backend.stop()
+        instance.stop()
+        if not shutdown.stopping:
+            if controller is not None:
+                controller.quitting = True
+                controller.stop()
+            backend.stop()
+            subprocess.terminate_children()
+            shutdown.restore()
 
 
 def self_test() -> dict:
@@ -256,14 +347,17 @@ def self_test() -> dict:
                    "pynput", "ApplicationServices", "Quartz"):
         if importlib.util.find_spec(module) is None:
             raise RuntimeError(f"Missing desktop dependency: {module}")
-    for asset in ("templates/chat.html", "static/chat.js", "static/chat.css", "static/theme.js"):
+    for asset in ("templates/chat.html", "static/chat.js", "static/chat.css", "static/theme.js",
+                  "static/hud.js", "static/hud-scene.js", "static/swarm.js", "static/replay.js",
+                  "static/actions.js", "static/telemetry.js", "static/vendor/three-r125.min.js",
+                  "static/vendor/three-LICENSE.txt", "static/vendor/three-runtime.js"):
         if not (web_ui.ROOT / "ui" / asset).is_file():
             raise RuntimeError(f"Missing bundled UI resource: {asset}")
     return {"status": "ok", "project_root": str(root), "database": str(db.DB_PATH),
             "resources": str(web_ui.ROOT / "ui"), "host": HOST, "socket": str(SOCKET_PATH),
             "silent": os.environ["MAXIMUS_SILENT"], "tts": os.environ["MAXIMUS_TTS"],
             "menu_bar": False, "native_controls": True, "hotkey": "Cmd + Option + M",
-            "close_action": "hide"}
+            "close_action": "hide", "on_top": False, "single_instance": True}
 
 
 def main() -> None:

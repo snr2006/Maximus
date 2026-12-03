@@ -59,7 +59,7 @@ MAXIMUS_SILENT=1 MAXIMUS_TTS=0 MAXIMUS_DUCK=0 "${BUILD_PYTHON}" -m PyInstaller.u
     --exclude-module PySide2 --exclude-module PySide6 \
     --exclude-module gi --exclude-module clr --exclude-module pythonnet \
     --exclude-module tkinter --exclude-module wx --exclude-module cefpython3 \
-    --exclude-module app.main --exclude-module core.assistant \
+    --exclude-module app.main --exclude-module core \
     --exclude-module pynput.keyboard._xorg --exclude-module pynput.keyboard._win32 \
     --exclude-module pynput.keyboard._uinput \
     --exclude-module pynput.mouse._xorg --exclude-module pynput.mouse._win32 \
@@ -84,8 +84,8 @@ metadata = {
     "CFBundlePackageType": "APPL",
     "CFBundleExecutable": "Maximus",
     "CFBundleIconFile": "AppIcon.icns",
-    "CFBundleShortVersionString": "1.2.0",
-    "CFBundleVersion": "20261008.2",
+    "CFBundleShortVersionString": "1.2.2",
+    "CFBundleVersion": "20261020.1",
     "NSHighResolutionCapable": True,
 }
 source = source.replace(anchor, anchor + f"    info_plist={metadata!r},\n")

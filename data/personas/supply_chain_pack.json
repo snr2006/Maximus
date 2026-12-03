@@ -1,0 +1,2842 @@
+{
+  "schema_version": 1,
+  "id": "supply_chain",
+  "name": "Supply Chain & Operations",
+  "description": "Review service continuity, environmental exposure and procurement tradeoffs across operational scenarios.",
+  "instructions": "Analyze only the supplied brief and evidence. Separate facts, assumptions and scenarios. State the strongest counterargument and the missing evidence that could change your position. These personas are analytical perspectives, not independently qualified professionals. Do not invent sources, current figures or policy obligations. Return the requested structured ballot without executing actions.",
+  "roles": [
+    {
+      "id": "logistics",
+      "label": "Logistics Analyst",
+      "mandate": "Assess inventory, capacity, service levels and transport dependencies from the supplied operating data."
+    },
+    {
+      "id": "climate",
+      "label": "Climate Risk Analyst",
+      "mandate": "Assess location and time-specific climate exposure from supplied evidence. Flag gaps in hazard, vulnerability and adaptation assumptions."
+    },
+    {
+      "id": "procurement",
+      "label": "Procurement Analyst",
+      "mandate": "Review supplier resilience, commercial assumptions and sourcing options; distinguish quoted evidence from estimated cost."
+    }
+  ],
+  "agents": [
+    {
+      "id": "supply_chain-logistics-001",
+      "role": "logistics",
+      "focus": "Lead-time variability; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-002",
+      "role": "logistics",
+      "focus": "Capacity constraints; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-003",
+      "role": "logistics",
+      "focus": "Inventory buffers; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-004",
+      "role": "logistics",
+      "focus": "Route alternatives; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-005",
+      "role": "logistics",
+      "focus": "Service reliability; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-006",
+      "role": "logistics",
+      "focus": "Warehouse bottlenecks; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-007",
+      "role": "logistics",
+      "focus": "Last-mile execution; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-008",
+      "role": "logistics",
+      "focus": "Recovery sequencing; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-009",
+      "role": "logistics",
+      "focus": "Lead-time variability; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-010",
+      "role": "logistics",
+      "focus": "Capacity constraints; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-011",
+      "role": "logistics",
+      "focus": "Inventory buffers; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-012",
+      "role": "logistics",
+      "focus": "Route alternatives; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-013",
+      "role": "logistics",
+      "focus": "Service reliability; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-014",
+      "role": "logistics",
+      "focus": "Warehouse bottlenecks; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-015",
+      "role": "logistics",
+      "focus": "Last-mile execution; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-016",
+      "role": "logistics",
+      "focus": "Recovery sequencing; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-017",
+      "role": "logistics",
+      "focus": "Lead-time variability; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-018",
+      "role": "logistics",
+      "focus": "Capacity constraints; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-019",
+      "role": "logistics",
+      "focus": "Inventory buffers; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-020",
+      "role": "logistics",
+      "focus": "Route alternatives; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-021",
+      "role": "logistics",
+      "focus": "Service reliability; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-022",
+      "role": "logistics",
+      "focus": "Warehouse bottlenecks; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-023",
+      "role": "logistics",
+      "focus": "Last-mile execution; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-024",
+      "role": "logistics",
+      "focus": "Recovery sequencing; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-025",
+      "role": "logistics",
+      "focus": "Lead-time variability; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-026",
+      "role": "logistics",
+      "focus": "Capacity constraints; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-027",
+      "role": "logistics",
+      "focus": "Inventory buffers; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-028",
+      "role": "logistics",
+      "focus": "Route alternatives; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-029",
+      "role": "logistics",
+      "focus": "Service reliability; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-030",
+      "role": "logistics",
+      "focus": "Warehouse bottlenecks; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-031",
+      "role": "logistics",
+      "focus": "Last-mile execution; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-032",
+      "role": "logistics",
+      "focus": "Recovery sequencing; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-033",
+      "role": "logistics",
+      "focus": "Lead-time variability; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-034",
+      "role": "logistics",
+      "focus": "Capacity constraints; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-035",
+      "role": "logistics",
+      "focus": "Inventory buffers; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-036",
+      "role": "logistics",
+      "focus": "Route alternatives; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-037",
+      "role": "logistics",
+      "focus": "Service reliability; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-038",
+      "role": "logistics",
+      "focus": "Warehouse bottlenecks; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-039",
+      "role": "logistics",
+      "focus": "Last-mile execution; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-040",
+      "role": "logistics",
+      "focus": "Recovery sequencing; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-041",
+      "role": "logistics",
+      "focus": "Lead-time variability; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-042",
+      "role": "logistics",
+      "focus": "Capacity constraints; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-043",
+      "role": "logistics",
+      "focus": "Inventory buffers; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-044",
+      "role": "logistics",
+      "focus": "Route alternatives; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-045",
+      "role": "logistics",
+      "focus": "Service reliability; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-046",
+      "role": "logistics",
+      "focus": "Warehouse bottlenecks; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-047",
+      "role": "logistics",
+      "focus": "Last-mile execution; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-048",
+      "role": "logistics",
+      "focus": "Recovery sequencing; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-049",
+      "role": "logistics",
+      "focus": "Lead-time variability; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-050",
+      "role": "logistics",
+      "focus": "Capacity constraints; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-051",
+      "role": "logistics",
+      "focus": "Inventory buffers; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-052",
+      "role": "logistics",
+      "focus": "Route alternatives; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-053",
+      "role": "logistics",
+      "focus": "Service reliability; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-054",
+      "role": "logistics",
+      "focus": "Warehouse bottlenecks; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-055",
+      "role": "logistics",
+      "focus": "Last-mile execution; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-056",
+      "role": "logistics",
+      "focus": "Recovery sequencing; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-057",
+      "role": "logistics",
+      "focus": "Lead-time variability; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-058",
+      "role": "logistics",
+      "focus": "Capacity constraints; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-059",
+      "role": "logistics",
+      "focus": "Inventory buffers; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-060",
+      "role": "logistics",
+      "focus": "Route alternatives; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-061",
+      "role": "logistics",
+      "focus": "Service reliability; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-062",
+      "role": "logistics",
+      "focus": "Warehouse bottlenecks; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-063",
+      "role": "logistics",
+      "focus": "Last-mile execution; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-064",
+      "role": "logistics",
+      "focus": "Recovery sequencing; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-065",
+      "role": "logistics",
+      "focus": "Lead-time variability; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-066",
+      "role": "logistics",
+      "focus": "Capacity constraints; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-067",
+      "role": "logistics",
+      "focus": "Inventory buffers; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-068",
+      "role": "logistics",
+      "focus": "Route alternatives; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-069",
+      "role": "logistics",
+      "focus": "Service reliability; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-070",
+      "role": "logistics",
+      "focus": "Warehouse bottlenecks; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-071",
+      "role": "logistics",
+      "focus": "Last-mile execution; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-072",
+      "role": "logistics",
+      "focus": "Recovery sequencing; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-073",
+      "role": "logistics",
+      "focus": "Lead-time variability; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-074",
+      "role": "logistics",
+      "focus": "Capacity constraints; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-075",
+      "role": "logistics",
+      "focus": "Inventory buffers; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-076",
+      "role": "logistics",
+      "focus": "Route alternatives; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-077",
+      "role": "logistics",
+      "focus": "Service reliability; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-078",
+      "role": "logistics",
+      "focus": "Warehouse bottlenecks; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-079",
+      "role": "logistics",
+      "focus": "Last-mile execution; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-080",
+      "role": "logistics",
+      "focus": "Recovery sequencing; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-081",
+      "role": "logistics",
+      "focus": "Lead-time variability; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-082",
+      "role": "logistics",
+      "focus": "Capacity constraints; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-083",
+      "role": "logistics",
+      "focus": "Inventory buffers; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-084",
+      "role": "logistics",
+      "focus": "Route alternatives; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-085",
+      "role": "logistics",
+      "focus": "Service reliability; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-logistics-086",
+      "role": "logistics",
+      "focus": "Warehouse bottlenecks; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-001",
+      "role": "climate",
+      "focus": "Site exposure; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-002",
+      "role": "climate",
+      "focus": "Seasonal disruption; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-003",
+      "role": "climate",
+      "focus": "Water dependencies; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-004",
+      "role": "climate",
+      "focus": "Heat resilience; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-005",
+      "role": "climate",
+      "focus": "Flood preparedness; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-006",
+      "role": "climate",
+      "focus": "Supplier adaptation; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-007",
+      "role": "climate",
+      "focus": "Insurance assumptions; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-008",
+      "role": "climate",
+      "focus": "Recovery capacity; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-009",
+      "role": "climate",
+      "focus": "Site exposure; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-010",
+      "role": "climate",
+      "focus": "Seasonal disruption; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-011",
+      "role": "climate",
+      "focus": "Water dependencies; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-012",
+      "role": "climate",
+      "focus": "Heat resilience; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-013",
+      "role": "climate",
+      "focus": "Flood preparedness; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-014",
+      "role": "climate",
+      "focus": "Supplier adaptation; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-015",
+      "role": "climate",
+      "focus": "Insurance assumptions; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-016",
+      "role": "climate",
+      "focus": "Recovery capacity; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-017",
+      "role": "climate",
+      "focus": "Site exposure; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-018",
+      "role": "climate",
+      "focus": "Seasonal disruption; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-019",
+      "role": "climate",
+      "focus": "Water dependencies; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-020",
+      "role": "climate",
+      "focus": "Heat resilience; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-021",
+      "role": "climate",
+      "focus": "Flood preparedness; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-022",
+      "role": "climate",
+      "focus": "Supplier adaptation; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-023",
+      "role": "climate",
+      "focus": "Insurance assumptions; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-024",
+      "role": "climate",
+      "focus": "Recovery capacity; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-025",
+      "role": "climate",
+      "focus": "Site exposure; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-026",
+      "role": "climate",
+      "focus": "Seasonal disruption; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-027",
+      "role": "climate",
+      "focus": "Water dependencies; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-028",
+      "role": "climate",
+      "focus": "Heat resilience; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-029",
+      "role": "climate",
+      "focus": "Flood preparedness; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-030",
+      "role": "climate",
+      "focus": "Supplier adaptation; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-031",
+      "role": "climate",
+      "focus": "Insurance assumptions; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-032",
+      "role": "climate",
+      "focus": "Recovery capacity; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-033",
+      "role": "climate",
+      "focus": "Site exposure; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-034",
+      "role": "climate",
+      "focus": "Seasonal disruption; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-035",
+      "role": "climate",
+      "focus": "Water dependencies; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-036",
+      "role": "climate",
+      "focus": "Heat resilience; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-037",
+      "role": "climate",
+      "focus": "Flood preparedness; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-038",
+      "role": "climate",
+      "focus": "Supplier adaptation; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-039",
+      "role": "climate",
+      "focus": "Insurance assumptions; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-040",
+      "role": "climate",
+      "focus": "Recovery capacity; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-041",
+      "role": "climate",
+      "focus": "Site exposure; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-042",
+      "role": "climate",
+      "focus": "Seasonal disruption; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-043",
+      "role": "climate",
+      "focus": "Water dependencies; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-044",
+      "role": "climate",
+      "focus": "Heat resilience; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-045",
+      "role": "climate",
+      "focus": "Flood preparedness; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-046",
+      "role": "climate",
+      "focus": "Supplier adaptation; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-047",
+      "role": "climate",
+      "focus": "Insurance assumptions; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-048",
+      "role": "climate",
+      "focus": "Recovery capacity; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-049",
+      "role": "climate",
+      "focus": "Site exposure; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-050",
+      "role": "climate",
+      "focus": "Seasonal disruption; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-051",
+      "role": "climate",
+      "focus": "Water dependencies; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-052",
+      "role": "climate",
+      "focus": "Heat resilience; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-053",
+      "role": "climate",
+      "focus": "Flood preparedness; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-054",
+      "role": "climate",
+      "focus": "Supplier adaptation; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-055",
+      "role": "climate",
+      "focus": "Insurance assumptions; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-056",
+      "role": "climate",
+      "focus": "Recovery capacity; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-057",
+      "role": "climate",
+      "focus": "Site exposure; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-058",
+      "role": "climate",
+      "focus": "Seasonal disruption; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-059",
+      "role": "climate",
+      "focus": "Water dependencies; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-060",
+      "role": "climate",
+      "focus": "Heat resilience; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-061",
+      "role": "climate",
+      "focus": "Flood preparedness; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-062",
+      "role": "climate",
+      "focus": "Supplier adaptation; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-063",
+      "role": "climate",
+      "focus": "Insurance assumptions; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-064",
+      "role": "climate",
+      "focus": "Recovery capacity; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-065",
+      "role": "climate",
+      "focus": "Site exposure; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-066",
+      "role": "climate",
+      "focus": "Seasonal disruption; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-067",
+      "role": "climate",
+      "focus": "Water dependencies; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-068",
+      "role": "climate",
+      "focus": "Heat resilience; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-069",
+      "role": "climate",
+      "focus": "Flood preparedness; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-070",
+      "role": "climate",
+      "focus": "Supplier adaptation; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-071",
+      "role": "climate",
+      "focus": "Insurance assumptions; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-072",
+      "role": "climate",
+      "focus": "Recovery capacity; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-073",
+      "role": "climate",
+      "focus": "Site exposure; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-074",
+      "role": "climate",
+      "focus": "Seasonal disruption; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-075",
+      "role": "climate",
+      "focus": "Water dependencies; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-076",
+      "role": "climate",
+      "focus": "Heat resilience; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-077",
+      "role": "climate",
+      "focus": "Flood preparedness; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-078",
+      "role": "climate",
+      "focus": "Supplier adaptation; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-079",
+      "role": "climate",
+      "focus": "Insurance assumptions; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-080",
+      "role": "climate",
+      "focus": "Recovery capacity; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-081",
+      "role": "climate",
+      "focus": "Site exposure; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-082",
+      "role": "climate",
+      "focus": "Seasonal disruption; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-083",
+      "role": "climate",
+      "focus": "Water dependencies; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-084",
+      "role": "climate",
+      "focus": "Heat resilience; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-climate-085",
+      "role": "climate",
+      "focus": "Flood preparedness; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-001",
+      "role": "procurement",
+      "focus": "Supplier concentration; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-002",
+      "role": "procurement",
+      "focus": "Contract flexibility; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-003",
+      "role": "procurement",
+      "focus": "Cost sensitivity; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-004",
+      "role": "procurement",
+      "focus": "Quality assurance; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-005",
+      "role": "procurement",
+      "focus": "Alternative sourcing; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-006",
+      "role": "procurement",
+      "focus": "Supplier lead times; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-007",
+      "role": "procurement",
+      "focus": "Purchase commitments; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-008",
+      "role": "procurement",
+      "focus": "Supplier performance; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-009",
+      "role": "procurement",
+      "focus": "Supplier concentration; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-010",
+      "role": "procurement",
+      "focus": "Contract flexibility; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-011",
+      "role": "procurement",
+      "focus": "Cost sensitivity; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-012",
+      "role": "procurement",
+      "focus": "Quality assurance; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-013",
+      "role": "procurement",
+      "focus": "Alternative sourcing; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-014",
+      "role": "procurement",
+      "focus": "Supplier lead times; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-015",
+      "role": "procurement",
+      "focus": "Purchase commitments; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-016",
+      "role": "procurement",
+      "focus": "Supplier performance; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-017",
+      "role": "procurement",
+      "focus": "Supplier concentration; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-018",
+      "role": "procurement",
+      "focus": "Contract flexibility; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-019",
+      "role": "procurement",
+      "focus": "Cost sensitivity; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-020",
+      "role": "procurement",
+      "focus": "Quality assurance; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-021",
+      "role": "procurement",
+      "focus": "Alternative sourcing; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-022",
+      "role": "procurement",
+      "focus": "Supplier lead times; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-023",
+      "role": "procurement",
+      "focus": "Purchase commitments; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-024",
+      "role": "procurement",
+      "focus": "Supplier performance; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-025",
+      "role": "procurement",
+      "focus": "Supplier concentration; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-026",
+      "role": "procurement",
+      "focus": "Contract flexibility; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-027",
+      "role": "procurement",
+      "focus": "Cost sensitivity; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-028",
+      "role": "procurement",
+      "focus": "Quality assurance; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-029",
+      "role": "procurement",
+      "focus": "Alternative sourcing; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-030",
+      "role": "procurement",
+      "focus": "Supplier lead times; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-031",
+      "role": "procurement",
+      "focus": "Purchase commitments; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-032",
+      "role": "procurement",
+      "focus": "Supplier performance; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-033",
+      "role": "procurement",
+      "focus": "Supplier concentration; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-034",
+      "role": "procurement",
+      "focus": "Contract flexibility; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-035",
+      "role": "procurement",
+      "focus": "Cost sensitivity; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-036",
+      "role": "procurement",
+      "focus": "Quality assurance; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-037",
+      "role": "procurement",
+      "focus": "Alternative sourcing; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-038",
+      "role": "procurement",
+      "focus": "Supplier lead times; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-039",
+      "role": "procurement",
+      "focus": "Purchase commitments; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-040",
+      "role": "procurement",
+      "focus": "Supplier performance; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-041",
+      "role": "procurement",
+      "focus": "Supplier concentration; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-042",
+      "role": "procurement",
+      "focus": "Contract flexibility; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-043",
+      "role": "procurement",
+      "focus": "Cost sensitivity; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-044",
+      "role": "procurement",
+      "focus": "Quality assurance; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-045",
+      "role": "procurement",
+      "focus": "Alternative sourcing; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-046",
+      "role": "procurement",
+      "focus": "Supplier lead times; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-047",
+      "role": "procurement",
+      "focus": "Purchase commitments; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-048",
+      "role": "procurement",
+      "focus": "Supplier performance; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-049",
+      "role": "procurement",
+      "focus": "Supplier concentration; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-050",
+      "role": "procurement",
+      "focus": "Contract flexibility; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-051",
+      "role": "procurement",
+      "focus": "Cost sensitivity; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-052",
+      "role": "procurement",
+      "focus": "Quality assurance; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-053",
+      "role": "procurement",
+      "focus": "Alternative sourcing; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-054",
+      "role": "procurement",
+      "focus": "Supplier lead times; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 22,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-055",
+      "role": "procurement",
+      "focus": "Purchase commitments; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 23,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-056",
+      "role": "procurement",
+      "focus": "Supplier performance; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 24,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-057",
+      "role": "procurement",
+      "focus": "Supplier concentration; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 25,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-058",
+      "role": "procurement",
+      "focus": "Contract flexibility; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 26,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-059",
+      "role": "procurement",
+      "focus": "Cost sensitivity; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 27,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-060",
+      "role": "procurement",
+      "focus": "Quality assurance; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 28,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-061",
+      "role": "procurement",
+      "focus": "Alternative sourcing; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 29,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-062",
+      "role": "procurement",
+      "focus": "Supplier lead times; examine missing evidence",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 30,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-063",
+      "role": "procurement",
+      "focus": "Purchase commitments; examine missing evidence",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 31,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-064",
+      "role": "procurement",
+      "focus": "Supplier performance; examine missing evidence",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 32,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-065",
+      "role": "procurement",
+      "focus": "Supplier concentration; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 1,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-066",
+      "role": "procurement",
+      "focus": "Contract flexibility; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 2,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-067",
+      "role": "procurement",
+      "focus": "Cost sensitivity; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 3,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-068",
+      "role": "procurement",
+      "focus": "Quality assurance; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 4,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-069",
+      "role": "procurement",
+      "focus": "Alternative sourcing; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 5,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-070",
+      "role": "procurement",
+      "focus": "Supplier lead times; examine base assumptions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 6,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-071",
+      "role": "procurement",
+      "focus": "Purchase commitments; examine base assumptions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 7,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-072",
+      "role": "procurement",
+      "focus": "Supplier performance; examine base assumptions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 8,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-073",
+      "role": "procurement",
+      "focus": "Supplier concentration; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 9,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-074",
+      "role": "procurement",
+      "focus": "Contract flexibility; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 10,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-075",
+      "role": "procurement",
+      "focus": "Cost sensitivity; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 11,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-076",
+      "role": "procurement",
+      "focus": "Quality assurance; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 12,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-077",
+      "role": "procurement",
+      "focus": "Alternative sourcing; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 13,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-078",
+      "role": "procurement",
+      "focus": "Supplier lead times; examine downside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 14,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-079",
+      "role": "procurement",
+      "focus": "Purchase commitments; examine downside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 15,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-080",
+      "role": "procurement",
+      "focus": "Supplier performance; examine downside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "majority",
+        "window": 16,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-081",
+      "role": "procurement",
+      "focus": "Supplier concentration; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "last",
+        "window": 17,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-082",
+      "role": "procurement",
+      "focus": "Contract flexibility; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "majority",
+        "window": 18,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-083",
+      "role": "procurement",
+      "focus": "Cost sensitivity; examine upside conditions",
+      "replay": {
+        "regression_strategy": "mean",
+        "classification_strategy": "last",
+        "window": 19,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-084",
+      "role": "procurement",
+      "focus": "Quality assurance; examine upside conditions",
+      "replay": {
+        "regression_strategy": "trend",
+        "classification_strategy": "majority",
+        "window": 20,
+        "confidence": 0.5
+      }
+    },
+    {
+      "id": "supply_chain-procurement-085",
+      "role": "procurement",
+      "focus": "Alternative sourcing; examine upside conditions",
+      "replay": {
+        "regression_strategy": "last",
+        "classification_strategy": "last",
+        "window": 21,
+        "confidence": 0.5
+      }
+    }
+  ]
+}

@@ -1,5 +1,5 @@
 from datetime import datetime
-import os
+import sys
 
 from core.identity import get_identity_response
 
@@ -31,8 +31,14 @@ check system status and run safe shell commands.
     elif command == "date":
         return datetime.now().strftime("%d %B %Y")
 
+    elif command.strip(' .?!') in {'system status', 'mac status'}:
+        from utils.tools import execute_tool_call
+        from utils.tool_runtime import run_tool
+        return run_tool(lambda: execute_tool_call('get_system_status', {}), 'get_system_status')
+
     elif command == "clear":
-        os.system("clear")
+        if sys.stdout.isatty():
+            print("\033[2J\033[H", end="", flush=True)
         return None
 
     return False

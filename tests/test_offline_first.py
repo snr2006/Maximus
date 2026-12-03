@@ -49,9 +49,15 @@ class OllamaRecoveryTests(unittest.TestCase):
         binary = patch.object(llm.shutil, "which", return_value="/opt/homebrew/bin/ollama")
         binary.start()
         self.addCleanup(binary.stop)
-        wait = patch.object(llm.cancel_generation_flag, "wait", return_value=False)
-        self.wait = wait.start()
-        self.addCleanup(wait.stop)
+        self.wait = Mock(return_value=False)
+        request_type = llm._InferenceRequest
+
+        def request_state(epoch):
+            state = request_type(epoch)
+            state.cancelled.wait = self.wait
+            return state
+
+        self.enterContext(patch.object(llm, "_InferenceRequest", side_effect=request_state))
 
     def test_refused_connection_revives_ipv4_silent_server_then_retries_identical_request_once(self):
         fragments = []
@@ -337,8 +343,9 @@ class LegacyOfflineOpenTests(unittest.TestCase):
 
     def test_legacy_policy_is_request_scoped_and_invalid_arguments_do_not_probe(self):
         self.app.return_value = "Error: invalid app name."
-        for args in ({"app_name": 'bad"name'}, {"app_name": ""}, {"app_name": 42}):
+        for args in ({"app_name": 'bad"name'}, {"app_name": ""}):
             self.assertEqual(self.execute("open_app", args), self.app.return_value)
+        self.assertEqual(json.loads(self.execute('open_app', {'app_name': 42}))['error']['code'], 'validation_error')
         self.probe.assert_not_called()
         self.app.reset_mock()
         tools.execute_tool_call("open_app", {"app_name": "Calculator"})

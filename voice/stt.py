@@ -11,11 +11,16 @@ status line is appended to `logs/maximus_daemon.log`.
 
 import array
 import difflib
+import collections
+import importlib
+import queue
 import os
 import re
 import threading
 import time
 from typing import Any, Callable
+
+from voice.vad import StreamingVAD
 
 
 ACTIVATION_PHRASES = [
@@ -117,8 +122,8 @@ _MIC_FAMILY = {"mic", "mike", "microphone"}
 # compared transcripts only against recently queued text and skipped the filter for
 # trigger phrases; Whisper-mangled echoes then went to the LLM and he answered himself
 # in a loop. Phase 7.1 matches against the string currently leaving the speakers, is
-# much more willing to call a transcript an echo, and while the mouth is open only a
-# barge-in / sleep phrase is allowed through.
+# much more willing to call a transcript an echo. During output (including its tail)
+# even trigger-shaped transcripts require an independent vocal-energy onset.
 ECHO_MATCH_RATIO = 0.62
 ECHO_WORD_OVERLAP = 0.40
 MIN_ECHO_WORDS = 1
@@ -144,7 +149,7 @@ NOISE = "noise"
 
 # Audio capture
 SAMPLE_RATE = 16000
-FRAME_MS = 30
+FRAME_MS = 10
 FRAME_SAMPLES = SAMPLE_RATE * FRAME_MS // 1000
 CALIBRATION_SECONDS = 0.6
 NOISE_MULTIPLIER = 3.5
@@ -155,9 +160,13 @@ STATUS_SCORE_FLOOR = 0.4
 # Short bursts of noise transcribe as "!" or "Agh!", which are not worth waking the LLM
 # for. Trigger matching still sees every transcript; this only filters what is sent on.
 MIN_CONTENT_LENGTH = 3
-MIN_SPEECH_SECONDS = 0.3
-# 16 complete 30 ms frames: shorter turn-taking delay, with a pause for word endings.
-SILENCE_HANGOVER_SECONDS = 0.48
+MIN_SPEECH_SECONDS = 0.12
+# Clean endings close at 150 ms; soft/noisy endings get a small adaptive margin.
+SILENCE_HANGOVER_SECONDS = 0.15
+SOFT_ENDPOINT_SECONDS = 0.22
+PRE_ROLL_FRAMES = 8
+BARGE_ONSET_FRAMES = 2
+BARGE_ENERGY_RATIO = 2.5
 MAX_UTTERANCE_SECONDS = 12.0
 
 # Phase 10: small.en is the accuracy upgrade that still fits a 16 GB Mac beside
@@ -304,7 +313,7 @@ def phrase_score(text: str, phrase: str) -> float:
     return max(coverage, _best_window_ratio(text_words, normalized_phrase, len(phrase_words)))
 
 
-def is_echo(text: str, spoken: list[str], current: str | None = None) -> bool:
+def is_echo(text: str, spoken: list[str] | None = None, current: str | None = None) -> bool:
     """Whether `text` looks like Maximus's own speech returning through the microphone.
 
     `current` is whatever `say` is reading right now and is checked first. The
@@ -312,6 +321,10 @@ def is_echo(text: str, spoken: list[str], current: str | None = None) -> bool:
     containment, sliding-window similarity, and word overlap — Whisper rarely repeats
     the written line exactly.
     """
+    if spoken is None:
+        from utils import tts
+        active, spoken = tts.echo_candidates()
+        current = current or active
     candidates: list[str] = []
     if current:
         candidates.append(current)
@@ -378,6 +391,7 @@ def decide_heard(
     speaking: bool,
     current: str | None,
     recent: list[str],
+    speech_confirmed: bool = False,
 ) -> tuple[str, str | None, float]:
     """Decide what a transcript is, echo-first.
 
@@ -388,14 +402,17 @@ def decide_heard(
     words, they are his voice coming back, not a command. While `say` is running,
     leftover non-echo transcripts are treated as echo too — Whisper hallucinates
     freely from speaker audio, and those lines share almost no words with the
-    source yet still used to be sent to the LLM, which is the loop.
+    source yet still used to be sent to the LLM, which is the loop. Triggers also
+    require a capture-time energy onset during playback or its acoustic tail.
     """
     if is_echo(text, recent, current=current):
+        return ECHO, None, 0.0
+    if speaking and not speech_confirmed:
         return ECHO, None, 0.0
 
     trigger, phrase, score = classify_trigger(
         text,
-        check_activation=not active,
+        check_activation=not active or speaking,
         check_deactivation=active,
         check_mute=True,
     )
@@ -406,10 +423,8 @@ def decide_heard(
     if trigger == ACTIVATE:
         return ACTIVATE, phrase, score
 
-    if speaking and is_barge_in(text):
+    if (speaking or active) and is_barge_in(text):
         return BARGE_IN, None, score
-    if speaking:
-        return ECHO, None, score
     if not active:
         return STANDBY, None, score
     if is_meaningful(text):
@@ -476,12 +491,66 @@ def _rms(samples: array.array) -> float:
     return (sum(sample * sample for sample in samples) / len(samples)) ** 0.5
 
 
+class EnergyVAD:
+    """Cheap adaptive RMS gate with hysteresis and bounded endpoint delay."""
+
+    def __init__(self, threshold=MIN_RMS_THRESHOLD):
+        self.noise = threshold / NOISE_MULTIPLIER
+        self.active = False
+        self.peak = 0.0
+
+    @property
+    def threshold(self):
+        return max(MIN_RMS_THRESHOLD, self.noise * NOISE_MULTIPLIER)
+
+    def update(self, level):
+        voiced = level >= self.threshold * (0.65 if self.active else 1.0)
+        self.active = voiced
+        if voiced:
+            self.peak = max(self.peak, level)
+        else:
+            self.noise = 0.98 * self.noise + 0.02 * min(level, self.threshold)
+        return voiced
+
+    def endpoint_frames(self):
+        seconds = SILENCE_HANGOVER_SECONDS if self.peak >= 2 * self.threshold else SOFT_ENDPOINT_SECONDS
+        return round(seconds * 1000 / FRAME_MS)
+
+
+class BargeGate:
+    """Detect near-field energy onset over a learned speaker-output baseline.
+
+    This is a heuristic, not acoustic echo cancellation. Transcript echo filtering
+    remains mandatory. The first 100 ms of audible output establishes the level;
+    startup silence and pauses cannot lower the baseline and self-trigger later.
+    """
+
+    def __init__(self):
+        self.reset()
+
+    def reset(self):
+        self.baseline = 0.0
+        self.frames = 0
+        self.onset = 0
+
+    def update(self, level, threshold):
+        if self.frames < 10:
+            if level >= threshold:
+                self.frames += 1
+            self.baseline = max(self.baseline, level)
+            return False
+        excess = level >= max(threshold * 2, self.baseline * BARGE_ENERGY_RATIO)
+        self.onset = self.onset + 1 if excess else 0
+        if not excess:
+            self.baseline = max(self.baseline, level)
+        return self.onset >= BARGE_ONSET_FRAMES
+
+
 class VoiceListener:
     """Continuously transcribes microphone speech and reports triggers.
 
-    Trigger callbacks run on the listener thread and must return quickly. Ordinary
-    speech goes to `on_speech`, which should hand the text off to another thread so
-    listening continues while the LLM generates.
+    Capture never waits for transcription. Trigger callbacks run on the decoder
+    thread; ordinary speech goes to `on_speech` for the assistant's response loop.
     """
 
     def __init__(
@@ -497,6 +566,11 @@ class VoiceListener:
         is_speaking: Callable[[], bool] | None = None,
         on_interrupt: Callable[[], None] | None = None,
         on_mute: Callable[[str], None] | None = None,
+        echo_guard_active: Callable[[], bool] | None = None,
+        on_barge_in: Callable[[int], None] | None = None,
+        is_generating: Callable[[], bool] | None = None,
+        on_activity: Callable[[str, float], None] | None = None,
+        playback_reference: Callable | None = None,
     ) -> None:
         self.on_activate = on_activate
         self.on_deactivate = on_deactivate
@@ -508,25 +582,42 @@ class VoiceListener:
         self.recently_spoken = recently_spoken or (lambda: [])
         self.currently_speaking = currently_speaking or (lambda: None)
         self.is_speaking = is_speaking or (lambda: False)
+        self.echo_guard_active = echo_guard_active or self.is_speaking
         # Instant barge-in: set cancel_generation_flag and kill `say`.
         self.on_interrupt = on_interrupt or (lambda: None)
 
+        self.on_barge_in = on_barge_in or (lambda onset_ns: self.on_interrupt())
+        self.on_activity = on_activity
+        self.playback_reference = playback_reference
+        self.is_generating = is_generating or (lambda: False)
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._whisper: Any = None
         self._numpy: Any = None
         self._threshold = MIN_RMS_THRESHOLD
+        self._decode_thread = None
+        self._audio_queue = queue.Queue(maxsize=2)
+        self._model_lock = threading.Lock()
+        self._model = None
+        self._loaded = False
+        self._audio_generation = 0
 
     def load_model(self) -> None:
-        """Import the audio stack and warm up Whisper so the first utterance isn't slow."""
-        import mlx_whisper
-        import numpy
-
-        self._whisper = mlx_whisper
-        self._numpy = numpy
-        # Warm on a 16 kHz float32 numpy array so the first real utterance is
-        # fast and so mlx-whisper never needs ffmpeg.
-        self._transcribe(numpy.zeros(SAMPLE_RATE, dtype=numpy.float32))
+        """Pin and warm one MLX model; never load audio dependencies in silent mode."""
+        if os.environ.get("MAXIMUS_SILENT") == "1":
+            raise RuntimeError("Microphone is disabled in silent mode.")
+        with self._model_lock:
+            if self._loaded:
+                return
+            import mlx_whisper
+            import mlx.core as mx
+            import numpy
+            self._whisper, self._numpy = mlx_whisper, numpy
+            holder = importlib.import_module("mlx_whisper.transcribe").ModelHolder
+            self._model = holder.get_model(self.whisper_repo, mx.float16)
+            mx.eval(self._model.parameters())
+            self._transcribe(numpy.zeros(SAMPLE_RATE, dtype=numpy.float32))
+            self._loaded = True
         self.on_status(f"Whisper ready ({self.whisper_repo}).")
 
     def _transcribe(self, audio: Any) -> tuple[str, float]:
@@ -537,6 +628,9 @@ class VoiceListener:
             language="en",
             fp16=True,
             condition_on_previous_text=False,
+            temperature=0.0,
+            word_timestamps=False,
+            without_timestamps=True,
         )
         segments = result.get("segments") or []
         probabilities = [
@@ -546,21 +640,37 @@ class VoiceListener:
         return str(result.get("text", "")).strip(), no_speech
 
     def start(self) -> bool:
-        if self._thread is not None and self._thread.is_alive():
+        if os.environ.get("MAXIMUS_SILENT") == "1" or self.is_running():
+            return False
+        if self._decode_thread is not None and self._decode_thread.is_alive():
             return False
         self._stop.clear()
-        self._thread = threading.Thread(target=self._run, daemon=True)
-        self._thread.start()
+        self._audio_generation += 1
+        self._audio_queue = queue.Queue(maxsize=2)
+        self._decode_thread = threading.Thread(target=self._decode_loop, name="maximus-whisper", daemon=True)
+        self._thread = threading.Thread(target=self._run, name="maximus-microphone", daemon=True)
+        try:
+            self._decode_thread.start()
+            self._thread.start()
+        except RuntimeError:
+            self.stop()
+            raise
         return True
 
     def stop(self) -> None:
         self._stop.set()
+        self._audio_generation += 1
+        while True:
+            try:
+                self._audio_queue.get_nowait()
+            except queue.Empty:
+                break
 
     def is_running(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
 
     def is_loaded(self) -> bool:
-        return self._whisper is not None and self._numpy is not None
+        return self._loaded
 
     def wait_until_stopped(self, timeout: float = 2.0) -> bool:
         """Wait for the microphone thread when called from a different thread."""
@@ -584,6 +694,14 @@ class VoiceListener:
         return samples
 
     def _run(self) -> None:
+        try:
+            self._capture()
+        except Exception:
+            self.on_status("Microphone capture unavailable.")
+        finally:
+            self.stop()
+
+    def _capture(self) -> None:
         import pyaudio
 
         audio_api = pyaudio.PyAudio()
@@ -608,64 +726,139 @@ class VoiceListener:
             self.on_status(f"Listening (noise gate {self._threshold:.0f}).")
             self._listen_loop(stream)
         finally:
-            stream.close()
-            audio_api.terminate()
+            try:
+                stream.close()
+            finally:
+                audio_api.terminate()
+
+    def _submit_audio(self, samples, captured_speaking=False, captured_current=None,
+                      interrupted=False, captured_recent=()):
+        task = (samples, captured_speaking, captured_current, interrupted,
+                self._audio_generation, tuple(captured_recent))
+        try:
+            self._audio_queue.put_nowait(task)
+        except queue.Full:
+            # Keep latency/memory bounded when decoding falls behind; never backlog
+            # old commands for later execution after an interruption.
+            try:
+                self._audio_queue.get_nowait()
+            except queue.Empty:
+                pass
+            self._audio_queue.put_nowait(task)
+
+    def _decode_loop(self):
+        while not self._stop.is_set():
+            try:
+                samples, speaking, current, interrupted, generation, recent = self._audio_queue.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            try:
+                self._handle_utterance(samples, captured_speaking=speaking,
+                                       captured_current=current, interrupted=interrupted,
+                                       generation=generation, captured_recent=recent)
+            except Exception:
+                self.on_status("Voice callback failed; listening continues.")
 
     def _listen_loop(self, stream: Any) -> None:
         utterance = array.array("h")
-        silence_frames = 0
-        hangover_frames = int(SILENCE_HANGOVER_SECONDS * 1000 / FRAME_MS)
+        preroll = collections.deque(maxlen=PRE_ROLL_FRAMES)
+        vad, detector = EnergyVAD(self._threshold), StreamingVAD(self._threshold)
+        silence_frames = speech_frames = 0
+        captured_speaking, captured_current, interrupted = False, None, False
+        captured_recent = collections.deque(maxlen=32)
+        next_activity = 0.
         max_samples = int(MAX_UTTERANCE_SECONDS * SAMPLE_RATE)
-
         while not self._stop.is_set():
             try:
                 frame = self._read_frame(stream)
-            except Exception as e:
-                self.on_status(f"Audio read failed: {e}")
+            except Exception:
+                self.on_status("Audio read failed; microphone capture stopped.")
                 return
-
-            speaking = _rms(frame) >= self._threshold
-
-            if speaking:
+            level = _rms(frame)
+            speaking = bool(self.is_speaking())
+            guarded = speaking or bool(self.echo_guard_active())
+            if not utterance and not guarded:
+                captured_speaking, captured_current, interrupted = False, None, False
+                captured_recent.clear()
+            generating = self.is_generating()
+            reference = self.playback_reference() if guarded and self.playback_reference else None
+            onset = detector.feed(frame, playback=guarded, generating=generating, reference=reference)
+            if self.on_activity and time.monotonic() >= next_activity:
+                self.on_activity('speaking' if speaking else 'thinking' if generating else
+                                 'listening' if self.is_active() else 'idle', min(1., level/4000))
+                next_activity = time.monotonic() + .2
+            if guarded:
+                captured_speaking = True
+                captured_current = self.currently_speaking() or captured_current
+                for text in [*self.recently_spoken(), captured_current]:
+                    if text and text not in captured_recent:
+                        captured_recent.append(text)
+            if onset is not None and not interrupted:
+                self._audio_generation += 1
+                while True:
+                    try:
+                        self._audio_queue.get_nowait()
+                    except queue.Empty:
+                        break
+                self.on_barge_in(onset)
+                interrupted = True
+                utterance = array.array("h", (sample for old in preroll for sample in old))
+                speech_frames = 0
+            # The neural detector can hang on to silence for several frames.
+            # Start the established 150/220 ms endpoint at the acoustic offset.
+            voiced = vad.update(level) and detector.speech
+            if voiced:
+                if not utterance:
+                    utterance.extend(sample for old in preroll for sample in old)
                 utterance.extend(frame)
+                speech_frames += 1
                 silence_frames = 0
             elif utterance:
                 utterance.extend(frame)
                 silence_frames += 1
-
-            finished = utterance and (
-                silence_frames >= hangover_frames or len(utterance) >= max_samples
-            )
-            if not finished:
+            preroll.append(frame)
+            if not utterance or not (silence_frames >= vad.endpoint_frames() or len(utterance) >= max_samples):
                 continue
+            if speech_frames * FRAME_MS >= MIN_SPEECH_SECONDS * 1000:
+                self._submit_audio(utterance, captured_speaking, captured_current,
+                                   interrupted, tuple(captured_recent))
+            utterance = array.array("h")
+            silence_frames = speech_frames = 0
+            captured_speaking, captured_current, interrupted = False, None, False
+            captured_recent.clear()
+            vad.peak = 0.0
+            preroll.clear()
 
-            captured, utterance, silence_frames = utterance, array.array("h"), 0
-
-            if len(captured) < MIN_SPEECH_SECONDS * SAMPLE_RATE:
-                continue
-
-            self._handle_utterance(captured)
-
-    def _handle_utterance(self, samples: array.array) -> None:
+    def _handle_utterance(self, samples: array.array, *, captured_speaking=False,
+                          captured_current=None, interrupted=False, generation=None,
+                          captured_recent=()) -> None:
+        if self._stop.is_set() or (generation is not None and generation != self._audio_generation):
+            return
+        if captured_speaking and not interrupted:
+            # No independent vocal onset: do not even ask Whisper to invent text
+            # from the speaker signal. This includes wake/sleep/mute hallucinations.
+            return
         audio = self._numpy.frombuffer(samples.tobytes(), dtype=self._numpy.int16)
         audio = audio.astype(self._numpy.float32) / 32768.0
 
         try:
             text, no_speech = self._transcribe(audio)
-        except Exception as e:
-            self.on_status(f"Transcription failed: {e}")
+        except Exception:
+            self.on_status("Transcription failed; listening continues.")
             return
 
-        if not text or no_speech > NO_SPEECH_THRESHOLD:
+        if (self._stop.is_set() or (generation is not None and generation != self._audio_generation)
+                or not text or no_speech > NO_SPEECH_THRESHOLD):
             return
 
         text = collapse_repeats(text)
         action, _phrase, score = decide_heard(
             text,
             active=self.is_active(),
-            speaking=bool(self.is_speaking() or self.currently_speaking()),
-            current=self.currently_speaking(),
-            recent=self.recently_spoken(),
+            speaking=bool(captured_speaking or self.is_speaking() or self.echo_guard_active()),
+            current=captured_current or self.currently_speaking(),
+            recent=[*captured_recent, *self.recently_spoken()],
+            speech_confirmed=interrupted,
         )
 
         if action == ECHO:
@@ -680,6 +873,8 @@ class VoiceListener:
             self.on_interrupt()
             self.on_status("(barge-in: speech cancelled)")
         elif action == ACTIVATE:
+            if captured_speaking or self.is_speaking():
+                self.on_interrupt()
             self.on_activate(text)
         elif action == STANDBY:
             if score >= STATUS_SCORE_FLOOR:

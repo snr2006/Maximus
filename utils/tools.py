@@ -7,12 +7,15 @@ import plistlib
 import re
 import shlex
 import socket
-import subprocess
+from utils import processes as subprocess
 from typing import Any, Callable
 from urllib.parse import quote_plus
 
 from memory.memory_manager import recall_facts, remember_fact
+from utils.memory import forget_fact, list_all_facts
 from utils.features import get_feature_snapshot
+from utils.dispatch_gate import (ToolDispatcher, RiskLevel, Registration, DISPATCH_OWNER,
+                                 DispatchValidationError, ConfirmationRequiredError)
 from utils.mac_automation import (
     BROWSER_TAB_SCRIPTS,
     BROWSER_ALIASES,
@@ -54,13 +57,14 @@ SAFE_COMMANDS = {
 
 COMMAND_TIMEOUT = 10
 MAX_OUTPUT_CHARS = 4000
+PERSONAL_MEMORY_TOOLS = frozenset({"remember_fact", "recall_facts", "forget_fact", "list_all_facts"})
 
 # Network probes belong only to requested internet actions, never local inference.
 ONLINE_TOOLS = frozenset({"search_web", "fetch_web_info", "open_url", "smart_open",
                           "play_media", "install_or_update_app"})
 OFFLINE_TOOLS = frozenset({"open_mac_app", "control_mac_system", "get_system_status",
                            "run_shell_command", "control_media", "close_app_or_window",
-                           "remember_fact", "recall_facts", "open_app", "open_target",
+                           "remember_fact", "recall_facts", "forget_fact", "list_all_facts", "open_app", "open_target",
                            "open_new_tab"})
 SYSTEM_OFFLINE_ERROR = (
     "SYSTEM_OFFLINE_ERROR: The Mac has no internet connection. Please suggest a local alternative."
@@ -205,9 +209,9 @@ AVAILABLE_TOOLS: list[dict[str, Any]] = [
         "function": {
             "name": "remember_fact",
             "description": (
-                "Persist an important, non-sensitive fact the user shared, such as a "
-                "preference, project detail, or personal profile detail. Use a stable "
-                "short category and key; updating the same pair replaces its value."
+                "Persist only non-sensitive facts explicitly stated as permanent preferences or traits. "
+                "Do not infer permanence from casual or temporary information. Use a stable short category "
+                "and key. For corrections, use forget_fact to remove the old data before saving new data."
             ),
             "parameters": {
                 "type": "object",
@@ -224,7 +228,7 @@ AVAILABLE_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "function": {
             "name": "recall_facts",
-            "description": "Search Maximus's persistent fact bank for details relevant to a request.",
+            "description": "Search Maximus's persistent fact bank for relevant details. Use list_all_facts for the complete inventory.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -232,6 +236,39 @@ AVAILABLE_TOOLS: list[dict[str, Any]] = [
                 },
                 "required": ["query"],
             },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "forget_fact",
+            "description": (
+                "Delete outdated or incorrect durable personal facts upon user request. A numeric ID "
+                "deletes exactly that fact; a keyword deletes all literal, case-insensitive substring "
+                "matches in category, key or value. Use list_all_facts to find an exact ID when needed. "
+                "Remove old data before saving a correction. This does not delete chat history."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {"fact_id_or_keyword": {
+                    "type": ["string", "integer"],
+                    "description": "Positive fact ID or nonempty literal keyword; numeric text is an ID.",
+                }},
+                "required": ["fact_id_or_keyword"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "list_all_facts",
+            "description": (
+                "List every stored durable personal fact with its ID, category, key and exact value. "
+                "Use when the user asks 'What do you know about me?' Read back the exact list, "
+                "without inventing facts or omitting entries."
+            ),
+            "parameters": {"type": "object", "properties": {}, "required": [], "additionalProperties": False},
         },
     },
     {
@@ -298,7 +335,8 @@ AVAILABLE_TOOLS: list[dict[str, Any]] = [
                     "app_name": {
                         "type": "string",
                         "description": "The app's name, e.g. 'Google Chrome' or 'Visual Studio Code'.",
-                    }
+                    },
+                    "local_only": {"type": "boolean"},
                 },
                 "required": ["app_name"],
             },
@@ -510,6 +548,10 @@ def run_shell_command(command: str) -> str:
             f"Allowed commands: {', '.join(sorted(SAFE_COMMANDS))}."
         )
 
+    if args[0] == 'hostname' and any(arg not in ('-s','-f') for arg in args[1:]):
+        return "Error: only hostname queries are allowed."
+    if args[0] == 'date' and len(args) > 1:
+        args.insert(1, '-j')  # macOS date must only format or parse, never set the system clock.
     try:
         result = subprocess.run(
             args, capture_output=True, text=True, timeout=COMMAND_TIMEOUT
@@ -531,6 +573,8 @@ TOOL_FUNCTIONS: dict[str, Callable[..., str]] = {
     "control_mac_system": control_mac_system,
     "remember_fact": remember_fact,
     "recall_facts": recall_facts,
+    "forget_fact": forget_fact,
+    "list_all_facts": list_all_facts,
     "get_system_status": get_system_status,
     "open_target": open_target,
     "run_shell_command": run_shell_command,
@@ -626,29 +670,71 @@ def _legacy_target_open(arguments: dict[str, Any], check: Callable[[], bool]) ->
     return _legacy_app_open({"app_name": target}, check)
 
 
+DISPATCHER = ToolDispatcher()
+
+
+def _risk(name):
+    if name in {'control_mac_system', 'close_app_or_window', 'install_or_update_app'}:
+        return RiskLevel.CONSEQUENTIAL
+    if name in {'recall_facts', 'list_all_facts', 'get_system_status', 'run_shell_command'}:
+        return RiskLevel.SAFE
+    return RiskLevel.MUTATING
+
+
+def _tool_handler(name, func, arguments):
+    check = _network_policy.get()
+    if check is not None and name == 'open_app':
+        return _legacy_app_open(arguments, check)
+    if check is not None and name == 'open_target':
+        return _legacy_target_open(arguments, check)
+    return func(**arguments)
+
+
+def confirm_tool_call(token):
+    result = DISPATCHER.confirm(token)
+    return result if isinstance(result, str) else json.dumps(result, allow_nan=False)
+
+
+def confirm_latest_action():
+    token = DISPATCHER.only_pending()
+    if token is None:
+        return 'There is no single pending action to confirm. Review pending actions in the Command Center.'
+    return confirm_tool_call(token)
+
+
 def execute_tool_call(tool_name: str, arguments: dict[str, Any] | str) -> str:
     feature = get_feature_snapshot().capabilities.get(tool_name)
     func = TOOL_FUNCTIONS.get(tool_name) or (feature.handler if feature else None)
     if func is None:
         return f"Error: unknown tool '{tool_name}'."
 
-    if isinstance(arguments, str):
-        try:
-            arguments = json.loads(arguments) if arguments else {}
-        except json.JSONDecodeError:
-            return f"Error: invalid JSON arguments for '{tool_name}'."
-
     try:
-        check = _network_policy.get()
-        if check is not None and isinstance(arguments, dict) and tool_name == "open_app":
-            result = _legacy_app_open(arguments, check)
-        elif check is not None and isinstance(arguments, dict) and tool_name == "open_target":
-            result = _legacy_target_open(arguments, check)
+        args = json.loads(arguments) if isinstance(arguments, str) else arguments
+        if (tool_name in {'control_media', 'control_mac_system'} and isinstance(args, dict)
+                and isinstance(args.get('action'), str) and ('volume' in args['action'].lower()
+                    or args['action'].strip().lower() in {'mute', 'unmute'})):
+            raise DispatchValidationError('System master-volume changes are disabled')
+        # Tokens come only from the explicit confirmation endpoint, never the model.
+        if isinstance(args, dict) and '_confirmation_token' in args:
+            raise DispatchValidationError('Confirm through the user confirmation interface')
+        if tool_name in TOOL_FUNCTIONS:
+            result = DISPATCHER.dispatch(tool_name, args)
         else:
-            result = func(**arguments)
+            schema = feature.schema['function']['parameters']
+            registration = Registration(func, schema, RiskLevel(feature.risk_level), tool_name.replace('_',' '),
+                lambda: get_feature_snapshot().capabilities.get(tool_name) is feature)
+            result = DISPATCHER.invoke(tool_name, registration, args)
         if feature and tool_name not in TOOL_FUNCTIONS and not isinstance(result, str):
             return json.dumps(result, allow_nan=False)
         return result
+    except ConfirmationRequiredError as error:
+        from core.events import emit
+        value = dict(status='pending_confirmation', tool_name=error.tool_name,
+                     confirmation_token=error.token, summary=error.summary)
+        emit(DISPATCH_OWNER.get(), 'confirm_action', **value)
+        return json.dumps(value)
+    except (DispatchValidationError, ValueError, RecursionError) as error:
+        return json.dumps({'status': 'error', 'error': {'code': 'validation_error', 'message': str(error)}})
     except TypeError as e:
         return f"Error: bad arguments for '{tool_name}': {e}"
     except Exception as e:
@@ -657,3 +743,14 @@ def execute_tool_call(tool_name: str, arguments: dict[str, Any] | str) -> str:
         if feature and tool_name not in TOOL_FUNCTIONS:
             return f"Error running feature '{tool_name}': {type(e).__name__}"
         raise
+
+
+def _register_builtin(spec):
+    name = spec['name']
+    def dispatch_builtin(**arguments):
+        return _tool_handler(name, TOOL_FUNCTIONS[name], arguments)
+    DISPATCHER.register(name, dispatch_builtin, spec['parameters'], _risk(name), description=name.replace('_',' '))
+
+
+for _schema in AVAILABLE_TOOLS:
+    _register_builtin(_schema['function'])

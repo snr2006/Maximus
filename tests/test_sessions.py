@@ -5,6 +5,7 @@ import socket
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -16,7 +17,7 @@ from utils.ipc import TextIpcServer, send_session_command
 
 class SessionTests(unittest.TestCase):
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory(dir="/tmp")
+        self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.path = Path(self.directory.name)
         self.patch = patch.object(db, "DB_PATH", self.path / "history.db")
@@ -24,7 +25,7 @@ class SessionTests(unittest.TestCase):
         self.addCleanup(self.patch.stop)
 
     def test_migration_preserves_rows_timestamps_order_and_does_not_repeat(self):
-        with sqlite3.connect(db.DB_PATH) as conn:
+        with closing(sqlite3.connect(db.DB_PATH)) as conn, conn:
             conn.execute("CREATE TABLE conversations (id INTEGER PRIMARY KEY, timestamp TEXT, role TEXT, content TEXT)")
             conn.executemany("INSERT INTO conversations VALUES (?, ?, ?, ?)", [
                 (2, "2026-01-01 00:00:00", "user", "Remember this"),
