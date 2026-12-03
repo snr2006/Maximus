@@ -58,6 +58,15 @@
         </svg>
         <figcaption><span>Aligned <i></i> Divergent</span><span id="divergence-caption">Waiting for scored outcomes</span></figcaption>
       </figure>
+      <details id="calibration-drawer" class="calibration-drawer">
+        <summary>Calibration &amp; Reliability <small>Published held-out evaluations</small></summary>
+        <div class="calibration-body">
+          <label for="calibration-report">Report</label>
+          <select id="calibration-report" disabled></select>
+          <p id="calibration-state" role="status" aria-live="polite"></p>
+          <div id="calibration-detail" aria-live="polite"></div>
+        </div>
+      </details>
     </section>
     <div id="error" role="alert" hidden></div>
     <section id="conversation" aria-label="Conversation" aria-live="polite">

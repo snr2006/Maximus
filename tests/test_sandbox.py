@@ -304,6 +304,20 @@ while True:
         self.assertEqual(result['exit_code'], -signal.SIGKILL)
         self.assert_reaped(owned[0].pid)
 
+    async def test_transient_monitor_sample_failures_do_not_discard_a_good_result(self):
+        # Seen as err=monitor_unavailable with exit 0: sampling fails while a worker is exiting.
+        samples = []
+        def flaky(pid):
+            samples.append(pid)
+            if len(samples) <= sandbox.MONITOR_GRACE_SAMPLES - 1:
+                raise OSError('fixture')
+            return 1024
+        with patch.object(sandbox, '_memory_reader', return_value=flaky):
+            result = await sandbox.SandboxManager().execute_python('import time; time.sleep(.4); print(7)')
+        self.assertIsNone(result.get('error'))
+        self.assertEqual((result['exit_code'], result['stdout'].strip()), (0, '7'))
+        self.assertGreater(len(samples), sandbox.MONITOR_GRACE_SAMPLES - 1)
+
     async def test_failed_spawn_wipes_workspace_and_releases_slot(self):
         workspaces = []
         def fail(*args, **kwargs):

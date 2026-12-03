@@ -23,6 +23,7 @@ MAX_OUTPUT_BYTES = 8192  # Each stream, including output from native extensions.
 MAX_TIMEOUT = 30.0
 MAX_MEMORY_MB = 512
 POLL_INTERVAL = .01
+MONITOR_GRACE_SAMPLES = 5  # Consecutive failed memory samples tolerated for a live worker.
 _slots = threading.BoundedSemaphore(2)  # Shared across managers and asyncio loops.
 _RUNNER = Path(__file__).with_name('_sandbox_runner.py')
 
@@ -117,6 +118,7 @@ class SandboxManager:
                         os.set_blocking(pipe.fileno(), False)
                     os.set_blocking(process.stdin.fileno(), False)
                     sent = 0
+                    sample_failures = 0
 
                     def drain():
                         for pipe, output in zip(pipes, streams):
@@ -152,8 +154,12 @@ class SandboxManager:
                             if memory_usage(process.pid) > max_memory_mb * 1024 * 1024:
                                 error = 'memory_limit'
                                 break
+                            sample_failures = 0
                         except OSError:
-                            if process.poll() is None:
+                            # proc_pid_rusage also fails while a finished worker is exiting but not yet
+                            # reapable. Fail closed only if sampling keeps failing for a live worker.
+                            sample_failures += 1
+                            if process.poll() is None and sample_failures >= MONITOR_GRACE_SAMPLES:
                                 error = 'monitor_unavailable'
                                 break
                         await asyncio.sleep(POLL_INTERVAL)

@@ -3,9 +3,82 @@
 > Project save state. Read this first at the start of every session; update it at the end
 > of every completed task (see `AGENTS.md` and `.cursor/rules/context-preservation.mdc`).
 
-**Last updated December 3, 2026 at 22:29:06 IST (UTC+05:30).**
+**Last updated December 4, 2026 at 00:15:00 IST (UTC+05:30).**
 
 ## Current Status
+
+### Phase 27 — Real-Dataset Benchmark CLI and HUD Reliability Drawer (December 4, 2026)
+
+Phase 27 makes the Phase 26 evaluator usable on a user's own history and visible in the
+HUD. It adds `scripts/run_real_benchmark.py`, read-only report endpoints
+(`GET /api/evaluation/reports[/{id}]`) and a collapsed **Calibration & Reliability** drawer in
+MULTIVERSE MONITOR. Live chat, `core/pipeline.py` and displayed confidence are unchanged. No
+real dataset exists in the repository: everything below used synthetic fixtures.
+
+**What is established.** The complete silent regression run passed **613/613 in 193.018
+seconds, with 0 skips and 0 warnings**: the 594 Phase 26 tests, 18 in
+`tests/test_real_benchmark.py` and one sandbox regression. The targeted Phase 27, evaluation,
+sandbox and desktop tests passed 83/83, the backtest and swarm suites 47/47, and the HUD
+render audit passed. All tracked Python plus the new files compiled, and `git diff --check`
+was clean. The new tests cover:
+
+- CLI validation: timestamp order and duplicates, outcome time after decision, split and
+  embargo capacity, task values and one-line errors with exit codes 2 and 1;
+- 256-persona runs, byte-identical reruns, ledger isolation (no user DB or live credibility
+  ledger touched) and atomic, concurrent publication;
+- the report API: stable order, generic 404s, traversal and encoded IDs, symlinks, FIFOs,
+  oversized or corrupt reports, auth/Origin rules and Incognito returning `[]` before any
+  disk or cache access;
+- the drawer in headless Chrome: collapsed default, keyboard use, classification and
+  regression views, valid zeros, "Unavailable", empty/error states, stale selections and
+  Incognito clear/resume;
+- an import check that `app.web_ui` loads without the `core` package.
+
+**Flake found and fixed during verification.** About one in three full runs failed with
+"A replay worker failed" (a replay worker run through the sandbox). Capturing sandbox receipts
+showed `monitor_unavailable` with worker exit 0: `proc_pid_rusage` can fail while a finished
+worker is exiting and not yet reapable, and `utils/sandbox.py` then discarded a good result.
+A failed memory sample for a live worker is now retried for 5 consecutive 10 ms samples
+before failing closed (`MONITOR_GRACE_SAMPLES`); a worker that can never be sampled is still
+killed, and the existing fail-closed test still passes. A regression test covers it. Six
+benchmark-class loops afterwards showed no further failure.
+
+**Desktop bundle bug caught by the self-test.** The signed bundle excludes `core`, so the
+first report reader (in `core/`) broke `--self-test`. The reader now lives in stdlib-only
+`utils/evaluation_reports.py`; `configure_runtime()` points it at the installation's
+`data/reports`, and `--self-test` now reports and checks that path.
+
+**Fixture benchmark.** `tests/fixtures/evaluation_synthetic_regression.csv` (64 rows, version
+`7ff77258344aaac3`) was run twice with `--pack finance --task regression --seed 7 --features
+signal,aux` from another directory into separate directories. Both gave `report_sha256`
+`645e870f1f4abe9d63b3ea4bfd30c1c1bd79ed51ae7d09e48e8cb05c04532b0b` and byte-identical
+`report.json` and `report.md`. The report records 256 personas and the finance pack. One fold of
+38 calibration rows, 1 purged row and 25 evaluation rows gave MAE 1.66, RMSE 2.01 and bias
+−0.3925. Conformal coverage was 0.52 / 0.92 / 1.00 at nominal 0.5 / 0.8 / 0.9, and MAE skill was
++0.306 vs persistence and +0.232 vs the calibration mean. Each run took about 20.5 s with a
+22.9 MiB largest worker, and combined assistant + web + benchmark RSS peaked at **149.4 MiB**.
+An isolated server (fixture reports root, temporary chat database) listed the report, served
+bytes whose SHA-256 matched `report.json`, and headless Chrome rendered the drawer with the
+disclaimer, scope, coverage and skill tables and cleared it on entering Incognito. These are
+25-tick synthetic windows and say nothing about real-world accuracy.
+
+**Pending.** Run the CLI on a user-supplied dataset, for example
+`.venv/bin/python scripts/run_real_benchmark.py ~/Documents/history.csv --pack finance
+--task regression --seed 7 --features signal --embargo-hours 24 --folds 3`.
+
+**Deployment.** `scripts/install_desktop_app.sh` rebuilt, ad-hoc signed and installed
+`/Applications/Maximus.app`; strict deep signature verification passed, and the installed
+`--self-test` returned `ok` (exit 0) with `reports` set to `/Applications/MAXIMUS/Maximus/data/reports`.
+Both LaunchAgents were kickstarted and report `running`, last exit 0 and `MAXIMUS_SILENT=1`,
+`MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`. The assistant (PID 61928) used **42.11 MiB RSS** and the web
+service (PID 61937) **59.47 MiB**. `/tmp/maximus.sock` has mode `600`, and `/` and `/health`
+returned HTTP 200. On the live service, both report routes returned `200 []` with
+`Cache-Control: no-store` for `incognito=true` and for an `incognito-<uuid>` session (including
+traversal IDs), and 403 without the token. The missing `~/Desktop/Maximus.app` shortcut was
+restored with `scripts/install_desktop_shortcut.sh` as a symlink to `/Applications/Maximus.app`.
+Read-only counts stayed **2 sessions, 126 messages and 1 fact**, `data/agent_credibility.db`
+still does not exist, and there were no zombies, sandbox workers or leftover `.evaluation-*`
+workspaces.
 
 ### Phase 26 — Held-Out Evaluation & Confidence Calibration (December 3, 2026)
 
@@ -2250,6 +2323,39 @@ Known caveats:
 
 ## Architecture Changes
 
+### Phase 27: Real-Dataset Benchmark CLI and HUD Reliability Drawer (2026-12-04)
+
+- `scripts/run_real_benchmark.py` (new, argparse): takes a local `.csv`/`.json` path, `--pack`, `--task`
+  and an explicit integer `--seed`; `--output-dir` defaults to the repository's `data/reports/`
+  resolved from the script location. It validates the evaluator schema in memory (increasing
+  timestamps, outcome after decision, split/embargo/fold capacity, no sorting or dropping),
+  evaluates exactly the pack's 256 personas through `core/evaluation.py` using a per-run
+  `TemporaryDirectory` copy and disposable ledgers, and prints a compact summary. Exit 2 means
+  invalid input or arguments, 1 means evaluation failure.
+- `utils/evaluation_reports.py` (new, stdlib only): read-only discovery of
+  `data/reports/evaluation-<sha256>/report.json` through a pinned directory fd, `O_NOFOLLOW`
+  and regular-file checks, content-hash verification, and bounded sizes (4 MiB per report, 4,096
+  scanned entries, 200 listed reports, 64 MiB per listing). Failures are a generic
+  `ReportNotFound`. It lives in `utils/` because the signed desktop bundle excludes `core`.
+- `app/web_ui.py`: `GET /api/evaluation/reports` and `/{report_id}` (sync routes, existing
+  token/loopback/Origin middleware, `no-store`); Incognito returns `[]` before any report
+  access. `app/desktop.py`: `configure_runtime()` sets the reports root for the frozen app and
+  `self_test()` verifies and reports it.
+- `core/ingestion.py`: `DataIngestionEngine.parse()` validates in-memory content with the same schema as
+  `load()` (which now delegates to it) and an optional `require_order` that rejects non-increasing
+  timestamps instead of sorting. `core/evaluation.py`: optional `source_label` for the unhashed
+  `runtime.json`. `core/backtest.py`: `publish_report_directory()` converges on an identical
+  report if a concurrent run publishes first. Report bytes and hashes are unchanged.
+- `utils/sandbox.py`: a live worker whose memory sample fails is retried for 5 consecutive samples
+  before `monitor_unavailable` (fixes the flake above; fail-closed behavior kept).
+- `ui/templates/chat.html`, `ui/static/replay.js`, `ui/static/chat.css`, `ui/static/chat.js`: the
+  collapsed **Calibration & Reliability** drawer inside MULTIVERSE MONITOR (text-only rendering, no CDN,
+  keyboard operable, generation-guarded and abortable fetches, exact disclaimer with every
+  report). `updateMode()` now dispatches a `maximus-mode` event so the drawer clears and cancels at once on
+  entering Incognito.
+- `tests/test_real_benchmark.py`, `tests/test_calibration_drawer_browser.js`, additions to
+  `tests/test_sandbox.py` and `tests/test_desktop.py`.
+
 ### Phase 26: Held-Out Evaluation & Confidence Calibration (2026-12-03)
 
 - `core/evaluation.py` (new, stdlib only): `load_dataset()` builds a frozen `DatasetManifest`
@@ -2704,7 +2810,7 @@ Capabilities are imported into isolated module versions in the daemon. Each requ
 
 - `features/text_stats.py` → `text_stats`; scope `local`; Incognito allowed; source SHA-256 `1007d8e3b7b9547219cecfa2bd4bd5089cfde8cb1a82886f48cdaf7e570c5f81`.
 
-Last successful integration: 2026-12-03T16:58:49+00:00
+Last successful integration: 2026-12-03T18:40:02+00:00
 <!-- MAXIMUS_DYNAMIC_FEATURES_END -->
 
 ### Versioned capability imports, context-safe watcher and neutral persona (2026-10-07)
@@ -3581,9 +3687,10 @@ Phase 2 (SQLite memory):
 
 ## Next Immediate Step
 
-**After Phase 26 (December 3):** run the held-out evaluation on a user-supplied, versioned
-real dataset (see the command under Current Status) and record per-fold calibration and
-baseline skill. Add warm-up history for evaluation replays without letting calibration
+**After Phase 27 (December 4): Phase 28 is next.** Run `scripts/run_real_benchmark.py` on a
+user-supplied, versioned real dataset (see the command under Current Status), read it in the HUD
+drawer and record per-fold calibration and baseline skill. Phase 26's remaining follow-ups still apply:
+add warm-up history for evaluation replays without letting calibration
 evidence leak in. Keep live confidence labelled uncalibrated unless a measured,
 dataset-specific map is deliberately surfaced. Native WKWebView frame pacing under
 sustained 14B inference remains open.
@@ -3690,6 +3797,8 @@ MAXIMUS/                        # workspace root
     ├── core/assistant.py       # MaximusAssistant: commands → LLM + tool loop → SQLite
     ├── core/swarm_packs.py     # Immutable industry pack loader (256 personas each)
     ├── core/evaluation.py      # Phase 26 held-out evaluation, calibration maps and baselines
+    ├── utils/evaluation_reports.py  # Phase 27 stdlib-only read-only evaluation report reader
+    ├── scripts/run_real_benchmark.py  # Phase 27 real-dataset benchmark CLI (256 personas)
     ├── utils/export.py         # Private atomic Markdown/HTML executive reports
     ├── data/personas/          # Three versioned industry templates; other data stays private
     ├── data/exports/           # Generated private commercial reports, excluded from Git
@@ -3741,6 +3850,7 @@ MAXIMUS/                        # workspace root
 
 ## Milestones
 
+- [x] **Phase 27 — Real-Dataset Benchmark CLI & HUD Reliability Drawer** (613 tests, synthetic fixtures only; run on a user-supplied dataset pending; signed install, self-test and silent restart verified). **Phase 28 is next.**
 - [x] **Phase 26 — Held-Out Evaluation & Confidence Calibration** (594 tests, synthetic fixtures only; real-dataset benchmark pending a user-supplied CSV/JSON; signed install and silent restart verified).
 - [x] **Phase 25 — Autonomous Self-Optimization & Hyper-Refinement** (516 tests at release, 525 in the November 15 end-to-end audit, signed deployment and live telemetry verified).
 - [x] **Phase 24 — Commercial Export, Industry Swarm Packs & HUD Polish: Maximus Core v1.0 Feature Complete** (494 tests, signed install, silent restart and live acceptance verified).
@@ -3784,6 +3894,12 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
+- 2026-12-04 — Phase 27: `scripts/run_real_benchmark.py` validates a local CSV/JSON (increasing timestamps,
+  outcome after decision, enough rows) and runs the 256-persona held-out evaluation with isolated
+  ledgers and atomic publication. New read-only `GET /api/evaluation/reports[/{id}]` routes (stdlib
+  `utils/evaluation_reports.py`, safe reads, Incognito `[]`) feed a collapsed Calibration & Reliability HUD
+  drawer. Also fixes a sandbox memory-watchdog race, makes the desktop self-test check the reports
+  directory, and restores the Desktop shortcut. 613/613 tests; fixture results only.
 - 2026-12-03 — Phase 26: `core/evaluation.py` versions datasets and splits them chronologically
   with purge and embargo, fits histogram-binning or split-conformal maps on the calibration
   window only, and scores held-out windows against persistence and calibration-window

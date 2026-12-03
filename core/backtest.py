@@ -593,12 +593,16 @@ def publish_report_directory(directory, name, files, *, verify=('report.json', '
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     target = directory / name
-    if target.exists() or target.is_symlink():
+
+    def existing():
         if (target.is_symlink() or not target.is_dir()
                 or any((target / filename).is_symlink() for filename in verify)
                 or any((target / filename).read_text() != files[filename] for filename in verify)):
             raise ValueError(mismatch)
         return target
+
+    if target.exists() or target.is_symlink():
+        return existing()
     # Publish all formats atomically, without partially replacing an existing report.
     with tempfile.TemporaryDirectory(prefix=prefix, dir=directory) as temporary:
         staging = Path(temporary)
@@ -606,7 +610,14 @@ def publish_report_directory(directory, name, files, *, verify=('report.json', '
             descriptor = os.open(staging / filename, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
             with os.fdopen(descriptor, 'w', encoding='utf-8') as stream:
                 stream.write(content)
-        staging.rename(target)
+        try:
+            staging.rename(target)
+        except OSError:
+            # A concurrent identical run published first (rename never replaces a
+            # non-empty directory): converge on it only if it matches byte for byte.
+            if not (target.exists() or target.is_symlink()):
+                raise
+            return existing()
     return target
 
 

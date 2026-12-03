@@ -22,7 +22,7 @@ from pygments.lexers import get_lexer_by_name
 from pygments.util import ClassNotFound
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from utils import memory
+from utils import evaluation_reports, memory
 from utils.ipc import send_session_command
 from utils.logging_config import setup_service_logging
 
@@ -276,6 +276,29 @@ async def swarm_events(session_id: str, request: Request):
     if not 1 <= len(session_id) <= 128:
         raise HTTPException(422, "Invalid session ID")
     return _telemetry_stream(request, {'operation': 'swarm_snapshot', 'session_id': session_id})
+
+
+def _private_report_request(incognito, session_id):
+    return incognito or bool(session_id and memory.is_incognito_session(session_id))
+
+
+@app.get('/api/evaluation/reports')
+def evaluation_report_list(incognito: bool = False, session_id: str | None = None):
+    """Published held-out evaluation summaries; Incognito answers before any disk or cache access."""
+    if _private_report_request(incognito, session_id):
+        return []
+    return evaluation_reports.list_reports()
+
+
+@app.get('/api/evaluation/reports/{report_id:path}')
+def evaluation_report_detail(report_id: str, incognito: bool = False, session_id: str | None = None):
+    if _private_report_request(incognito, session_id):
+        return []
+    try:
+        body = evaluation_reports.read_report(report_id)
+    except evaluation_reports.ReportNotFound:
+        raise HTTPException(404, 'Report not found.') from None
+    return Response(body, media_type='application/json')
 
 
 @app.get("/api/replay")

@@ -101,3 +101,199 @@
   window.addEventListener('pageshow', () => { active = true; watch(); });
   watch();
 })();
+
+/* Calibration & Reliability drawer: published held-out evaluation reports only.
+   Fetched when opened, rendered as text, never stored; cleared and silenced in Incognito. */
+(() => {
+  'use strict';
+  const drawer = document.getElementById('calibration-drawer');
+  if (!drawer) return;
+  const picker = document.getElementById('calibration-report'), state = document.getElementById('calibration-state');
+  const detail = document.getElementById('calibration-detail');
+  const DISCLAIMER = 'These results apply only to the historical dataset and evaluation window shown. They do not establish reliability on other datasets or future outcomes.';
+  const MAX_LIST_CHARS = 2 * 1024 * 1024, MAX_REPORT_CHARS = 4 * 1024 * 1024, MAX_ROWS = 64;
+  const ID = /^[0-9a-f]{64}$/;
+  let generation = 0, controller = null, privateFlag = false;
+  const privateMode = () => privateFlag || (typeof incognito !== 'undefined' && incognito === true);
+  const token = () => document.querySelector('meta[name="maximus-token"]')?.content || '';
+
+  function cancel() {
+    generation += 1;
+    if (controller) controller.abort();
+    controller = null;
+    return generation;
+  }
+  function clear() { picker.replaceChildren(); picker.disabled = true; detail.replaceChildren(); }
+  function say(text) { state.textContent = text; }
+  function enterPrivate() {
+    cancel(); clear();
+    say('Hidden in Incognito Mode. Evaluation reports are not loaded while Incognito is on.');
+  }
+  async function fetchJSON(url, limit, signal) {
+    const response = await fetch(url, {headers: {'X-Maximus-Token': token()}, cache: 'no-store',
+      credentials: 'same-origin', signal});
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    if (Number(response.headers.get('content-length') || 0) > limit) throw new Error('Too large');
+    const text = await response.text();
+    if (text.length > limit) throw new Error('Too large');
+    return JSON.parse(text);
+  }
+  const current = ticket => ticket === generation && !privateMode() && drawer.open;
+
+  async function loadList() {
+    if (privateMode()) return enterPrivate();
+    const ticket = cancel(), request = controller = new AbortController();
+    clear(); say('Loading reports…');
+    let list;
+    try {
+      list = await fetchJSON('/api/evaluation/reports', MAX_LIST_CHARS, request.signal);
+      if (!Array.isArray(list)) throw new Error('Unexpected listing');
+    } catch (error) {
+      if (current(ticket)) say('Could not load reports. Make sure Maximus is running, then reopen this drawer.');
+      return;
+    }
+    if (!current(ticket)) return;
+    const reports = list.filter(item => item && ID.test(item.report_id)).slice(0, 200);
+    if (!reports.length) return say('No evaluation reports have been published yet.');
+    for (const item of reports) {
+      const option = document.createElement('option');
+      option.value = item.report_id;
+      option.textContent = `${item.task || 'unknown task'} · ${item.pack?.name || 'reference agents'} · `
+        + `${item.dataset_version || 'unversioned'} · ${(item.evaluation_last_decision || '').slice(0, 10) || 'no window'}`;
+      picker.append(option);
+    }
+    picker.disabled = false; picker.value = reports[0].report_id;
+    loadDetail(reports[0].report_id);
+  }
+
+  async function loadDetail(id) {
+    if (privateMode()) return enterPrivate();
+    if (!ID.test(id)) return;
+    const ticket = cancel(), request = controller = new AbortController();
+    detail.replaceChildren(); say('Loading report…');
+    let report;
+    try {
+      report = await fetchJSON('/api/evaluation/reports/' + id, MAX_REPORT_CHARS, request.signal);
+      if (!report || report.report_sha256 !== id) throw new Error('Unexpected report');
+    } catch (error) {
+      if (current(ticket) && picker.value === id) say('Could not load this report. Choose it again to retry.');
+      return;
+    }
+    // A late response for an older selection never repaints a newer one.
+    if (!current(ticket) || picker.value !== id) return;
+    try { render(report); } catch (error) { detail.replaceChildren(); return say('This report could not be displayed.'); }
+    say(`Report ${id.slice(0, 12)}… · ${report.parameters?.mode || 'unknown task'}`);
+  }
+
+  const number = value => typeof value === 'number' && Number.isFinite(value);
+  const format = value => !number(value) ? 'Unavailable'
+    : Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(4)));
+  const textOf = value => value === null || value === undefined || value === '' ? 'Unavailable' : String(value);
+  function node(tag, text, className) {
+    const item = document.createElement(tag);
+    if (text !== undefined) item.textContent = text;
+    if (className) item.className = className;
+    return item;
+  }
+  function table(className, caption, headings, rows) {
+    const result = node('table', undefined, className), head = node('thead'), body = node('tbody'), line = node('tr');
+    result.append(node('caption', caption));
+    headings.forEach(label => { const cell = node('th', label); cell.scope = 'col'; line.append(cell); });
+    head.append(line);
+    for (const row of rows.slice(0, MAX_ROWS)) {
+      const tr = node('tr');
+      row.forEach(([value, metric], index) => {
+        const cell = node(index ? 'td' : 'th', value);
+        if (!index) cell.scope = 'row';
+        if (metric) cell.dataset.metric = metric;
+        tr.append(cell);
+      });
+      body.append(tr);
+    }
+    result.append(head, body);
+    return result;
+  }
+  function facts(caption, pairs) {
+    const list = node('dl', undefined, 'calibration-facts');
+    list.setAttribute('aria-label', caption);
+    for (const [label, value, metric] of pairs) {
+      const term = node('dt', label), description = node('dd', value);
+      if (metric) description.dataset.metric = metric;
+      list.append(term, description);
+    }
+    return list;
+  }
+
+  function render(report) {
+    const dataset = report.dataset || {}, parameters = report.parameters || {};
+    const aggregate = report.aggregate || {}, metrics = aggregate.metrics || {};
+    const folds = Array.isArray(report.folds) ? report.folds : [];
+    const task = parameters.mode;
+    const windows = folds.map(fold => fold?.evaluation || {});
+    const firsts = windows.map(item => item.first_decision).filter(value => typeof value === 'string').sort();
+    const lasts = windows.map(item => item.last_decision).filter(value => typeof value === 'string').sort();
+    const heldOut = windows.reduce((total, item) => total + (number(item.rows) ? item.rows : 0), 0);
+    const parts = [node('p', DISCLAIMER, 'calibration-disclaimer')];
+    parts.push(facts('Evaluation scope', [
+      ['Task', textOf(task)],
+      ['Pack', parameters.pack ? `${textOf(parameters.pack.name)} (${textOf(parameters.pack.id)})` : 'Reference agents'],
+      ['Personas', format(parameters.agent_count)], ['Seed', format(parameters.seed)],
+      ['Dataset version', textOf(dataset.dataset_version)], ['Dataset SHA-256', textOf(dataset.sha256)],
+      ['Dataset rows', format(dataset.rows)],
+      ['Dataset range', `${textOf(dataset.first_decision)} → ${textOf(dataset.last_decision)}`],
+      ['Held-out rows', format(folds.length ? heldOut : null), 'held_out_rows'],
+      ['Labeled held-out ticks', format(metrics.labeled_ticks), 'labeled_ticks'],
+      ['Evaluation window', firsts.length ? `${firsts[0]} → ${lasts[lasts.length - 1]}` : 'Unavailable'],
+      ['Folds', format(parameters.folds)], ['Calibration', textOf(report.method?.calibration)],
+      ['Features', Array.isArray(dataset.feature_columns) ? dataset.feature_columns.map(String).join(', ') : 'Unavailable'],
+      ['Signal', textOf(parameters.signal_field)],
+    ]));
+    if (task === 'classification') {
+      parts.push(facts('Held-out metrics', [
+        ['Accuracy', format(metrics.accuracy), 'accuracy'], ['Brier score', format(metrics.brier_score), 'brier_score'],
+        ['ECE (raw)', format(metrics.ece_raw), 'ece_raw'], ['ECE (calibrated)', format(metrics.ece_calibrated), 'ece_calibrated'],
+        ['MCE (raw)', format(metrics.mce_raw), 'mce_raw'], ['MCE (calibrated)', format(metrics.mce_calibrated), 'mce_calibrated'],
+        ['Coverage', format(metrics.coverage), 'coverage'],
+      ]));
+      for (const [key, label] of [['reliability_raw', 'Reliability: raw confidence'], ['reliability_calibrated', 'Reliability: calibrated confidence']]) {
+        const bins = Array.isArray(metrics[key]) ? metrics[key] : [];
+        parts.push(table('reliability', label, ['Confidence bin', 'Count', 'Mean confidence', 'Observed frequency'],
+          bins.map(bin => [[`${format(bin?.lower)}–${format(bin?.upper)}`], [format(bin?.count)],
+            [format(bin?.mean_predicted)], [format(bin?.observed_accuracy)]])));
+      }
+    } else {
+      parts.push(facts('Held-out metrics', [
+        ['MAE', format(metrics.mae), 'mae'], ['RMSE', format(metrics.rmse), 'rmse'], ['Bias', format(metrics.bias), 'bias'],
+        ['Coverage', format(metrics.coverage), 'coverage'],
+      ]));
+      const levels = Array.isArray(metrics.conformal) ? metrics.conformal : [];
+      parts.push(table('coverage', 'Split-conformal prediction intervals', ['Nominal coverage', 'Empirical coverage', 'Interval width'],
+        levels.map(level => [[format(level?.nominal)], [format(level?.empirical_coverage)], [format(level?.mean_width)]])));
+    }
+    const baselines = aggregate.baselines || {}, skills = aggregate.skill || {}, rows = [];
+    for (const name of Object.keys(baselines).slice(0, 16)) {
+      const result = baselines[name] || {};
+      const shown = Object.keys(result).filter(key => key !== 'ticks').map(key => `${key} ${format(result[key])}`).join(' · ');
+      for (const [key, value] of Object.entries(skills[name] || {})) {
+        rows.push([[name], [format(result.ticks)], [shown || 'Unavailable'], [key], [format(value), `skill.${name}.${key}`]]);
+      }
+    }
+    const comparison = table('baselines', 'Swarm skill against baselines', ['Baseline', 'Ticks', 'Baseline result', 'Skill metric', 'Skill'], rows);
+    parts.push(comparison, node('p', 'Skill is 1 − swarm/baseline for MAE, RMSE and Brier score, and swarm minus baseline '
+      + 'for accuracy_difference: positive values mean the swarm did better than that baseline in this window. '
+      + 'Unavailable means the value is undefined, for example a zero baseline error.', 'calibration-note'));
+    detail.replaceChildren(...parts);
+  }
+
+  drawer.addEventListener('toggle', () => {
+    if (!drawer.open) { cancel(); if (state.textContent.startsWith('Loading')) say(''); return; }
+    loadList();
+  });
+  picker.addEventListener('change', () => loadDetail(picker.value));
+  window.addEventListener('maximus-mode', event => {
+    privateFlag = event?.detail?.incognito === true;
+    if (privateFlag) return enterPrivate();
+    if (drawer.open) loadList(); else { cancel(); clear(); say(''); }
+  });
+  window.addEventListener('pagehide', () => cancel());
+})();

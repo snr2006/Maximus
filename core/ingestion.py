@@ -259,10 +259,31 @@ class DataIngestionEngine:
         source = project_path(source)
         with source.open('rb') as stream:
             content = stream.read(MAX_FEED_BYTES + 1)
-        if len(content) > MAX_FEED_BYTES:
+        return self.parse(content, suffix=source.suffix, feature_columns=features,
+                          timestamp_column=timestamp_column, outcome_column=outcome_column,
+                          outcome_timestamp_column=outcome_timestamp_column)
+
+    def parse(self, content, *, suffix, feature_columns, timestamp_column='timestamp',
+              outcome_column='actual', outcome_timestamp_column='outcome_timestamp', require_order=False):
+        """Validate in-memory CSV/JSON bytes with exactly the load() schema.
+
+        With `require_order`, rows must already be strictly increasing by decision time
+        in file order; they are never sorted, filled or dropped to make them pass.
+        """
+        if isinstance(feature_columns, str):
+            raise ValueError('Feature columns must be a sequence of column names')
+        features = tuple(feature_columns)
+        reserved = (timestamp_column, outcome_column, outcome_timestamp_column)
+        if (not 1 <= len(features) <= 64 or len(set(features)) != len(features)
+                or len(set(reserved)) != 3 or set(features).intersection(reserved)
+                or any(not isinstance(name, str) or not name or len(name) > 64
+                       for name in (*features, *reserved))):
+            raise ValueError('Select distinct feature columns, excluding time and target fields')
+        if not isinstance(content, (bytes, bytearray)) or len(content) > MAX_FEED_BYTES:
             raise ValueError('Feed exceeds 16 MiB')
-        text = content.decode('utf-8-sig')
-        if source.suffix.lower() == '.csv':
+        suffix = str(suffix).lower()
+        text = bytes(content).decode('utf-8-sig')
+        if suffix == '.csv':
             reader = csv.DictReader(io.StringIO(text), strict=True)
             if not reader.fieldnames or len(set(reader.fieldnames)) != len(reader.fieldnames):
                 raise ValueError('CSV headers must be unique')
@@ -280,7 +301,7 @@ class DataIngestionEngine:
                 rows.append(row)
                 if len(rows) > MAX_ROWS:
                     raise ValueError('Feed exceeds the row limit')
-        elif source.suffix.lower() == '.json':
+        elif suffix == '.json':
             rows = json.loads(text, object_pairs_hook=_unique_object)
             if isinstance(rows, dict):
                 rows = rows.get('records')
@@ -299,6 +320,12 @@ class DataIngestionEngine:
             records.append(HistoricalRecord(now, now_us,
                 MappingProxyType({name: _cell(row[name]) for name in features}),
                 _cell(row[outcome_column]), outcome, outcome_us))
+        if require_order:
+            for index, (a, b) in enumerate(zip(records, records[1:]), start=2):
+                if b.time_us <= a.time_us:
+                    raise ValueError(f'Row {index} decision timestamp {b.timestamp} is not strictly later than '
+                                     f'the previous row ({a.timestamp}); supply rows in increasing time order '
+                                     'without duplicates')
         records.sort(key=lambda row: row.time_us)
         if any(a.time_us == b.time_us for a, b in zip(records, records[1:])):
             raise ValueError('Duplicate decision timestamps are ambiguous')

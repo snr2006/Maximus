@@ -19,6 +19,7 @@ from fastapi.testclient import TestClient
 
 from app import desktop, web_ui
 from memory import db
+from utils import evaluation_reports
 
 
 def local_get(url, headers=None):
@@ -373,6 +374,10 @@ class DesktopLinksAndRuntimeTests(unittest.TestCase):
     def setUp(self):
         cwd = os.getcwd()
         self.addCleanup(os.chdir, cwd)
+        # configure_runtime() repoints the report reader at the (temporary) installation.
+        reports = patch.object(evaluation_reports, "REPORTS_ROOT", evaluation_reports.REPORTS_ROOT)
+        reports.start()
+        self.addCleanup(reports.stop)
 
     def wait_for_link(self):
         for thread in threading.enumerate():
@@ -420,11 +425,13 @@ class DesktopLinksAndRuntimeTests(unittest.TestCase):
                 patch.object(sys, "frozen", True, create=True), \
                 patch.dict(os.environ, {"MAXIMUS_PROJECT_ROOT": directory, "MAXIMUS_SILENT": "0", "MAXIMUS_TTS": "1", "MAXIMUS_DUCK": "1"}), \
                 patch.object(db, "PROJECT_ROOT"), patch.object(db, "DB_PATH"), \
+                patch.object(evaluation_reports, "REPORTS_ROOT"), \
                 patch.object(db, "_connect", side_effect=AssertionError("No SQLite access allowed")):
             root = desktop.configure_runtime()
             self.assertEqual(root, Path(directory).resolve())
             self.assertEqual(db.PROJECT_ROOT, root)
             self.assertEqual(db.DB_PATH, root / "data" / "maximus_memory.db")
+            self.assertEqual(evaluation_reports.REPORTS_ROOT, root / "data" / "reports")
             self.assertEqual([os.environ[key] for key in ("MAXIMUS_SILENT", "MAXIMUS_TTS", "MAXIMUS_DUCK")], ["1", "0", "0"])
 
     def test_source_runtime_ignores_frozen_installation_override(self):
@@ -451,6 +458,7 @@ class DesktopLinksAndRuntimeTests(unittest.TestCase):
         self.assertEqual(result["host"], "127.0.0.1")
         self.assertEqual((result["silent"], result["tts"]), ("1", "0"))
         self.assertTrue(Path(result["resources"]).joinpath("templates/chat.html").is_file())
+        self.assertEqual(Path(result["reports"]), Path(desktop.__file__).resolve().parent.parent / "data" / "reports")
         imports.assert_not_called()
 
     def test_health_identification_never_reads_memory_or_calls_daemon(self):

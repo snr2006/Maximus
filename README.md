@@ -18,7 +18,7 @@ context; each successful integration immediately updates the project architectur
 
 ## Current release — Maximus Core v1.0 Feature Complete
 
-**Verified December 3, 2026.** All **594 tests passed**, including the Phase 26 held-out evaluation suite. The signed native client
+**Verified December 4, 2026.** All **613 tests passed**, including the Phase 26 held-out evaluation suite and the Phase 27 benchmark, report-API and reliability-drawer suites. The signed native client
 is installed at `/Applications/Maximus.app`. The assistant and web LaunchAgents
 run silently, and local Ollama serves `qwen2.5:14b`. The browser HUD returned
 all 12 assets and passed dark and light layout checks at three viewport sizes.
@@ -2042,7 +2042,8 @@ touches audio.
 
 **Real data.** No real dataset ships with Maximus, and no real-world result is claimed.
 Put your own CSV/JSON inside the project (for example `data/history.csv`; `data/` is
-excluded from Git), using the Phase 23 columns, then run:
+excluded from Git), using the Phase 23 columns, then run the module directly, or use the
+Phase 27 benchmark CLI below, which accepts a file from any directory:
 
 ```bash
 .venv/bin/python -m core.evaluation --dataset data/history.csv --features signal \
@@ -2094,6 +2095,133 @@ Each window replays from an empty agent history, so the first evaluation ticks l
 calibration-window history. The 512-tick replay limit applies to each window. Reference
 agents are deterministic predictors, not live LLM forecasts.
 
+## Phase 27: Real-Dataset Benchmark CLI and HUD Reliability Drawer
+
+Phase 27 turns the Phase 26 evaluator into something you can point at your own history and
+read in the HUD. It adds `scripts/run_real_benchmark.py`, two read-only report endpoints and
+a **Calibration & Reliability** drawer inside MULTIVERSE MONITOR. Live chat confidence is
+unchanged and stays an uncalibrated heuristic. No real dataset ships with Maximus: every
+result bundled with this repository comes from synthetic fixtures.
+
+### Benchmark CLI
+
+Run it from any working directory with the project interpreter and a local `.csv` or `.json`
+file anywhere on disk (relative paths resolve against your current directory):
+
+```bash
+/Applications/MAXIMUS/Maximus/.venv/bin/python /Applications/MAXIMUS/Maximus/scripts/run_real_benchmark.py \
+  ~/Documents/history.csv --pack finance --task regression --seed 7 --features signal,aux \
+  --calibration-fraction 0.6 --embargo-hours 24 --folds 3
+```
+
+`--pack finance|defense|supply_chain`, `--task regression|classification`, `--seed N` (an explicit
+integer, `0 <= N < 2**63`) and `--features COL[,COL...]` are required. Optional: `--signal COL`
+(default: the first feature), `--calibration-fraction` (0.6), `--embargo-hours` (0),
+`--folds` (1), `--output-dir DIR` (default: this repository's `data/reports/`, resolved from
+the script location, so the working directory does not matter) and
+`--timestamp-column` / `--outcome-column` / `--outcome-timestamp-column` for renamed columns.
+Every run uses exactly the pack's **256 personas**; the CLI refuses to publish if the report
+does not say so.
+
+**Input.** CSV needs a header row with the timestamp column, every feature column, the outcome
+column and the outcome-timestamp column (defaults `timestamp`, `actual`, `outcome_timestamp`):
+
+```csv
+timestamp,signal,aux,actual,outcome_timestamp
+2021-01-04T00:00:00Z,100.0,0.482,101.732,2021-01-05T00:00:00Z
+2021-01-05T00:00:00Z,101.732,0.229,102.994,2021-01-06T00:00:00Z
+```
+
+JSON is an array of objects with the same keys (or an object whose `records` key holds that array):
+`[{"timestamp": "2021-01-04T00:00:00Z", "signal": 100.0, "aux": 0.482, "actual": 101.732,
+"outcome_timestamp": "2021-01-05T00:00:00Z"}, ...]`. Classification outcomes and signals are
+labels of up to 64 characters; regression values are finite numbers. The file may be at most
+16 MiB.
+
+**Validation (all in memory, before anything is written).**
+
+- Decision and outcome times need an explicit timezone (ISO-8601, `Z` or an offset).
+- Decision timestamps must be **strictly increasing in file order**. The CLI never sorts,
+  fills or drops rows, and rejects duplicates, naming the first offending row.
+- Each `outcome_timestamp` must be strictly later than its own decision time.
+- The chronological split needs at least **20 labeled calibration rows and 20 labeled
+  evaluation rows** per fold after any embargo purge, and each window may hold at most 512
+  rows (use more `--folds` for longer histories).
+- Task-incompatible values, missing columns, unknown packs and out-of-range arguments fail the same way.
+
+A failure prints one `benchmark: invalid input: ...` line naming the row or column and exits
+with status 2. An evaluation failure prints `benchmark: evaluation failed: ...` and exits 1.
+Success prints a compact summary (dataset version and SHA-256, folds, held-out metrics,
+baseline skill, `report_id`) and exits 0.
+
+**Isolation and publication.** The input bytes are copied into a per-run `TemporaryDirectory`
+under `build/benchmark-inputs/`, and every fold uses a disposable credibility ledger. The run
+never initialises user memory or GraphRAG and never opens `data/agent_credibility.db`. Nothing
+is created until validation succeeds. Reports publish atomically as
+`<output-dir>/evaluation-<report_sha256>/{report.json,report.md,runtime.json}`: a partial run
+is never listed, an identical rerun reuses the existing directory, and two identical
+concurrent runs converge on it without overwriting. `report_sha256` is a function of the
+dataset bytes, seed, pack and parameters only; timings, RSS and the source path live in the
+unhashed `runtime.json`.
+
+### Report endpoints
+
+Both routes use the normal token, loopback and Origin checks and send `Cache-Control: no-store`:
+
+- `GET /api/evaluation/reports` returns HTTP 200 and a JSON array of summaries (opaque
+  `report_id`, task, dataset version/SHA, held-out size, evaluation dates, pack, seed, persona
+  count). Order is stable: newest evaluation window first, then `report_id`. A missing or empty
+  directory returns `[]`, and one corrupt report never breaks the list.
+- `GET /api/evaluation/reports/{report_id}` returns the canonical report JSON. An unknown,
+  malformed, traversal, absolute, encoded or symlinked ID, or an unreadable report, returns
+  the same generic `404 {"detail": "Report not found."}` with no path or parser detail.
+- **Incognito** (`?incognito=true`, or a valid `incognito-<uuid>` `session_id`) returns `200 []`
+  from both routes before any directory or cache access.
+
+Only `data/reports/evaluation-<64 hex>/report.json` is read. The reader (stdlib-only
+`utils/evaluation_reports.py`, so the signed desktop bundle can serve it) opens everything
+relative to a pinned directory descriptor with `O_NOFOLLOW`, requires a regular file, and
+accepts a report only if its canonical bytes hash to its ID. Bounds: 4 MiB per report; a
+listing scans at most 4,096 directory entries, parses at most 200 reports and reads at most
+64 MiB in total. The installed desktop app points the reader at the installation's
+`data/reports`, and `Maximus --self-test` reports and checks that path.
+
+### HUD drawer
+
+**Calibration & Reliability** is collapsed by default and loads nothing until opened; selecting a
+report loads its detail. It handles loading, no-reports and failure states and is keyboard
+operable. It renders text only (no markup from reports) and uses no CDN.
+
+- Classification: reliability bins (count, confidence, observed frequency) for raw and
+  calibrated confidence, ECE, MCE, Brier score and accuracy.
+- Regression: nominal coverage, empirical coverage and mean interval width.
+- Baseline comparisons and skill, using the report's own names and direction (positive means the
+  swarm beat that baseline). Missing values read **Unavailable**; a valid zero stays `0`.
+- Scope: dataset version and SHA-256, held-out size and date range, features and pack.
+- Every report carries this exact disclaimer: *These results apply only to the historical dataset
+  and evaluation window shown. They do not establish reliability on other datasets or future
+  outcomes.*
+- Entering Incognito clears the drawer and cancels or invalidates pending requests at once; a
+  late response never repaints or replaces a newer selection, and nothing loads again until
+  you leave Incognito.
+
+### Verification
+
+The full silent run passed **613 tests in 193.0 seconds with no skips or warnings** (594 from
+Phase 26, 18 in `tests/test_real_benchmark.py` and one new sandbox regression). The new tests
+cover CLI validation, byte-identical reruns, 256 personas, ledger isolation, the report API
+(traversal, symlinks, FIFOs, oversized and corrupt reports, auth, Incognito), stale-selection
+and Incognito behavior in headless Chrome, and an import check that `app.web_ui` needs no
+`core` package.
+
+A synthetic fixture, `tests/fixtures/evaluation_synthetic_regression.csv` (64 rows, version
+`7ff77258344aaac3`), run twice with `--pack finance --task regression --seed 7 --features
+signal,aux` into separate directories produced the same `report_sha256`
+`645e870f1f4abe9d63b3ea4bfd30c1c1bd79ed51ae7d09e48e8cb05c04532b0b` and byte-identical
+`report.json` and `report.md`. Combined RSS of the assistant, web service and benchmark
+(including sandbox workers) peaked at 149.4 MiB. **These numbers describe synthetic fixtures
+only and say nothing about real-world accuracy.**
+
 ## End-to-end audit and local feed adapters
 
 `tests/test_e2e_full_audit.py` runs through unittest discovery. It needs macOS, the
@@ -2135,7 +2263,7 @@ and Fact Policy), Phase 18.5 (Deep System Stabilization & Error Patching), Phase
 Orchestrator Engine), Phase 21 (User-Space Sandboxed Agent Execution Mesh), Phase 22
 (on-demand feed ingestion and point-in-time local GraphRAG), Phase 23
 (Deterministic Backtesting & Replay Engine), Phase 24 (commercial core packaging), Phase 25 (adaptive resources, context compression
-and cinematic telemetry), Phase 26 (held-out evaluation and confidence calibration), and Phase 12 (log rotation) are implemented, along with network/socket recovery and RAM-only
+and cinematic telemetry), Phase 26 (held-out evaluation and confidence calibration), Phase 27 (real-dataset benchmark CLI and HUD reliability drawer), and Phase 12 (log rotation) are implemented, along with network/socket recovery and RAM-only
 Incognito chats. **Maximus Core v1.0 is Feature Complete.** The default login
 services are strictly silent. Phase 14 pacing regressions and the master-volume lock
 remain in place for optional voice runs. Configurable saved-session retention and separate
@@ -2150,8 +2278,9 @@ native self-test passed. Phase 23 added the local feed parser and temporal graph
 The November 15 audit added on-demand finance and weather feeds with receipt-time
 provenance and point-in-time multi-hop retrieval. Phase 26 adds held-out evaluation on
 versioned datasets with chronological, embargoed splits, frozen calibration maps and
-naive-baseline skill. It is verified on synthetic fixtures only (594 tests). Benchmarking
-on real datasets awaits a user-supplied CSV/JSON, and continuous feed collection remains open.
+naive-baseline skill, and Phase 27 adds the benchmark CLI, report endpoints and HUD drawer. They are
+verified on synthetic fixtures only (613 tests). Running a real dataset needs your own CSV/JSON, and
+continuous feed collection remains open.
 Background services remain silent; optional
 voice still requires an explicit voice-mode launch. Native microphone/progress timing
 acceptance remains pending.

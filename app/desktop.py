@@ -48,6 +48,8 @@ def configure_runtime() -> Path:
         from memory import db
         db.PROJECT_ROOT = root
         db.DB_PATH = root / "data" / "maximus_memory.db"
+        from utils import evaluation_reports
+        evaluation_reports.REPORTS_ROOT = root / "data" / "reports"
     return root
 
 
@@ -340,7 +342,12 @@ def self_test() -> dict:
     root = configure_runtime()
     from app import web_ui
     from memory import db
+    from utils import evaluation_reports
     from utils.ipc import SOCKET_PATH
+    # The HUD's read-only report routes must find the installation's reports directory
+    # (paths only here; no report or database is opened).
+    if evaluation_reports.REPORTS_ROOT != root / "data" / "reports":
+        raise RuntimeError("Evaluation reports directory is not configured for this installation")
     # Importing the Cocoa renderer initializes NSApplication. Check availability
     # here instead, keeping this diagnostic safe in a terminal without a GUI.
     for module in ("webview.platforms.cocoa", "AppKit", "WebKit", "Foundation", "objc", "uvicorn",
@@ -354,7 +361,8 @@ def self_test() -> dict:
         if not (web_ui.ROOT / "ui" / asset).is_file():
             raise RuntimeError(f"Missing bundled UI resource: {asset}")
     return {"status": "ok", "project_root": str(root), "database": str(db.DB_PATH),
-            "resources": str(web_ui.ROOT / "ui"), "host": HOST, "socket": str(SOCKET_PATH),
+            "resources": str(web_ui.ROOT / "ui"), "reports": str(evaluation_reports.REPORTS_ROOT),
+            "host": HOST, "socket": str(SOCKET_PATH),
             "silent": os.environ["MAXIMUS_SILENT"], "tts": os.environ["MAXIMUS_TTS"],
             "menu_bar": False, "native_controls": True, "hotkey": "Cmd + Option + M",
             "close_action": "hide", "on_top": False, "single_instance": True}

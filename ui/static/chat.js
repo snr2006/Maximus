@@ -108,6 +108,8 @@ function resetPrediction() {
 }
 function updateMode() {
   el('incognito-toggle').checked = incognito;
+  // Other panels (the reliability drawer) clear private-mode state immediately.
+  if (typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('maximus-mode', {detail: {incognito}}));
   el('mode-badge').textContent = incognito ? 'INCOGNITO · SILENT' : 'LOCAL · SILENT';
   el('history-label').textContent = incognito ? 'TEMPORARY CHAT' : 'CONVERSATIONS';
   el('incognito-note').hidden = !incognito;

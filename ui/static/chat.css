@@ -411,3 +411,23 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 :root[data-theme="light"] .replay-panel[data-state="divergent"] { --drift-color: #96501b; }
 :root[data-theme="light"] .replay-panel[data-state="critical"] { --drift-color: #af352d; }
 @media(max-width:650px) { .divergence-chart svg { height: 32px; } .divergence-chart figcaption { font-size: 7px; } }
+/* Calibration & Reliability drawer (Phase 27): collapsed by default, scrolls inside its own bounds. */
+.calibration-drawer { flex-basis: 100%; min-width: 0; border-top: 1px solid var(--line-soft); padding-top: 10px; }
+.calibration-drawer > summary { cursor: pointer; color: var(--muted); font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.calibration-drawer > summary small { margin-left: 8px; color: var(--subtle); font-weight: 400; letter-spacing: 0; text-transform: none; }
+.calibration-drawer > summary:focus-visible, .calibration-body select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.calibration-body { display: grid; gap: 8px; max-height: 340px; margin-top: 10px; overflow: auto; overscroll-behavior: contain; color: var(--text); font-size: 12px; }
+.calibration-body label { color: var(--subtle); font: 10px var(--mono); }
+.calibration-body select { max-width: 100%; padding: 5px 8px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface); color: var(--text); font: 11px var(--mono); }
+#calibration-state { margin: 0; color: var(--subtle); font: 11px var(--mono); }
+#calibration-state:empty { display: none; }
+.calibration-disclaimer { margin: 0; padding: 8px 10px; border-left: 2px solid var(--accent); background: var(--surface); color: var(--text); }
+.calibration-note { margin: 0; color: var(--subtle); font-size: 11px; }
+.calibration-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 14px; margin: 0; }
+.calibration-facts dt { color: var(--subtle); font: 10px var(--mono); }
+.calibration-facts dd { margin: 0; overflow-wrap: anywhere; font: 11px var(--mono); }
+.calibration-body table { width: 100%; border-collapse: collapse; font: 11px var(--mono); font-variant-numeric: tabular-nums; }
+.calibration-body caption { padding: 4px 0; color: var(--muted); text-align: left; }
+.calibration-body th, .calibration-body td { padding: 3px 6px; border-bottom: 1px solid var(--line-soft); text-align: right; }
+.calibration-body thead th { color: var(--subtle); font-weight: 400; }
+.calibration-body tbody th, .calibration-body table.baselines td:nth-child(3), .calibration-body table.baselines td:nth-child(4) { text-align: left; font-weight: 400; }

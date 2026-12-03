@@ -507,7 +507,8 @@ def _peak_rss():
 async def evaluate_async(dataset, *, feature_columns, mode, signal_field=None, pack=None, agents=None, seed=0,
                          calibration_fraction=.6, embargo=timedelta(0), folds=1, output_dir=None,
                          timestamp_column='timestamp', outcome_column='actual',
-                         outcome_timestamp_column='outcome_timestamp'):
+                         outcome_timestamp_column='outcome_timestamp', source_label=None):
+    """`source_label` only names the original input in unhashed runtime.json."""
     began = time.perf_counter()
     timings = {}
     if isinstance(feature_columns, str):
@@ -577,7 +578,8 @@ async def evaluate_async(dataset, *, feature_columns, mode, signal_field=None, p
     peak, child_peak = _peak_rss()
     runtime = dict(note='Unhashed run metadata; excluded from report_sha256.', timings_seconds=timings,
                    python_version=platform.python_version(), peak_rss_bytes=peak, peak_child_rss_bytes=child_peak,
-                   source=str(project_path(dataset).relative_to(PROJECT_ROOT)))
+                   source=(str(project_path(dataset).relative_to(PROJECT_ROOT)) if source_label is None
+                           else str(source_label)))
     target = publish_report_directory(output_root, 'evaluation-' + report['report_sha256'],
         {'report.json': body, 'report.md': markdown, 'runtime.json': canonical(runtime) + '\n'},
         prefix='.evaluation-publish-', mismatch='Existing evaluation report does not match this run')
