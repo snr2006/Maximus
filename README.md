@@ -18,7 +18,7 @@ context; each successful integration immediately updates the project architectur
 
 ## Current release — Maximus Core v1.0 Feature Complete
 
-**Verified December 4, 2026.** All **805 tests passed**, including the Phase 26 held-out evaluation suite, the Phase 27 benchmark, report-API and reliability-drawer suites, the Phase 28 watchlist, briefing and HUD suites, the Phase 29 credibility-evolution and regime-diagnostics suites, and the Phase 30 stress-comparison, report-export and test-isolation suites. The signed native client
+**Verified December 5, 2026.** All **837 tests passed**, including the Phase 26 held-out evaluation suite, the Phase 27 benchmark, report-API and reliability-drawer suites, the Phase 28 watchlist, briefing and HUD suites, the Phase 29 credibility-evolution and regime-diagnostics suites, the Phase 30 stress-comparison, report-export and test-isolation suites, and the Phase 31 cancellation-race, probe-attribution and HUD-telemetry suites. The signed native client
 is installed at `/Applications/Maximus.app`. The assistant and web LaunchAgents
 run silently, and local Ollama serves `qwen2.5:14b`. At the December 3 release check the
 browser HUD returned all 12 assets and passed dark and light layout checks at three viewport sizes.
@@ -2826,6 +2826,126 @@ equivalents and makes any SQLite open under the real `data/` directory raise; th
 had read `data/graph_memory.db`, written scratch under `data/reports` and `data/exports` and opened
 the saved-chat database in two tests.
 
+## Phase 31: Ollama Abort Measurement and Power-Aware Native HUD Telemetry
+
+Phase 31 measures what a barge-in stops and when, one event at a time, on real hardware with the real
+local model, and makes the native HUD report its own frame cadence together with the power and display
+conditions it ran under. It hardens the request-scoped cancellation path against the races the
+measurement exposed. It does not make the model runner release faster: that point is inside Ollama's
+runner, and the measurement shows that the client cannot move it.
+
+### What changed
+
+- **Cancellation correctness (`models/llm.py`).** A streamed chunk that is parsed after its request was
+  cancelled is dropped before its text reaches the speaker callback, the reply or a tool call. A chunk cut
+  in half by the cancel's own socket shutdown ends as a cancellation instead of a malformed-stream error. A
+  completed reply that races a cancel is not delivered. The TCP connect is bounded to 2 s, so a stalled
+  connect cannot hold an inference lane for the whole 15 s request budget. Per-request cancellation,
+  concurrent independent requests, admission release and the immediate playback flush are unchanged.
+- **HUD telemetry (`ui/static/hud.js`).** `window.__MAXIMUS_HUD_TELEMETRY__.snapshot()` reports, per stage,
+  the animation callbacks the HUD received, the frames it drew, deliberate skips (the idle 30 FPS budget),
+  callbacks later than 25 ms and 50 ms, opportunities missed against 60 Hz, draw CPU and fixed histograms,
+  plus a bounded ring of the last 512 draw times. Recording only writes into preallocated arrays, and the
+  scheduling, idle, hidden-window, reduced-motion, fallback and detail-level behaviour is unchanged.
+- **Probes.** `tests/check_native_barge_in.py` labels every endpoint as direct, read from the server log
+  (`observed_at`) or a proxy, attributes each log event to the cancelled request by its runner task, and
+  can run on its own isolated Ollama server. `tests/check_native_hud_cadence.py` measures probe callbacks,
+  HUD callbacks and HUD draws separately in all five active stages and idle, alongside a native display
+  link, the power source, Low Power Mode and the display's refresh capability, and gives one of four
+  verdicts. `tests/probe_support.py` holds the shared statistics, log attribution, power and memory readers
+  and the fixed acceptance criteria.
+
+### How to reproduce
+
+Run these from the project root, one at a time. They need the desktop session (a window, the display link and
+`pmset`) and a local `qwen2.5:14b`; they use file-only speech, synthetic voice onsets and temporary
+directories, and never read or change the volume or power settings.
+
+```bash
+MAXIMUS_SILENT=1 MAXIMUS_TTS=0 MAXIMUS_DUCK=0 .venv/bin/python tests/check_native_barge_in.py --server owned --trials 8 --warmups 2 --output barge.json
+```
+
+```bash
+MAXIMUS_SILENT=1 MAXIMUS_TTS=0 MAXIMUS_DUCK=0 .venv/bin/python tests/check_native_hud_cadence.py --output hud.json
+```
+
+```bash
+MAXIMUS_SILENT=1 MAXIMUS_TTS=0 MAXIMUS_DUCK=0 .venv/bin/python tests/check_native_hud_cadence.py --live-pack --output hud_live.json
+```
+
+`--server owned` starts a separate `ollama serve` on a free loopback port from 11435 with two parallel
+slots and its own log, and stops only that process. It refuses to start while the shared Ollama holds a
+loaded model, or when free memory is below 35 % (or swap above 8 GiB), so two 14B models are never
+resident together. `--assets /Applications/Maximus.app/Contents/Resources/ui/static` runs the HUD probe on
+the installed app's files. The HUD probe exits 0 for a pass or a power- or display-limited result, 2 for a
+performance failure and 3 when it could not measure.
+
+### Interruption: before and after, same conditions
+
+Both runs used the same probe, an owned Ollama 0.35.0 server (two slots), `qwen2.5:14b` Q4_K_M, the
+WebRTC voice detector, two warm-up and eight measured trials, on battery with Low Power Mode on (90 % and
+87 %). "Before" is the unmodified `models/llm.py`. Times are milliseconds after `trigger_barge_in` was
+entered, p50 / p95 over 8 trials; every row was observed in 8 of 8 trials.
+
+| Event | How it is measured | Before | After |
+|---|---|---|---|
+| Voice onset to trigger | direct (from onset) | 30.08 / 30.09 | 30.09 / 30.18 |
+| Client socket shutdown | direct | 0.10 / 0.16 | 0.10 / 0.15 |
+| Inference lane released | direct | 0.12 / 0.21 | 0.12 / 0.18 |
+| Playback flushed | direct | 0.18 / 0.35 | 0.21 / 0.27 |
+| `say` process exited | direct (kqueue) | 0.97 / 2.52 | 0.94 / 2.61 |
+| Local generation ended | direct | 0.85 / 1.11 | 0.98 / 2.88 |
+| Ollama HTTP handler exited | server log, when read | 1.20 / 3.22 | 1.13 / 2.80 |
+| Runner slot released | server log, when read, attributed by task | 468.98 / 565.36 | 447.18 / 504.00 |
+| Next request's first token | proxy | 467.99 / 565.29 | 446.91 / 503.47 |
+| Next request's wait (submit to first token) | proxy | 470.65 / 565.02 | 455.11 / 503.19 |
+| Same request on an idle runner (control) | proxy | 111.61 / 253.93 | 88.28 / 168.54 |
+
+No cancelled request delivered a fragment after the cancel and no inference lane stayed held, in any of
+the 16 measured trials. The 30 ms from onset to trigger is the detector's 30 ms frame, not cancellation work.
+
+**What this shows.** Everything Maximus controls finishes within 3 ms (p95) of the trigger, and Ollama's HTTP
+handler has returned by then. The runner keeps the cancelled request's slot for roughly another 0.45 to
+0.5 s, and the next request's first token arrives within about 1 ms of that release in every trial, so a
+question asked straight after an interruption waits for the runner, not for Maximus. The before/after
+difference in the runner rows is within run-to-run variation over eight trials, and the Phase 31 code
+change does not touch that path. A sub-100 ms runner release is therefore not reachable from the client
+with Ollama 0.35.0 and stays an open acceptance item. These runs were made on battery with Low Power Mode
+on; the earlier historical figure (373.41 ms p95) came from a different probe and different conditions and
+is not a before/after comparison.
+
+### Native HUD cadence
+
+Every native run so far in Phase 31 was on battery with Low Power Mode on, on the built-in 60 Hz display.
+
+| Run | Workload | Callbacks/s (active stages) | Draws/s (active stages) | Draw interval p95 | Longest gap | Idle draws/s | Verdict |
+|---|---|---|---|---|---|---|---|
+| Repository assets | synthetic events | 30.0 | 30.0 | 34–35 ms | 38 ms | 26.5 | power or display limited |
+| Repository assets | local 14B pack running | 30.0 | 30.0 | 34–35 ms | 45 ms | 27.8 | power or display limited |
+| Installed app's assets | synthetic events | 30.0 | 30.0 | 34–35 ms | 39 ms | 30.0 | power or display limited |
+
+The native display link ran at 60.0 Hz throughout, but WebKit delivered animation callbacks at 30 Hz under
+Low Power Mode, and the HUD drew every callback it received (no deliberate skips in active stages, no
+gaps of 50 ms or more, draw CPU 0.2 to 0.5 ms on average). The 30 FPS ceiling is set before the HUD's code
+runs. Two side effects are recorded and not changed: the HUD's detail-level control reads the 33 ms
+spacing as overload and drops to its lowest tier, and the idle stage's 30 FPS gate skips some 30 Hz
+callbacks that arrive slightly ahead of its schedule (26.5 to 30.0 draws per second across runs). **A sustained 60 FPS on normal power has not been verified on
+the Phase 31 code** because no normal-power period was available, and power settings are never changed
+for a benchmark. Draw counts are the frames the HUD submitted, not frames shown on screen.
+
+### Verification
+
+The full silent run passed **837 tests in 315.8 seconds with no skips or warnings** (805 from Phase 30 and
+32 in `tests/test_phase31_interruption.py`), on battery with Low Power Mode on, so the time is not comparable
+with Phase 30's 211.9 seconds. The new tests cover a
+cancel while waiting for headers, mid-chunk and after a chunk is parsed, a completion racing a cancel,
+duplicate cancels, deadline expiry, two concurrent requests and twelve rapid interleavings (only the
+cancelled one stops), a bounded connect, a cancel before registration, log attribution (a lone release
+after the next request's first token is ambiguous and never reported), power-state parsing and the four
+verdicts, and `tests/check_hud_cadence.js`, which runs the shipped HUD loop against simulated 30, 60 and
+120 Hz displays. All of them use loopback servers, fake clocks, temporary stores and a fake `pmset` reader; none runs
+`osascript` or touches a real store.
+
 ## End-to-end audit and local feed adapters
 
 `tests/test_e2e_full_audit.py` runs through unittest discovery. It needs macOS, the
@@ -2867,13 +2987,15 @@ and Fact Policy), Phase 18.5 (Deep System Stabilization & Error Patching), Phase
 Orchestrator Engine), Phase 21 (User-Space Sandboxed Agent Execution Mesh), Phase 22
 (on-demand feed ingestion and point-in-time local GraphRAG), Phase 23
 (Deterministic Backtesting & Replay Engine), Phase 24 (commercial core packaging), Phase 25 (adaptive resources, context compression
-and cinematic telemetry), Phase 26 (held-out evaluation and confidence calibration), Phase 27 (real-dataset benchmark CLI and HUD reliability drawer), Phase 28 (provenance-aware watchlists and threshold-triggered briefings), Phase 29 (leakage-safe credibility evolution and regime diagnostics), Phase 30 (multi-pack counterfactual stress testing and executive report export), and Phase 12 (log rotation) are implemented, along with network/socket recovery and RAM-only
+and cinematic telemetry), Phase 26 (held-out evaluation and confidence calibration), Phase 27 (real-dataset benchmark CLI and HUD reliability drawer), Phase 28 (provenance-aware watchlists and threshold-triggered briefings), Phase 29 (leakage-safe credibility evolution and regime diagnostics), Phase 30 (multi-pack counterfactual stress testing and executive report export), Phase 31 (Ollama abort measurement and power-aware native HUD telemetry), and Phase 12 (log rotation) are implemented, along with network/socket recovery and RAM-only
 Incognito chats. **Maximus Core v1.0 is Feature Complete.** The default login
 services are strictly silent. Phase 14 pacing regressions and the master-volume lock
 remain in place for optional voice runs. Configurable saved-session retention and separate
 durable-fact listing/deletion controls are complete. Remaining acceptance work includes
-real-room voice performance, sub-100 ms model-runner release, and a sustained
-native 60 fps measurement under load.
+real-room voice performance, a sub-100 ms model-runner release (Phase 31 showed that
+everything on the client side finishes within 3 ms and the release happens inside
+Ollama's runner), and a sustained native 60 fps measurement under load on normal power
+(Phase 31 could measure only under Low Power Mode, where WebKit delivers 30 Hz).
 The November 11 voice upgrade and follow-up review passed all 408 Python tests
 (24 new loop/voice tests),
 rebuilt and installed the signed native app, and restarted the assistant. Eleven frontend
@@ -2883,12 +3005,13 @@ The November 15 audit added on-demand finance and weather feeds with receipt-tim
 provenance and point-in-time multi-hop retrieval. Phase 26 adds held-out evaluation on
 versioned datasets with chronological, embargoed splits, frozen calibration maps and
 naive-baseline skill, and Phase 27 adds the benchmark CLI, report endpoints and HUD drawer. They are
-verified on synthetic fixtures only (805 tests). Phase 28 adds opt-in, approved local-file watches
+verified on synthetic fixtures only (837 tests). Phase 28 adds opt-in, approved local-file watches
 that turn a rule crossing into a replay-linked briefing. Phase 29 lets a decision's persona votes
 earn or lose a bounded reliability multiplier from outcomes you resolve explicitly, using only
 evidence accepted before the later decision's cutoff. Phase 30 compares the three packs under
 hypothetical shocks and exports the comparison; its runs are labelled hypothetical and are never
-evidence. Phase 31 is next. Running a real dataset
+evidence. Phase 31 measures barge-in cancellation event by event and adds native HUD
+cadence telemetry. Phase 32 is next. Running a real dataset
 needs your own CSV/JSON, and a real feed has not yet been watched.
 Background services remain silent; optional
 voice still requires an explicit voice-mode launch. Native microphone/progress timing

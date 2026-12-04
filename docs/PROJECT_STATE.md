@@ -3,9 +3,135 @@
 > Project save state. Read this first at the start of every session; update it at the end
 > of every completed task (see `AGENTS.md` and `.cursor/rules/context-preservation.mdc`).
 
-**Last updated December 4, 2026 at 13:17:12 IST (UTC+05:30).**
+**Last updated December 5, 2026 at 01:50:37 IST (UTC+05:30).**
 
 ## Current Status
+
+### Phase 31 — Ollama Abort Measurement and Power-Aware Native HUD Telemetry (December 5, 2026)
+
+Phase 31 measures what a barge-in stops and when, one event at a time and per request, on this machine with
+the real local model; hardens request-scoped cancellation against the races that measurement exposed; and
+makes the native HUD report its callback and draw cadence by stage together with the power and display
+conditions it ran under. Starting commit `5a6c1f7ee10e80c7c295957d2d10c92c5c841d15`. It does not make
+the runner release faster: that point is inside Ollama's llama-server runner, and the matched measurement
+shows the client cannot move it.
+
+**What is established.** The complete silent regression run (the exact `AGENTS.md` command, on the final code
+after deployment) passed **837/837 in 315.8 seconds, with 0 skips and 0 warnings** (805 from Phase 30 plus 32 in
+`tests/test_phase31_interruption.py`); an earlier run of the same code with `-W default` also passed 837/837 (323.3
+s, no warnings). Both ran on battery with Low Power Mode on, so their durations are not comparable with Phase
+30's 211.9 s. The targeted run
+(Phase 31, voice, hardware-budget, stability, offline, resilience, responsiveness, replay/HUD, desktop,
+packaging, services, IPC, swarm-bridge, feature and voice-loop modules) passed 262/262 in 18.6 s,
+`tests.test_backtest tests.test_swarm` 48/48 in 11.3 s, the HUD render audit passed (headless test browser,
+53 frames per second, render-call p95 0.20 ms, Low Power Mode), the 134 tracked Python files and the two new
+ones compiled, `node --check` passed for `ui/static/hud.js` and `tests/check_hud_cadence.js`, and
+`git diff --check` was clean. The new tests use loopback HTTP servers, fake clocks, temporary stores and a
+fake `pmset` reader (none runs `osascript` or opens a real store): a cancel while waiting for response
+headers, while blocked on a half-sent chunk and while a chunk is being parsed; a completion racing a cancel
+(never delivered with its tool calls); normal completion; duplicate request and epoch cancels releasing one
+admission once; deadline expiry; cancelling one of two concurrent requests on separate connections; twelve
+rapid cancel/new-request interleavings; a bounded connect that keeps the read timeout; a cancel before
+registration that never connects; nearest-rank percentiles with denominators; the incremental log parser
+(events only, split lines); missing events staying missing; earlier-trial events never attributed; a
+follow-up's lines separated by task id or marked ambiguous; power-state parsing including an unreadable
+state; window validity across condition changes; the four HUD verdicts (60 Hz and 120 Hz normal power pass,
+deliberately bad cadence fails, healthy callbacks with half the draws is a HUD failure, Low Power Mode never
+passes, 30 Hz callbacks with 15 draws needs investigation, a slow display is limited, unavailable states,
+fixed criteria); the shared/owned server harness (shared reused read-only, owned refuses with a loaded model
+or low memory, owned redirects only this process and stops only its own group); and
+`tests/check_hud_cadence.js`, which runs the shipped `telemetry.js` and `hud.js` against simulated 30, 60
+and 120 Hz displays, a slow renderer, a 100 ms gap, visibility, reduced motion, fallback and the 512-entry
+ring. Three of the cancellation tests fail on the Phase 30 `models/llm.py` and pass on the Phase 31 one.
+
+**Interruption, matched before and after.** Both runs used `tests/check_native_barge_in.py --server owned
+--trials 8 --warmups 2` (an owned Ollama 0.35.0 `ollama serve` on 11435 with `OLLAMA_NUM_PARALLEL=2` and
+`OLLAMA_KEEP_ALIVE=15m`, `qwen2.5:14b` Q4_K_M, WebRTC detector, file-only `say`), on battery with Low Power
+Mode on (90 % before, 87 % after) and about 10 % free memory once the model was loaded; the shared Ollama
+held no model before or after. Before = Phase 30 `models/llm.py` (blob `49cef3a0`), after = Phase 31
+(blob `751cff3d`). Milliseconds after entry of `trigger_barge_in`, p50 / p95, nearest rank, each row observed
+in 8 of 8 measured trials; *direct* = instrumented in process, *log* = when the probe read the owned server's
+log line (an upper bound on the event), *proxy* = a user-visible stand-in, not the runner event itself.
+
+| Endpoint | Kind | Before | After |
+|---|---|---|---|
+| Voice onset to trigger entry (from onset) | direct | 30.08 / 30.09 | 30.09 / 30.18 |
+| Client socket shutdown | direct | 0.10 / 0.16 | 0.10 / 0.15 |
+| Admission (inference lane) released | direct | 0.12 / 0.21 | 0.12 / 0.18 |
+| Playback flushed (`Speaker.stop` returned) | direct | 0.18 / 0.35 | 0.21 / 0.27 |
+| `trigger_barge_in` returned | direct | 0.19 / 0.36 | 0.21 / 0.28 |
+| `say` exited (kqueue `NOTE_EXIT`) | direct | 0.97 / 2.52 | 0.94 / 2.61 |
+| Local generation ended (`GenerationCancelled`) | direct | 0.85 / 1.11 | 0.98 / 2.88 |
+| Ollama HTTP handler exit (`[GIN]` line) | log | 1.20 / 3.22 | 1.13 / 2.80 |
+| Runner slot release (`slot release ... stop processing`, attributed by task 8/8) | log | 468.98 / 565.36 | 447.18 / 504.00 |
+| Follow-up first token | proxy | 467.99 / 565.29 | 446.91 / 503.47 |
+| Follow-up wait (submit to first fragment) | proxy | 470.65 / 565.02 | 455.11 / 503.19 |
+| Same request on an idle warm runner (control) | proxy | 111.61 / 253.93 | 88.28 / 168.54 |
+
+Zero fragments were delivered after any cancel, zero admissions stayed held, each cancelled request had
+streamed one fragment, the `say` child ended with SIGKILL (-9), and the runner releases were the cancelled
+requests' own tasks (14, 21, ..., 63 in both runs). The 30 ms onset-to-trigger is the detector's 30 ms frame.
+Everything Maximus controls is done within 3 ms (p95) of the trigger and Ollama's HTTP handler has returned
+by then; the llama-server runner then holds the cancelled slot for another 0.44 to 0.56 s (release minus
+handler exit 458.2 to 564.1 ms before, 440.1 to 502.8 ms after), and the follow-up's first token arrives
+0.07 to 1.22 ms (before) and 0.13 to 1.13 ms (after) before that release is logged in every trial, even with
+a second free slot. The before/after difference in the runner rows is within run-to-run variation over 8
+trials and the Phase 31 change is not on that path; **the client-side cancel was already at its floor and a
+sub-100 ms runner release is not reachable from the client with Ollama 0.35.0** (open acceptance item). The
+historical 30.58 ms local slot release and 373.41 ms runner release (p95) came from a different probe under
+different conditions and are not a before/after comparison.
+
+**Native HUD cadence.** `tests/check_native_hud_cadence.py` (six windows of 4 s after 450 ms warm-up: five
+active stages plus idle; a native `CADisplayLink`; power source, Low Power Mode, display capability,
+visibility and occlusion sampled throughout; invalid windows retried) on battery with Low Power Mode on and
+the Built-in Retina Display (60 Hz maximum, display link 60.0 Hz, p95 16.67 ms):
+
+| Run | Workload | Probe / HUD callbacks per s (active) | HUD draws per s (active) | Draw interval p95 / max | Stalls ≥ 50 ms | Draw CPU mean | Idle draws per s | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| Repository assets | synthetic events (5 Hz) + synthetic VAD thread | 30.0 / 30.0 | 30.0 | 34–35 / 38 ms | 0 | 0.26–0.41 ms | 26.5 | `power_or_display_limited` (low power mode) |
+| Repository assets, `--live-pack` | `supply_chain` pack on `qwen2.5:14b` (shared server, first ballot 11.9 s, running through all six windows) | 30.0 / 30.0 | 30.0 | 34–35 / 45 ms | 0 | 0.19–0.38 ms | 27.8 | `power_or_display_limited` (low power mode) |
+| Installed bundle (`--assets /Applications/Maximus.app/Contents/Frameworks/ui/static`) | synthetic events | 30.0 / 30.0 | 30.0 | 34–35 / 39 ms | 0 | 0.17–0.47 ms | 30.0 | `power_or_display_limited` (low power mode) |
+
+Under Low Power Mode WebKit delivered `requestAnimationFrame` at 30 Hz while the display link ran at 60 Hz, and
+the HUD drew every callback it received (zero deliberate skips in active stages), so the 30 FPS ceiling is
+upstream of the HUD. Two side effects are recorded, not changed: the LOD control reads the 33 ms spacing as
+overload (`gap > interval + 4`) and drops to tier 2 although draw CPU is about 0.3 ms, and the idle 30 FPS
+gate skips 30 Hz callbacks that arrive more than 1 ms ahead of its schedule (26.5 to 30.0 idle draws per
+second across runs). Draw counts are frames the HUD submitted; physical presentation on the panel is not
+observed. **Normal-power acceptance (AC or battery without Low Power Mode, 60 FPS in all five stages) is
+unverified on the Phase 31 code:** no such period was available and power settings are never changed for a
+benchmark. The only normal-power evidence is the December 4 run of the earlier probe on the old `hud.js` (AC,
+Low Power Mode off, three runs: 60 FPS in every stage except one `swarm_active` window at 50 FPS).
+
+**Deployment.** `scripts/install_desktop_app.sh` rebuilt and installed `/Applications/Maximus.app` (exit 0,
+strict deep ad-hoc verification valid on disk and satisfying its Designated Requirement, identifier
+`com.maximus.desktop`; `~/Desktop/Maximus.app` links to it; all 17 bundled `ui` files, including `hud.js`
+sha256 `a93f5956...` and `telemetry.js`, match the repository; no `core` in the bundle) and both LaunchAgents were
+kickstarted in `gui/501` at 01:37:27 IST. The installed `--self-test` returned `ok` (exit 0). Both services
+report `running`, last exit 0, `MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`; `/tmp/maximus.sock` has
+mode `600`; `/` and `/health` returned 200. RSS: the first restart (01:37:27 IST) happened while the live-pack
+probe's 14B model was still loaded on the shared server (14 to 16 % free memory), and the services read 14.00
+and 13.45 MiB, then about 11 MiB, as macOS compressed their pages (physical footprint 27 and 47 MB just after
+the model unloaded). After the model's keep-alive expired (73 % free) both LaunchAgents were kickstarted again
+at 01:42:02 IST: the assistant (PID 27071) used **42.78 MiB RSS** at 15 s and **42.83 MiB** at 60 s, the web
+service (PID 27079) **60.25 MiB** at both, against 42.52 and 61.56 MiB in Phase 30; the self-test, flags,
+socket mode and HTTP checks were repeated after this restart with the same results. No zombies, owned Ollama
+servers, runners, `say` children, probe panels or temporary probe directories were left; only the user's own
+`ollama serve` (PID 8963, untouched) is running.
+
+**Saved counts, unchanged.** The read-only audit (`mode=ro`, no initializer, no chat contents read) reported
+**1 session, 0 messages and 1 fact** before the test runs (01:27:06 IST), before deployment (01:36:41 IST)
+after deployment (01:43:17 IST) and after the final
+suite (01:50:20 IST). The chat database's last write is still 11:50:22 IST on December 4 and its
+write-ahead log is still 0 bytes; the log's timestamp moved after the restarts (latest 01:43:17 IST), as it did at
+the Phase 30 restart, and the shared-memory index moved at the read-only audits. The historical
+2/126/1 to 1/0/1 discrepancy is preserved and still unexplained. `data/agent_credibility.db`,
+`data/watchlist.db`, `data/live_replay.db` and `data/stress_replay.db` were checked by filesystem metadata only
+and do not exist; the probes created none of them.
+
+**Pending.** Normal-power HUD acceptance on the Phase 31 code (60 FPS in all five active stages, with and
+without a live pack) and the matched interruption pair under AC power; a sub-100 ms runner release needs a
+different runner (the client cannot move it); real-room acoustic acceptance. Phase 32.
 
 ### Phase 30 — Multi-Pack Counterfactual Stress Testing and Executive Report Export (December 4, 2026)
 
@@ -2660,6 +2786,43 @@ Known caveats:
 
 ## Architecture Changes
 
+### Phase 31: Ollama Abort Measurement and Power-Aware Native HUD Telemetry (2026-12-05)
+
+- `models/llm.py`: the stream loop re-checks cancellation after each chunk is parsed and before its text,
+  tool calls or content are used, so a cancel that lands mid-chunk never reaches `on_text` or the reply; a
+  chunk cut in half by the cancel's socket shutdown raises `GenerationCancelled`, not a malformed-stream
+  `OllamaError`; `query_ollama` re-checks after the HTTP worker returns, so a completion that races a cancel is
+  never delivered with its tool calls; `_ChatConnection.connect` bounds the TCP connect to `CONNECT_TIMEOUT`
+  (2 s) and restores the request's read timeout, so a stalled connect cannot hold a worker for the full 15 s
+  budget. Per-request (`cancel_request`) and epoch (`request_cancellation`) semantics, admission leases and
+  socket registration are unchanged.
+- `models/runtime.py`: `OLLAMA_ORIGIN` (loopback, default `http://127.0.0.1:11434`) is the one place the
+  inventory endpoint is built, so a benchmark-owned server can be targeted consistently.
+- `ui/static/hud.js`: bounded frame telemetry (`window.__MAXIMUS_HUD_TELEMETRY__.snapshot()` / `reset()`):
+  per-stage callbacks, draws, deliberate skips, opportunities missed against 60 Hz, callbacks later than
+  25 ms and 50 ms, fallback draws, draw CPU sum/max, fixed-bin interval and CPU histograms and a 512-entry
+  ring of draw timestamps; `__MAXIMUS_HUD_METRICS__.callback_fps`. The frame path only stores into
+  preallocated typed arrays; scheduling, idle 30 FPS, hidden-window, reduced-motion, fallback and LOD
+  behavior are unchanged.
+- `scripts/benchmark_live_pack.py`: `LocalServer` and `local_server(temp, mode=auto|shared|owned)`. `owned`
+  starts an isolated `ollama serve` on its own loopback port (11435-11460) with its own log, redirects this
+  process's endpoints to it, refuses to start while the shared server holds a loaded model or free memory is
+  below 35 % (swap above 8 GiB), and stops only the process group it started. `auto` keeps the previous
+  behavior for the live pack (the swarm client is bound to 11434).
+- `tests/probe_support.py` (new): nearest-rank percentile and summaries with denominators, an incremental
+  Ollama log parser that keeps only events (never line text), trial attribution of handler and runner
+  events, read-only power and memory readers, the fixed `HUD_CRITERIA`, `stage_failures`, `classify_hud`
+  (four verdicts) and `window_validity`.
+- `tests/check_native_barge_in.py` (rewritten): owned or shared server, warm-up and measured trials,
+  direct instrumented events (socket shutdown, admission release, playback flush, kqueue exit of the
+  file-only `say`, cancelled future), owned-log handler exit and runner slot release with attribution
+  status, the immediate follow-up and an idle control; JSON with kinds, sources and denominators.
+- `tests/check_native_hud_cadence.py` (rewritten): six windows (five active stages plus idle), probe and HUD
+  callback counts, HUD draws, draw intervals, CPU, a native `CADisplayLink`, power source, Low Power Mode,
+  display capability, visibility and occlusion sampled throughout, invalid windows retried, asset hashes,
+  `--assets` to test the installed bundle's files, `--live-pack`, verdict and exit status.
+- Tests: `tests/test_phase31_interruption.py` (32) and `tests/check_hud_cadence.js` (simulated 30/60/120 Hz).
+
 ### Phase 30: Multi-Pack Counterfactual Stress Testing and Executive Report Export (2026-12-04)
 
 - `core/stress.py` (new, daemon-only): the request contract (`normalize_request`, version 1, allowlisted
@@ -3247,7 +3410,7 @@ Capabilities are imported into isolated module versions in the daemon. Each requ
 
 - `features/text_stats.py` → `text_stats`; scope `local`; Incognito allowed; source SHA-256 `1007d8e3b7b9547219cecfa2bd4bd5089cfde8cb1a82886f48cdaf7e570c5f81`.
 
-Last successful integration: 2026-12-04T07:45:33+00:00
+Last successful integration: 2026-12-04T20:12:02+00:00
 <!-- MAXIMUS_DYNAMIC_FEATURES_END -->
 
 ### Versioned capability imports, context-safe watcher and neutral persona (2026-10-07)
@@ -4124,7 +4287,24 @@ Phase 2 (SQLite memory):
 
 ## Next Immediate Step
 
-**After Phase 30 (December 4): Phase 31 is next** (scope comes with its prompt). Phase 30 is verified on a
+**After Phase 31 (December 5): Phase 32 is next** (room acoustic calibration and release tagging belong to it; details
+come with its prompt; v1.0 is not tagged yet). Carry these open hardware items into it: native HUD acceptance on
+normal power (AC, or battery without Low Power Mode) on the Phase 31 code, 60 FPS in all five active stages with
+and without `--live-pack`; the matched interruption pair repeated on AC power; and a sub-100 ms runner release,
+which needs a different runner because everything on the client side already finishes within 3 ms of the
+trigger. Reproduce with `tests/check_native_barge_in.py --server owned --trials 8 --warmups 2` and
+`tests/check_native_hud_cadence.py [--live-pack] [--assets ...]` (see the Phase 31 status). Baseline for Phase 32:
+837 tests, 315.8 s full run on battery with Low Power Mode on (0 skips, 0 warnings), 32 Phase 31 tests, targeted
+262/262, swarm and backtest 48/48; installed assistant 42.83 MiB and web 60.25 MiB RSS 60 s after a restart with no
+model loaded, both running with last exit 0 and silent flags 1/0/0, socket mode 600, `/` and `/health` 200;
+interruption on battery with Low Power Mode (owned server, 8 trials, p50 / p95 after the trigger): socket
+shutdown 0.10 / 0.15 ms, local generation end 0.98 / 2.88 ms, Ollama handler exit 1.13 / 2.80 ms, runner slot
+release 447.18 / 504.00 ms, follow-up wait 455.11 / 503.19 ms against an idle-runner control of 88.28 / 168.54 ms;
+native HUD under Low Power Mode 30 callbacks and 30 draws per second in every active stage (verdict
+`power_or_display_limited`); saved counts **1 session, 0 messages, 1 fact** (2/126/1 through Phase 28; cause still
+unknown); `data/agent_credibility.db`, `data/watchlist.db`, `data/live_replay.db` and `data/stress_replay.db` absent.
+
+**Earlier (after Phase 30):** Phase 31 was next (scope came with its prompt). Phase 30 is verified on a
 synthetic fixture with an injected ballot worker and the labelled reference forecaster only: no
 comparison has been run with the real local model, no real outcome has been resolved and
 `data/agent_credibility.db` and `data/stress_replay.db` do not exist. To try it, open a chat and use MULTIVERSE
@@ -4301,6 +4481,8 @@ MAXIMUS/                        # workspace root
     ├── tests/test_triggers.py  # 110-case fuzzy matching corpus
     ├── tests/test_evaluation.py # Leakage, calibration, determinism and isolation checks
     ├── tests/test_voice_loop.py # Echo, barge-in, and TTS chunker tests
+    ├── tests/test_phase31_interruption.py # Phase 31 cancellation races, log attribution, HUD verdicts
+    ├── tests/probe_support.py  # Phase 31 probe statistics, log attribution, power state, HUD criteria
     ├── tests/test_responsiveness.py # Phase 14 pacing, endpoint, and LLM-context tests
     ├── tests/test_volume_lock.py # Default-off policy, blocked volume actions, and TTS worker checks
     ├── tests/test_memory_bank.py # Durable-fact memory checks
@@ -4325,6 +4507,7 @@ MAXIMUS/                        # workspace root
 
 ## Milestones
 
+- [x] **Phase 31 — Ollama Abort Measurement & Power-Aware Native HUD Telemetry** (837 tests; matched interruption pair and native HUD measured on battery with Low Power Mode only; runner release is external to the client and stays open, normal-power 60 FPS unverified on the new code; signed install, self-test and silent restart verified; saved counts unchanged at 1/0/1)
 - [x] **Phase 30 — Multi-Pack Counterfactual Stress Testing & Executive Report Export** (805 tests; isolated fixture smoke only, no real-model comparison, outcome or feed; signed install, self-test and silent restart verified; saved counts unchanged at 1/0/1)
 - [x] **Phase 29 — Leakage-Safe Credibility Evolution & Regime Diagnostics** (752 tests; isolated fixture smoke only, no real outcome, feed or model run; signed install, self-test and silent restart verified; saved-chat count change under investigation)
 - [x] **Phase 28 — Provenance-Aware Watchlists & Threshold-Triggered Briefings** (670 tests; isolated fixture smoke only, no real feed or model run; signed install, self-test and silent restart verified). **Phase 29 is next.**
@@ -4372,6 +4555,17 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
+- 2026-12-05 — Phase 31: Ollama abort measurement and power-aware native HUD telemetry. `models/llm.py` drops a
+  chunk parsed after its request was cancelled before it reaches `on_text`, the reply or a tool call, turns a chunk cut
+  by the cancel's own shutdown into `GenerationCancelled`, never delivers a completion that races a cancel, and bounds
+  the TCP connect to 2 s; `models/runtime.py` `OLLAMA_ORIGIN`; `ui/static/hud.js` bounded per-stage callback/draw
+  telemetry (`__MAXIMUS_HUD_TELEMETRY__`, `callback_fps`); `scripts/benchmark_live_pack.py` owned/shared local servers
+  with memory guards; `tests/probe_support.py`, rewritten `tests/check_native_barge_in.py` and
+  `tests/check_native_hud_cadence.py`, `tests/test_phase31_interruption.py` (32) and `tests/check_hud_cadence.js`.
+  Matched interruption pair on battery with Low Power Mode: client side done within 3 ms, runner slot release
+  447 / 504 ms (p50 / p95) after the trigger, set by the llama-server runner and unchanged by the client. Native HUD under
+  Low Power Mode: 30 Hz callbacks, every one drawn; normal-power 60 FPS unverified on the new code. 837 tests; signed
+  install, self-test and silent restart verified; saved counts 1/0/1.
 - 2026-12-04 — Phase 30: multi-pack counterfactual stress testing (`core/stress.py`, `ConversationalPipeline.compare`,
   `core/swarm_jobs.py` comparison jobs, `stress_*` IPC and `/api/stress/comparisons*` routes, a MULTIVERSE MONITOR >
   Stress Test drawer). A validated, versioned request with allowlisted numeric shocks and units is run for

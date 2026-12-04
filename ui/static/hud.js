@@ -20,8 +20,26 @@
   let smoothedDrift = 0, tier = 0, high = 0, low = 0, stage = 'idle', replayActive = false;
   let nextDue = 0, sampleStart = 0, sampleFrames = 0, energy = 0, lastRAF = 0, displayInterval = 16.67;
   const budget = [256,160,96];
-  const metrics = window.__MAXIMUS_HUD_METRICS__ = {fps:0, frame_time_ms:0, frame_interval_ms:0,
+  const metrics = window.__MAXIMUS_HUD_METRICS__ = {fps:0, callback_fps:0, frame_time_ms:0, frame_interval_ms:0,
     lod_tier:0, active_particles:256, active_stage:'idle', rendered_frames:0};
+  // Bounded frame telemetry. The frame path only stores into these preallocated typed arrays;
+  // snapshot() allocates, and only probes and tests call it. WKWebView exposes no presentation
+  // timestamp, so callbacks, draws and CPU time are reported as what they are and nothing more.
+  const STAGE_NAMES = ['idle','listening','thinking','speaking','swarm_active','replay_active'];
+  const STAGE_INDEX = {idle:0, listening:1, thinking:2, speaking:3, swarm_active:4, replay_active:5};
+  const INTERVAL_EDGES = [8.5,12.5,15.5,18,20,25,33.4,41.7,50,67,100,200], CPU_EDGES = [1,2,4,8,12,15.5,20];
+  const NI = INTERVAL_EDGES.length+1, NC = CPU_EDGES.length+1, RING = 512, PERIOD_60 = 1000/60;
+  const SOURCES = Object.freeze({
+    callbacks:'requestAnimationFrame invocations and their timestamps (opportunities WebKit delivered)',
+    draws:'draw() submissions by this render loop', cpu_ms:'performance.now() around draw(): JavaScript ' +
+    'submission work, not GPU or presentation time', presentation:'unavailable: WKWebView exposes no presentation timestamp'});
+  const tel = {callbacks:new Uint32Array(6), draws:new Uint32Array(6), skips:new Uint32Array(6),
+    missed:new Uint32Array(6), late:new Uint32Array(6), stalls:new Uint32Array(6), fallback:new Uint32Array(6),
+    cpuSum:new Float64Array(6), cpuMax:new Float64Array(6), callbackHist:new Uint32Array(6*NI),
+    drawHist:new Uint32Array(6*NI), cpuHist:new Uint32Array(6*NC), ring:new Float64Array(RING),
+    ringStage:new Uint8Array(RING), ringCpu:new Float32Array(RING), head:0, size:0, syncs:0, hiddenSyncs:0};
+  let stageIndex = 0, sampleCallbacks = 0;
+  function bin(edges, value) { let i = 0; while (i < edges.length && value >= edges[i]) i++; return i; }
   const stages = {graph_rag:'thinking', swarm:'swarm_active', replay:'replay_active', synthesis:'thinking',
     thinking:'thinking', listening:'listening', speaking:'speaking', idle:'idle',
     swarm_active:'swarm_active', replay_active:'replay_active'};
@@ -64,6 +82,7 @@
     }
     metrics.active_stage = stage !== 'idle' ? stage : swarm.total && swarm.completed<swarm.total
       && swarm.state==='running' ? 'swarm_active' : replayActive ? 'replay_active' : 'idle';
+    stageIndex = STAGE_INDEX[metrics.active_stage] ?? 0;
     return changed;
   }
   function adjust(work) {
@@ -147,37 +166,55 @@
     // Reduced motion keeps the still image drawn by sync(); counters and
     // accessible telemetry continue to update without submitting GPU frames.
     if (motion.matches) return;
-    if (!scene) { if (changed) draw(1); return; }
+    if (!scene) { if (changed) { draw(1); tel.fallback[stageIndex]++; } return; }
     const fps = metrics.active_stage === 'idle' ? 30 : 60;
     if (container.dataset.frameBudget !== String(fps)) container.dataset.frameBudget = String(fps);
-    const interval = 1000/fps;
-    if (lastRAF) displayInterval += .18*(Math.min(50,time-lastRAF)-displayInterval);
+    const interval = 1000/fps, s = stageIndex;
+    tel.callbacks[s]++;
+    if (sampleStart) sampleCallbacks++;
+    if (lastRAF) {
+      const opening = time-lastRAF;
+      displayInterval += .18*(Math.min(50,opening)-displayInterval);
+      tel.callbackHist[s*NI+bin(INTERVAL_EDGES,opening)]++;
+      if (opening > 25) tel.late[s]++;
+      if (opening > 50) tel.stalls[s]++;
+      const lost = Math.round(opening/PERIOD_60)-1;
+      if (lost > 0) tel.missed[s] += lost;
+    }
     lastRAF = time;
     // At native 60 Hz every display callback is a frame opportunity. An
     // additional timer threshold would discard legitimate early refreshes.
     if ((fps === 60 && displayInterval >= 13) || !nextDue || time >= nextDue-1) {
-      const gap = last ? time-last : interval, delta = Math.min(gap/1000,.064);
+      const hadLast = last !== 0, gap = hadLast ? time-last : interval, delta = Math.min(gap/1000,.064);
       nextDue = nextDue ? nextDue+interval : time+interval;
       if (nextDue <= time) nextDue = time+interval;
       const start = performance.now();
       elapsed += delta;
       if (!drag) angle += delta*.48;
       last = time; draw(delta); metrics.rendered_frames++;
+      const cpu = performance.now()-start;
       metrics.frame_interval_ms += .15*(gap-metrics.frame_interval_ms);
+      tel.draws[s]++; tel.cpuSum[s] += cpu; if (cpu > tel.cpuMax[s]) tel.cpuMax[s] = cpu;
+      tel.cpuHist[s*NC+bin(CPU_EDGES,cpu)]++;
+      if (hadLast) tel.drawHist[s*NI+bin(INTERVAL_EDGES,gap)]++;
+      tel.ring[tel.head] = time; tel.ringStage[tel.head] = s; tel.ringCpu[tel.head] = cpu;
+      tel.head = (tel.head+1)%RING; if (tel.size < RING) tel.size++;
       // CPU submission time and excess presentation delay estimate display work;
       // waiting normally for the next refresh is outside the rendering budget.
-      adjust(Math.max(performance.now()-start, gap>interval+4 ? gap : 0));
-      if (!sampleStart) { sampleStart = time; sampleFrames = 0; }
+      adjust(Math.max(cpu, gap>interval+4 ? gap : 0));
+      if (!sampleStart) { sampleStart = time; sampleFrames = sampleCallbacks = 0; }
       else { sampleFrames++; }
       if (time-sampleStart >= 500) {
         metrics.fps = Math.round(10000*sampleFrames/(time-sampleStart))/10;
-        sampleStart = time; sampleFrames = 0;
+        metrics.callback_fps = Math.round(10000*sampleCallbacks/(time-sampleStart))/10;
+        sampleStart = time; sampleFrames = sampleCallbacks = 0;
       }
-    }
+    } else tel.skips[s]++;
     if (scene) frame = requestAnimationFrame(animate);
   }
   function sync() {
-    cancelAnimationFrame(frame); frame = 0; last = nextDue = sampleStart = lastRAF = 0; metrics.fps = 0;
+    cancelAnimationFrame(frame); frame = 0; last = nextDue = sampleStart = lastRAF = sampleCallbacks = 0;
+    metrics.fps = metrics.callback_fps = 0; tel.syncs++; if (document.hidden) tel.hiddenSyncs++;
     if (active()) {
       initialize(); resizeScene(); draw();
       if (!motion.matches && scene) frame = requestAnimationFrame(animate);
@@ -215,6 +252,34 @@
   themeObserver.observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
   const intersectionObserver = 'IntersectionObserver' in window ? new IntersectionObserver(entries => { visible = entries[0].isIntersecting; sync(); }) : null;
   intersectionObserver?.observe(canvas);
+  function snapshot(options) {
+    const stages = {};
+    for (let i = 0; i < 6; i++) stages[STAGE_NAMES[i]] = {callbacks:tel.callbacks[i], draws:tel.draws[i],
+      deliberate_skips:tel.skips[i], missed_vs_60hz:tel.missed[i], late_callbacks_25ms:tel.late[i],
+      stalls_50ms:tel.stalls[i], fallback_draws:tel.fallback[i], cpu_total_ms:tel.cpuSum[i], cpu_max_ms:tel.cpuMax[i],
+      callback_interval_hist:Array.from(tel.callbackHist.subarray(i*NI,(i+1)*NI)),
+      draw_interval_hist:Array.from(tel.drawHist.subarray(i*NI,(i+1)*NI)),
+      cpu_hist:Array.from(tel.cpuHist.subarray(i*NC,(i+1)*NC))};
+    const out = {schema:'maximus.hud_telemetry/1', at:performance.now(), stage:metrics.active_stage,
+      mode:container.dataset.coreMode || 'canvas', reduced_motion:motion.matches, active:active(),
+      frame_budget:Number(container.dataset.frameBudget) || 0, lod_tier:metrics.lod_tier, syncs:tel.syncs,
+      hidden_syncs:tel.hiddenSyncs, ring_capacity:RING, sources:SOURCES,
+      edges:{interval_ms:INTERVAL_EDGES.slice(), cpu_ms:CPU_EDGES.slice()}, stages};
+    if (options && options.draws) {
+      const times = [], names = [], cpu = [];
+      for (let k = tel.size; k > 0; k--) {
+        const j = (tel.head-k+RING)%RING;
+        times.push(tel.ring[j]); names.push(STAGE_NAMES[tel.ringStage[j]]); cpu.push(tel.ringCpu[j]);
+      }
+      out.draws = {times, stages:names, cpu_ms:cpu};
+    }
+    return out;
+  }
+  function resetTelemetry() {
+    for (const value of Object.values(tel)) if (ArrayBuffer.isView(value)) value.fill(0);
+    tel.head = tel.size = tel.syncs = tel.hiddenSyncs = 0;
+  }
+  window.__MAXIMUS_HUD_TELEMETRY__ = Object.freeze({snapshot, reset:resetTelemetry});
   palette(); draw();
   // Give the chat handlers and initial session request first access to the UI thread.
   setTimeout(sync, 0);

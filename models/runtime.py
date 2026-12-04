@@ -6,6 +6,8 @@ import threading
 import time
 import urllib.request
 
+# Loopback origin of the Ollama API. A benchmark-owned server may redirect it on its own port.
+OLLAMA_ORIGIN = 'http://127.0.0.1:11434'
 PROFILES = {'hermes4:14b': {'context': 4096, 'weights_mb': 9216},
             'qwen2.5:14b': {'context': 4096, 'weights_mb': 9216}}
 _lock = threading.Lock()
@@ -18,7 +20,7 @@ def inspect_ollama_runtime(opener=None):
     try:
         responses = []
         for endpoint in ('tags', 'ps'):
-            with opener(f'http://127.0.0.1:11434/api/{endpoint}', timeout=.5) as response:
+            with opener(f'{OLLAMA_ORIGIN}/api/{endpoint}', timeout=.5) as response:
                 raw = response.read(262145)
                 if len(raw) > 262144:
                     raise ValueError('Model inventory exceeds budget')

@@ -33,11 +33,23 @@ GENERATION_OPTIONS = {"num_ctx": 4096, "temperature": 0.1}
 # Loopback inference must never inherit a changed Wi-Fi/Ethernet proxy setting.
 _current_request = contextvars.ContextVar("inference_request", default=None)
 _chat_sockets = {}
+# A loopback connect completes at once; a stalled one must not hold an HTTP worker for the whole
+# 15-second budget after its caller has been cancelled. Reads keep the caller's timeout.
+CONNECT_TIMEOUT = 2.0
 
 
 class _ChatConnection(http.client.HTTPConnection):
     def connect(self):
-        super().connect()
+        read_timeout = self.timeout
+        bounded = isinstance(read_timeout, (int, float)) and read_timeout > CONNECT_TIMEOUT
+        if bounded:
+            self.timeout = CONNECT_TIMEOUT
+        try:
+            super().connect()
+        finally:
+            self.timeout = read_timeout
+        if bounded:
+            self.sock.settimeout(read_timeout)
         state = _current_request.get()
         if state is not None:
             state.attach_socket(self.sock)
@@ -511,7 +523,12 @@ def query_ollama(
                         return _query_ollama(messages, tools, on_text, state.epoch)
                 except InterruptedError as error:
                     raise GenerationCancelled("generation cancelled while waiting for admission") from error
-            return run_http(generate, REQUEST_TIMEOUT if timeout is None else min(REQUEST_TIMEOUT, max(.01, timeout)))
+            reply = run_http(generate, REQUEST_TIMEOUT if timeout is None else min(REQUEST_TIMEOUT, max(.01, timeout)))
+            # Completion can race a cancel. Once the cancel is visible here, the caller never
+            # receives the superseded reply or its tool calls.
+            if generation_cancelled(state.epoch):
+                raise GenerationCancelled("generation cancelled before delivery")
+            return reply
     except (TimeoutError, MemoryError) as error:
         raise OllamaError(str(error)) from error
 
@@ -594,6 +611,9 @@ def _stream_ollama(messages, tools, on_text, state):
                 try:
                     chunk = json.loads(line)
                 except (json.JSONDecodeError, UnicodeDecodeError) as e:
+                    # A shutdown can cut a chunk in half; that is the cancel, not a server fault.
+                    if generation_cancelled(epoch):
+                        raise GenerationCancelled("generation cancelled mid-chunk") from e
                     raise OllamaError(f"malformed stream chunk from Ollama: {e}") from e
 
                 if not isinstance(chunk, dict):
@@ -612,6 +632,9 @@ def _stream_ollama(messages, tools, on_text, state):
                         fragment = hermes.feed(fragment, final=bool(chunk.get('done')))
                     except (ValueError, TypeError) as error:
                         raise OllamaError('Invalid Hermes tool-call stream') from error
+                # A cancel can land while this chunk was parsed: never hand on its text or tools.
+                if generation_cancelled(epoch):
+                    raise GenerationCancelled("generation cancelled before delivery")
                 content.append(fragment)
                 if fragment and on_text is not None:
                     on_text(fragment)
