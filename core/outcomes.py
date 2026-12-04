@@ -70,6 +70,12 @@ def resolve_outcome(replay_id, outcome, *, ledger_path=LEDGER_PATH, credibility_
     store = CredibilityStore(credibility_path)   # first write-capable open; nothing above could have failed this far in
     try:
         status = store.record_resolution(resolution, evidence)   # ResolutionConflict propagates unchanged
+        if status == 'duplicate':
+            # An identical retry changes nothing, so it must also report nothing new: the stored resolution (and its
+            # original acceptance time), not this attempt's clock reading, is what the evidence was recorded under.
+            stored = store.resolution(replay_id)
+            resolution = dict(resolution, **{key: stored[key] for key in
+                                             ('resolution_id', 'regime', 'scored', 'skipped', 'truth', 'accepted_us')})
     finally:
         store.close()
     return {'status': status, 'replay_id': replay_id, 'resolution_id': resolution['resolution_id'],

@@ -19,6 +19,17 @@ from core.replay_telemetry import validate
 from utils import processes
 
 T1, T2, T3 = (f'2020-01-0{d}T00:00:00Z' for d in (1, 2, 3))
+from tests import isolation
+
+
+def setUpModule():
+    isolation.module_setup('optimization')
+
+
+def tearDownModule():
+    isolation.module_teardown('optimization')
+
+
 HEALTHY = hardware.ResourceSample(.3, .2, 1., 16 * 1024**3, 100)
 PRESSURE = hardware.ResourceSample(.86, .2, 1., 2 * 1024**3, 100)
 

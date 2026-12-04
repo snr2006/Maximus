@@ -10,6 +10,17 @@ from core import swarm
 from utils import ipc
 
 
+from tests import isolation
+
+
+def setUpModule():
+    isolation.module_setup('swarm', chat=True)
+
+
+def tearDownModule():
+    isolation.module_teardown('swarm')
+
+
 class SchedulerTests(unittest.IsolatedAsyncioTestCase):
     async def test_256_concurrent_agents_are_ordered_and_collected(self):
         entered = 0

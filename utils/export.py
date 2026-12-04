@@ -364,6 +364,139 @@ def _live_document(source):
                 ('Valid assessments', f'{completed} / {total}'), ('Run status', status.replace('_', ' ').title())], sections=sections)
 
 
+def _stress_document(source):
+    """The same immutable comparison the HUD shows, rendered for a leadership reader.
+
+    Every number is the comparison's own display string, so the screen, the Markdown and the HTML cannot disagree. Run
+    timings, job ids and file paths are not part of the source and therefore cannot appear here.
+    """
+    from core.stress import NOTICE, SCHEMA, VERSION
+    if source.get('schema') != SCHEMA or source.get('version') != VERSION or source.get('kind') != 'stress_comparison':
+        raise ValueError('Expected a stress comparison result')
+    if source.get('notice') != NOTICE:
+        raise ValueError('The comparison lacks its hypothetical-scenario notice')
+    request, scenarios, execution = source.get('request'), source.get('scenarios'), source.get('execution')
+    packs, matrix, material = source.get('packs'), source.get('matrix'), source.get('material_disagreement')
+    missing, definitions = source.get('missing'), source.get('definitions')
+    if (not isinstance(request, dict) or not all(isinstance(item, list) for item in (scenarios, packs, matrix, material, missing))
+            or not isinstance(execution, dict) or not isinstance(definitions, dict)
+            or not 1 <= len(packs) <= 3 or not 1 <= len(scenarios) <= 4 or len(matrix) != len(packs) * len(scenarios)):
+        raise ValueError('Invalid stress comparison structure')
+    units, baseline = request.get('units'), request.get('baseline')
+    if not isinstance(units, dict) or not 1 <= len(units) <= 8 or not isinstance(baseline, dict):
+        raise ValueError('Invalid stress comparison inputs')
+    metrics = sorted(units)
+    names = {pack.get('id'): _text(pack.get('name'), 80) for pack in packs}
+    labels = {item.get('id'): _text(item.get('label'), 80) for item in scenarios}
+
+    def stance(result):
+        if not isinstance(result, dict) or result.get('position') is None:
+            return 'n/a'
+        return _text(result['position'], 16).title() + (' (tied)' if result.get('tied') else '')
+
+    def scenario_name(identifier):
+        return f'{labels[identifier]} [{identifier}]'
+
+    rows = []
+    for cell in matrix:
+        display = cell.get('display')
+        if not isinstance(display, dict) or cell.get('status') not in ('ok', 'partial', 'incomparable', 'failed'):
+            raise ValueError('Invalid comparison cell')
+        base, scen = cell.get('baseline'), cell.get('scenario_result')
+        status = cell['status'] if not cell.get('reason') else f"{cell['status']}: {_text(cell['reason'], 200)}"
+        flipped = 'n/a' if cell.get('flipped') is None else 'Yes' if cell['flipped'] else 'No'
+        rows.append([names[cell['pack']], scenario_name(cell['scenario']), stance(base), stance(scen),
+                     _text(display['baseline_support'], 16), _text(display['scenario_support'], 16),
+                     _text(display['delta_pp'], 16), flipped,
+                     f"{_text(display['baseline_participation'], 16)} / {_text(display['scenario_participation'], 16)}",
+                     _text(display['changed'], 32), status])
+    disagreeing = [item for item in material if item.get('material')]
+    incomplete = [item for item in missing]
+    sources = execution.get('ballot_sources')
+    if not isinstance(sources, list) or not sources:
+        raise ValueError('Invalid execution record')
+    source_label = ', '.join(_text(item, 40) for item in sources)
+    pack_list = ', '.join(names[pack['id']] for pack in packs)
+    summary = [NOTICE,
+               f'{len(packs)} industry pack(s) ({pack_list}) answered the same question under {len(scenarios)} hypothetical '
+               f'scenario(s) against one baseline per pack. Each pack used its own {_count(execution.get("personas_per_pack"))} personas; '
+               'personas are matched by id within a pack and never across packs.',
+               (f'Material disagreement between packs in {len(disagreeing)} of {len(material)} scenario(s): '
+                + ', '.join(scenario_name(item['scenario']) for item in disagreeing) + '.') if disagreeing else
+               f'No scenario showed material disagreement between packs ({len(material)} checked).',
+               (f'{len(incomplete)} cell(s) are missing or not comparable and show n/a, never zero change; see Missing data.')
+               if incomplete else 'Every cell carries a comparable result.']
+    sections = [_section('Executive summary', paragraphs=summary)]
+    sections.append(_section('Baseline and assumptions', paragraphs=[
+        'The baseline is frozen before any scenario runs and is reused unchanged for every scenario of a pack. Only observations '
+        'available at or before the decision cutoff are used. Scenario changes apply to the latest observation only.'],
+        headers=['Assumption', 'Value'], rows=[
+            ['Decision cutoff', _text(request.get('cutoff'), 40)], ['Seed', str(_count(request.get('seed'), 2 ** 63))],
+            ['Signal under test', f"{_text(request.get('signal'), 32)} ({_text(units[request['signal']], 16)})"],
+            ['Replay mode', _text(request.get('replay_mode'), 32)], ['Baseline digest', _text(baseline.get('digest'), 80)],
+            ['Question', _text(request.get('question_template'), 400)]]))
+    observations = baseline.get('rows')
+    if not isinstance(observations, list) or not 1 <= len(observations) <= 24:
+        raise ValueError('Invalid baseline observations')
+    sections.append(_section('Baseline observations', headers=['Timestamp'] + [f'{metric} ({_text(units[metric], 16)})' for metric in metrics],
+        rows=[[_text(row.get('timestamp'), 40)] + [_value(row.get(metric)) for metric in metrics] for row in observations]))
+    change_rows = []
+    for item in scenarios:
+        changed = {entry['metric']: entry for entry in item.get('changed_inputs', [])}
+        for change in item.get('changes', []):
+            entry = changed[change['metric']]
+            change_rows.append([scenario_name(item['id']), _text(change['metric'], 32), _text(change['operation'], 24),
+                                f"{_value(change['value'])} {_text(change['unit'], 16)}",
+                                f"{_value(entry['from'])} to {_value(entry['to'])} {_text(units[change['metric']], 16)}",
+                                'No-op (values unchanged)' if item.get('noop') else 'Changes the latest observation'])
+    sections.append(_section('Hypothetical scenarios', paragraphs=[
+        'Operations: add and set use the metric unit; scale takes a ratio (1.2 means 120% of the current value); percent_change takes '
+        'percent (20 means +20% of the current value, not 20 percentage points).'],
+        headers=['Scenario', 'Metric', 'Operation', 'Value', 'Latest observation', 'Effect'], rows=change_rows))
+    sections.append(_section('Comparison matrix', paragraphs=[
+        'Support share is a fixed position: weighted support votes divided by all weighted votes of the branch. The change is the '
+        'scenario share minus the baseline share in percentage points.'],
+        headers=['Pack', 'Scenario', 'Baseline consensus', 'Scenario consensus', 'Baseline support', 'Scenario support',
+                 'Change (pp)', 'Consensus flipped', 'Participation (baseline / scenario)', 'Personas changed', 'Status'], rows=rows))
+    sections.append(_section('Material disagreement between packs', headers=['Scenario', 'Packs compared', 'Packs flipped', 'Spread (pp)', 'Material'],
+        rows=[[scenario_name(item['scenario']), ', '.join(names[pack] for pack in item.get('packs_compared', [])) or 'none',
+               ', '.join(names[pack] for pack in item.get('packs_flipped', [])) or 'none',
+               _text(item['display']['spread_pp'], 16), 'Yes' if item.get('material') else 'No'] for item in material]))
+    sections.append(_section('Missing data and limitations',
+        paragraphs=[] if incomplete else ['No cell is missing or incomparable.'],
+        headers=['Pack', 'Scenario', 'Status', 'Reason'] if incomplete else [],
+        rows=[[names[item['pack']], scenario_name(item['scenario']), _text(item['status'], 24), _text(item['reason'], 200)]
+              for item in incomplete]))
+    downgrades = execution.get('downgrades') or []
+    sections.append(_section('Execution', paragraphs=[
+        f'Ballot source: {source_label}. ' + ('Branches of one pack never mix ballot sources. ' +
+        ' '.join(f"{names[item['pack']]} fell back from {_text(item['from'], 40)} to {_text(item['to'], 40)} ({_text(item['reason'], 160)})."
+                 for item in downgrades) if downgrades else 'Branches of one pack never mix ballot sources.')],
+        headers=['Pack', 'Pack version (sha256)', 'Regime', 'Ballot source', 'Baseline credibility', 'Reliability multipliers',
+                 'Paired seed digest'],
+        rows=[[names[pack['id']], _text(pack.get('sha256'), 80), _text(pack.get('regime'), 40), _text(pack.get('ballot_source'), 40),
+               _text(pack['frozen']['credibility']['basis'], 40), _text(pack['frozen']['reliability']['basis'], 40),
+               _text(pack.get('paired_seed_digest') or 'n/a', 80)] for pack in packs]))
+    sections.append(_section('Run record', headers=['Item', 'Value'], rows=[
+        ['Seed', str(_count(execution.get('seed'), 2 ** 63))], ['Random stream', _text(execution.get('stream_id'), 40)],
+        ['Personas per pack', str(_count(execution.get('personas_per_pack')))],
+        ['Baseline executions', str(_count(execution.get('baseline_runs')))], ['Scenario executions', str(_count(execution.get('scenario_runs')))],
+        ['Persona matching', _text(execution.get('persona_matching'), 120)],
+        ['Models', ', '.join(_text(item, 80) for item in execution.get('models', [])) or 'none (deterministic reference)']]))
+    sections.append(_section('Definitions', headers=['Measure', 'Definition'],
+                             rows=[[_text(key, 40), _text(value, 400)] for key, value in definitions.items()]))
+    provenance = [['Comparison ID', _text(source.get('comparison_id'), 80)], ['Result digest', _text(source.get('result_digest'), 80)]]
+    for pack in packs:
+        base = pack.get('baseline') or {}
+        provenance.append([f"{names[pack['id']]} baseline replay ID", _text(base.get('replay_id') or 'n/a', 80)])
+    for cell in matrix:
+        provenance.append([f"{names[cell['pack']]} / {labels[cell['scenario']]} replay ID", _text(cell.get('replay_id') or 'n/a', 80)])
+    sections.append(_section('Provenance', headers=['Identifier', 'Value'], rows=provenance))
+    return dict(kind='Multi-pack counterfactual stress comparison', cards=[
+        ('Packs compared', str(len(packs))), ('Hypothetical scenarios', str(len(scenarios))),
+        ('Material disagreement', f'{len(disagreeing)} of {len(material)}')], sections=sections)
+
+
 def _markdown(document):
     def safe(value):
         value = html.escape(str(value), quote=False).replace('\\', '\\\\')
@@ -463,6 +596,7 @@ class ExportEngine:
             raise ValueError('Exports must stay inside data/exports')
         document = (_live_document(source) if source.get('kind') == 'swarm_simulation' else
                     _evaluation_document(source) if source.get('kind') == 'held_out_evaluation' else
+                    _stress_document(source) if source.get('kind') == 'stress_comparison' else
                     _replay_document(source))
         document.update(title=_text(title, 160), audience=_text(audience, 160), classification=_text(classification, 160))
         identity = hashlib.sha256(canonical({'source':source, 'document':document, 'formats':sorted(formats), 'export_schema':1}).encode()).hexdigest()
@@ -475,19 +609,26 @@ class ExportEngine:
             files['report.' + extension] = body
         directory.mkdir(parents=True, exist_ok=True)
         target = directory / ('export-' + identity)
+        def identical():
+            return (not target.is_symlink() and target.is_dir() and all(
+                not (target / name).is_symlink() and (target / name).is_file()
+                and (target / name).read_text(encoding='utf-8') == body for name, body in files.items()))
         if target.exists() or target.is_symlink():
-            if target.is_symlink() or not target.is_dir() or any(
-                (target / name).is_symlink() or not (target / name).is_file()
-                or (target / name).read_text(encoding='utf-8') != body for name, body in files.items()):
+            if not identical():
                 raise ValueError('Existing export differs; refusing to overwrite it')
         else:
-            with tempfile.TemporaryDirectory(prefix='.export-', dir=directory) as temporary:
-                staging = Path(temporary)
-                for name, body in files.items():
-                    descriptor = os.open(staging / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-                    with os.fdopen(descriptor, 'w', encoding='utf-8') as stream:
-                        stream.write(body)
-                staging.rename(target)
+            try:
+                with tempfile.TemporaryDirectory(prefix='.export-', dir=directory) as temporary:
+                    staging = Path(temporary)
+                    for name, body in files.items():
+                        descriptor = os.open(staging / name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+                        with os.fdopen(descriptor, 'w', encoding='utf-8') as stream:
+                            stream.write(body)
+                    staging.rename(target)
+            except OSError:
+                # An identical request may have published first: that is success, anything else is a real failure.
+                if not identical():
+                    raise
         return {extension + '_path': str(target / ('report.' + extension)) for extension in formats}
 
 

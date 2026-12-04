@@ -301,6 +301,71 @@ def cancel_swarm_job(job_id: str, session_id: str, incognito: bool = False):
     return _job_exchange(dict(operation='swarm_job_cancel', job_id=job_id, session_id=session_id, incognito=incognito))
 
 
+# -- Multi-pack counterfactual comparisons. The web process validates shape and privacy at the request boundary and
+# relays everything else; the daemon owns validation, execution, ownership and export. No `core` import here.
+
+JOB_ID = PathParam(pattern=r'^[0-9a-f]{32}$')
+
+
+class StressSubmit(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    session_id: str = Field(min_length=1, max_length=128)
+    incognito: StrictBool = False
+    request: dict
+
+
+class StressExport(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    session_id: str = Field(min_length=1, max_length=128)
+    incognito: StrictBool = False
+
+
+def _stress_exchange(operation, session_id, incognito, **fields):
+    if not 1 <= len(session_id) <= 128:
+        raise HTTPException(422, 'Invalid session')
+    private = incognito or memory.is_incognito_session(session_id)
+    if private != incognito:
+        raise HTTPException(422, 'Incognito mode does not match this session')
+    if not private:
+        _require_session(session_id)
+    return _job_exchange(dict(operation=operation, session_id=session_id, incognito=incognito, **fields))
+
+
+@app.post('/api/stress/comparisons', status_code=202)
+def submit_stress_comparison(payload: StressSubmit):
+    return _stress_exchange('stress_submit', payload.session_id, payload.incognito, request=payload.request)
+
+
+@app.get('/api/stress/comparisons/{job_id}')
+def stress_comparison_status(session_id: str, job_id: str = JOB_ID, incognito: bool = False):
+    return _stress_exchange('stress_status', session_id, incognito, job_id=job_id)
+
+
+@app.get('/api/stress/comparisons/{job_id}/result')
+def stress_comparison_result(session_id: str, job_id: str = JOB_ID, incognito: bool = False):
+    return _stress_exchange('stress_result', session_id, incognito, job_id=job_id)
+
+
+@app.get('/api/stress/comparisons/{job_id}/cells/{pack}/{scenario}')
+def stress_comparison_cell(session_id: str, pack: Literal['finance', 'defense', 'supply_chain'],
+                           scenario: str = PathParam(pattern=r'^[a-z][a-z0-9_-]{0,31}$'), job_id: str = JOB_ID,
+                           incognito: bool = False):
+    return _stress_exchange('stress_cell', session_id, incognito, job_id=job_id, pack=pack, scenario=scenario)
+
+
+@app.delete('/api/stress/comparisons/{job_id}')
+def cancel_stress_comparison(session_id: str, job_id: str = JOB_ID, incognito: bool = False):
+    return _stress_exchange('stress_cancel', session_id, incognito, job_id=job_id)
+
+
+@app.post('/api/stress/comparisons/{job_id}/export')
+def export_stress_comparison(payload: StressExport, job_id: str = JOB_ID):
+    if payload.incognito or memory.is_incognito_session(payload.session_id):
+        # Decided before any IPC call, directory or file is touched; Incognito results never leave memory.
+        raise HTTPException(403, 'Incognito comparisons cannot be exported')
+    return _stress_exchange('stress_export', payload.session_id, False, job_id=job_id)
+
+
 @app.get("/api/sessions/{session_id}/swarm")
 async def swarm_events(session_id: str, request: Request):
     if not 1 <= len(session_id) <= 128:

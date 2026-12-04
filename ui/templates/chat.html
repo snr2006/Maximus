@@ -114,6 +114,34 @@
           </div>
         </div>
       </details>
+      <details id="stress-drawer" class="calibration-drawer stress-drawer" data-panel="ready">
+        <summary>Stress Test <small>Compare packs under hypothetical shocks</small></summary>
+        <div class="stress-body">
+          <p id="stress-state" role="status" aria-live="polite"></p>
+          <form id="stress-form" class="stress-form" autocomplete="off" novalidate>
+            <fieldset id="stress-controls" class="stress-controls">
+              <legend>Baseline, shocks and packs</legend>
+              <label for="stress-baseline" class="wide">Baseline observations (JSON array, oldest first, each with a timestamp)<textarea id="stress-baseline" rows="6" spellcheck="false" maxlength="30000" placeholder='[{"timestamp": "2026-03-01T09:00:00Z", "price": 100}]'></textarea></label>
+              <label for="stress-units" class="wide">Unit of every metric (JSON object; "ratio" and "percent" are reserved)<input id="stress-units" type="text" spellcheck="false" maxlength="2000" placeholder='{"price": "USD"}'></label>
+              <label for="stress-signal">Headline metric<input id="stress-signal" type="text" spellcheck="false" maxlength="32" placeholder="price"></label>
+              <label for="stress-cutoff">Decision cutoff (optional)<input id="stress-cutoff" type="text" spellcheck="false" maxlength="40" placeholder="2026-03-01T12:00:00Z"></label>
+              <label for="stress-seed">Seed (whole number)<input id="stress-seed" type="text" inputmode="numeric" spellcheck="false" maxlength="19" value="7"></label>
+              <label for="stress-mode">Execution<select id="stress-mode"><option value="live_seeded">Live seeded</option><option value="recorded">Recorded runs only</option></select></label>
+              <fieldset class="stress-packset"><legend>Packs (each runs its own 256 personas)</legend><div id="stress-packs" class="stress-packs"></div></fieldset>
+              <div id="stress-shocks" class="stress-shocks" aria-label="Hypothetical shocks"></div>
+              <div class="stress-actions"><button id="stress-add-shock" type="button">Add shock</button><button id="stress-sample" type="button">Load sample</button></div>
+            </fieldset>
+            <div class="stress-actions"><button id="stress-run" type="submit">Run comparison</button><button id="stress-cancel" type="button" hidden>Cancel</button><span id="stress-progress" role="status" aria-live="polite"></span></div>
+          </form>
+          <div id="stress-result" class="stress-result" hidden>
+            <div id="stress-matrix" class="stress-matrix" role="region" aria-label="Comparison matrix" tabindex="0"></div>
+            <div id="stress-assumptions" class="stress-assumptions" aria-live="polite"></div>
+            <div id="stress-detail" class="stress-detail" role="region" aria-label="Cell details" aria-live="polite"></div>
+            <div class="stress-actions"><button id="stress-export" type="button" disabled>Export this comparison (Markdown and HTML)</button></div>
+            <div id="stress-export-result" class="stress-export-result" aria-live="polite"></div>
+          </div>
+        </div>
+      </details>
     </section>
     <div id="error" role="alert" hidden></div>
     <section id="conversation" aria-label="Conversation" aria-live="polite">
@@ -147,6 +175,7 @@
 <script src="/assets/replay.js" defer></script>
 <script src="/assets/watchlist.js" defer></script>
 <script src="/assets/reliability.js" defer></script>
+<script src="/assets/stress.js" defer></script>
 <script src="/assets/actions.js" defer></script>
 </body>
 </html>

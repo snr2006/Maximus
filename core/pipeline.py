@@ -8,9 +8,10 @@ import sqlite3
 import queue
 from contextlib import closing, contextmanager, ExitStack, nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 
 from utils.ipc import PACK_TIMEOUT, select_pack
-from core import events
+from core import events, stress
 from core.credibility import (CREDIBILITY_PATH, HALF_LIFE_DAYS, CredibilityStore, derive_regime, forecast_line,
                               normalize_forecast)
 from core.ingestion import PROJECT_ROOT, canonical, timestamp
@@ -22,6 +23,8 @@ from memory.graph_context import context_manager
 from models import llm
 
 LEDGER_PATH = PROJECT_ROOT / 'data' / 'live_replay.db'
+STRESS_LEDGER_PATH = PROJECT_ROOT / 'data' / 'stress_replay.db'   # hypothetical branches only; created by the first comparison
+COMPARISON_SECONDS = 7200.0                                       # whole comparison; later packs fall back to the labelled reference
 ACTIVE = threading.Event()
 STOPPING = ContextVar('strategic_connection_stopping', default=lambda: False)
 _active_lock = threading.Lock()
@@ -54,7 +57,8 @@ def _clip(text, budget):
 
 class ConversationalPipeline:
     def __init__(self, *, memory=None, swarm=None, ledger_path=LEDGER_PATH, credibility_path=CREDIBILITY_PATH,
-                 synthesis=None):
+                 synthesis=None, stress_ledger_path=STRESS_LEDGER_PATH):
+        self.stress_ledger_path = stress_ledger_path
         self.memory = memory
         self.swarm = swarm or SwarmOrchestrator()
         self.ledger_path = ledger_path
@@ -218,6 +222,183 @@ class ConversationalPipeline:
                     except (sqlite3.Error, OSError, RuntimeError, queue.Full, ValueError):
                         pass  # The verified ledger remains authoritative if graph indexing is busy.
                 return reply
+        finally:
+            with _active_lock:
+                _active_count -= 1
+                if not _active_count:
+                    ACTIVE.clear()
+            events.emit(session_id, 'stage_end', stage='idle')
+
+    # ------------------------------------------------------------------ Phase 30: counterfactual comparison
+
+    def _frozen_for(self, config, ids, request, regime, incognito):
+        """Credibility scores and reliability multipliers frozen at the comparison cutoff, read-only and once per pack."""
+        weights, reliability, info = {}, None, None
+        if not incognito and self.credibility_path and Path(self.credibility_path).is_file():
+            store = None
+            try:
+                store = CredibilityStore.open_readonly(self.credibility_path)
+                if store is not None:
+                    weights = store.pack_weights(config.sha256, request['cutoff_us'])
+                    multipliers, info = store.live_multipliers(config.sha256, ids, request['cutoff_us'], regime)
+                    reliability = multipliers or None
+            except (sqlite3.Error, OSError, ValueError):
+                weights, reliability, info = {}, None, None
+            finally:
+                if store is not None:
+                    store.close()
+        scores = sorted(weights.values())
+        frozen = {'regime': regime, 'cutoff': request['cutoff'],
+                  'credibility': {'basis': 'backtest_evidence' if weights else 'prior', 'personas_with_evidence': len(weights),
+                                  'min': scores[0] if scores else .5, 'max': scores[-1] if scores else .5,
+                                  'digest': digest(sorted(weights.items()))},
+                  'reliability': {'basis': info['basis'] if info else 'neutral', 'personas_with_evidence': info['personas_with_evidence'] if info else 0,
+                                  'samples': info['samples'] if info else 0, 'min': info.get('min', 1.) if info else 1.,
+                                  'max': info.get('max', 1.) if info else 1.}}
+        block = None
+        if reliability:
+            block = {key: info[key] for key in ('basis', 'regime', 'personas_with_evidence', 'samples', 'min', 'max')
+                     } | {'cutoff': request['cutoff'], 'half_life_days': HALF_LIFE_DAYS}
+        return weights, reliability, frozen, block
+
+    def _source(self, report, recorded):
+        if report.get('replay_source') == 'deterministic_baseline':
+            return 'deterministic_reference'
+        if recorded or report.get('replay_source') == 'recorded_offline':
+            return 'recorded'
+        return 'live_model' if self.swarm.live else 'injected_worker'
+
+    @staticmethod
+    def _branch(report, source, config):
+        vector = stress.branch_vector(report)
+        provenance = report.get('provenance') or {}
+        return stress.Branch(summary=stress.branch_summary(vector), vector=vector, source=source,
+                             replay_id=report.get('replay_id'), pack_sha=(report.get('pack') or {}).get('sha256', config.sha256),
+                             units=provenance.get('units'), signal=provenance.get('signal', provenance.get('signal_field')),
+                             cutoff=provenance.get('cutoff'), stream_id=provenance.get('stream_id'))
+
+    async def _compare_pack(self, request, pack, position, ledger, live_ok, cancelled, deadline, progress, incognito,
+                            session_id, downgrades, models):
+        config = self.swarm.load_pack(pack)
+        ids = sorted(agent.id for agent in config.agents)
+        regime = derive_regime(stress.scenario_rows(request), request['signal'])
+        weights, reliability, frozen, block = self._frozen_for(config, ids, request, regime, incognito)
+        recorded = request['replay_mode'] == 'recorded'
+        names = [(('baseline', None))] + [(shock['id'], shock) for shock in request['shocks']]
+        offset = position * len(names)
+
+        async def execute(mode):
+            records = {}
+            for index, (name, shock) in enumerate(names):
+                if cancelled():
+                    raise asyncio.CancelledError
+                rows = stress.scenario_rows(request, shock)
+                provenance = stress.branch_provenance(request, rows, shock, regime=regime, reliability=block)
+                text = stress.brief(request, rows, [] if shock is None else shock['changed_inputs'])
+                report = None
+                if mode == 'reference':
+                    frame = SimpleNamespace(structured_data=rows, question=text.split('\n', 1)[0], provenance=provenance,
+                                            as_of=request['cutoff'], incognito=incognito)
+                    report = reference_report(frame, config, weights, 'comparison fell back to the deterministic reference',
+                                              reliability, signal=request['signal'], seed=stress.reference_seed(request))
+                    try:
+                        report = ledger.record(report['request_key'], report)
+                    except (ValueError, sqlite3.Error):
+                        pass
+                else:
+                    remaining = deadline - time.monotonic()
+                    if not recorded and remaining <= 0:
+                        return None
+                    try:
+                        report = await self.swarm.run_pack(
+                            text, pack, ledger=ledger, run_seed=request['seed'], branch_id='baseline' if shock is None else 'shock:' + shock['id'],
+                            stream_id=stress.STREAM_ID, step_index=0, replay_mode='recorded' if recorded else 'live_seeded',
+                            incognito=incognito, credibility=weights, reliability=reliability, cancelled=cancelled,
+                            deadline_seconds=max(.01, min(BACKGROUND_SECONDS, remaining)), provenance=provenance,
+                            on_update=lambda state: publish(session_id, state))
+                    except asyncio.CancelledError:
+                        raise
+                    except LookupError:
+                        report = None                      # recorded mode: this branch was never recorded
+                    except (TimeoutError, OSError, ValueError, MemoryError, llm.OllamaError, sqlite3.Error):
+                        if not recorded:
+                            return None
+                        report = None
+                    if not recorded and (report is None or not report.get('replay_id') or not report.get('completed_agents')):
+                        return None
+                records[name] = None if report is None else (report, self._source(report, recorded))
+                progress(offset + index + 1, pack)
+            return records
+
+        downgraded = None
+        if self.swarm.live and not recorded and not live_ok:
+            records, downgraded = None, {'from': 'live_model', 'to': 'deterministic_reference', 'reason': 'local inference unavailable'}
+        else:
+            records = await execute('recorded' if recorded else 'live')
+            if records is None:
+                downgraded = {'from': 'live_model' if self.swarm.live else 'injected_worker', 'to': 'deterministic_reference',
+                              'reason': 'a branch was incomplete, over its deadline or unavailable'}
+        if records is None:
+            downgrades.append(dict(downgraded, pack=pack))
+            records = await execute('reference')
+        branches, sources = {}, set()
+        for name, record in records.items():
+            if record is None:
+                branches[name] = None
+                continue
+            report, source = record
+            models.add(report.get('model'))
+            sources.add(source)
+            branches[name] = self._branch(report, source, config)
+        return {'sha256': config.sha256, 'name': config.name, 'regime': regime, 'frozen': frozen, 'branches': branches,
+                'source': sorted(sources)[0] if len(sources) == 1 else 'mixed' if sources else 'recorded' if recorded else 'unavailable',
+                'downgraded': downgraded}
+
+    def compare(self, request, session_id, *, incognito=False, cancel=None, progress=None, deadline_seconds=COMPARISON_SECONDS):
+        """Run one validated comparison (see core.stress) and return ``(document, vectors)``.
+
+        Hypothetical by construction: nothing here writes live credibility evidence, resolves an outcome, touches a saved
+        chat or watch, or writes to the live graph or the live replay ledger. Branch traces go to the separate stress
+        ledger (RAM only in Incognito Mode) with ``provenance.hypothetical`` set, so the resolver refuses them. The
+        credibility store is only ever read (never created, never written) and not at all in Incognito Mode.
+        """
+        global _active_count
+        total = len(request['packs']) * (1 + len(request['shocks']))
+        epoch, disconnected = llm.cancellation_epoch(), STOPPING.get()
+
+        def cancelled():
+            return disconnected() or (cancel() if cancel is not None else llm.generation_cancelled(epoch))
+
+        def report_progress(done, pack):
+            events.emit(session_id, 'stage_update', stage='swarm', pack=pack)
+            if progress is not None:
+                progress(done, total, pack)
+        deadline = time.monotonic() + deadline_seconds
+        with _active_lock:
+            _active_count += 1
+            ACTIVE.set()
+        try:
+            with _ledger(':memory:' if incognito else self.stress_ledger_path) as ledger:
+                async def evaluate():
+                    live_ok = False
+                    if self.swarm.live and request['replay_mode'] != 'recorded':
+                        from models.runtime import runtime_snapshot
+                        live_ok = bool((await asyncio.to_thread(runtime_snapshot))['available'])
+                    packs, downgrades, models = {}, [], set()
+                    for position, pack in enumerate(request['packs']):
+                        if cancelled():
+                            raise asyncio.CancelledError
+                        packs[pack] = await self._compare_pack(request, pack, position, ledger, live_ok, cancelled, deadline,
+                                                               report_progress, incognito, session_id, downgrades, models)
+                    return stress.build_comparison(request, packs, {'downgrades': downgrades, 'models': sorted(models - {None})})
+                try:
+                    document, vectors = asyncio.run(evaluate())
+                except asyncio.CancelledError as error:
+                    raise llm.GenerationCancelled('Comparison interrupted') from error
+                if incognito:
+                    # The marker the exporter and every other boundary checks; it never enters the result digest.
+                    document['incognito'] = True
+                return document, vectors
         finally:
             with _active_lock:
                 _active_count -= 1

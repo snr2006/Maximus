@@ -18,10 +18,10 @@ context; each successful integration immediately updates the project architectur
 
 ## Current release — Maximus Core v1.0 Feature Complete
 
-**Verified December 4, 2026.** All **752 tests passed**, including the Phase 26 held-out evaluation suite, the Phase 27 benchmark, report-API and reliability-drawer suites, the Phase 28 watchlist, briefing and HUD suites, and the Phase 29 credibility-evolution and regime-diagnostics suites. The signed native client
+**Verified December 4, 2026.** All **805 tests passed**, including the Phase 26 held-out evaluation suite, the Phase 27 benchmark, report-API and reliability-drawer suites, the Phase 28 watchlist, briefing and HUD suites, the Phase 29 credibility-evolution and regime-diagnostics suites, and the Phase 30 stress-comparison, report-export and test-isolation suites. The signed native client
 is installed at `/Applications/Maximus.app`. The assistant and web LaunchAgents
-run silently, and local Ollama serves `qwen2.5:14b`. The browser HUD returned
-all 12 assets and passed dark and light layout checks at three viewport sizes.
+run silently, and local Ollama serves `qwen2.5:14b`. At the December 3 release check the
+browser HUD returned all 12 assets and passed dark and light layout checks at three viewport sizes.
 During an active 256-persona job, five private creator-identity queries took
 **0.19–0.74 ms** round trip. [Open the local HUD](http://127.0.0.1:8000).
 [Release verification and native performance measurements](docs/PROJECT_STATE.md#december-3-release-verification)
@@ -2660,6 +2660,172 @@ import check, and a headless-Chrome run of the drawer. All of it uses temporary 
 `:memory:` stores or injected clocks, and a guard fails any test that opens the real
 credibility store before SQLite can open it.
 
+## Phase 30: Multi-Pack Counterfactual Stress Testing and Executive Report Export
+
+Phase 30 answers one question: *if this operational baseline changed in this specific, hypothetical
+way, how would the finance, defense and supply-chain packs respond, and where do they disagree?*
+You define a baseline and one to four shocks in **MULTIVERSE MONITOR > Stress Test**, the three packs
+(each with its own 256 personas) answer the same question for the baseline and for every shock, and
+you inspect what changed inside each pack. **Nothing here is evidence.** A hypothetical run never
+becomes live credibility evidence, never resolves an outcome, never writes a saved chat, advances a
+watch or reaches the live graph, and every export says: *These are hypothetical scenario
+comparisons. Actual outcomes are unknown.*
+
+```
+baseline (frozen) ─┬─> pack 1 baseline ─> shock A ─> shock B ...   (one pack at a time, one branch at a time)
+                   ├─> pack 2 baseline ─> shock A ─> shock B ...
+                   └─> pack 3 baseline ─> shock A ─> shock B ...
+every branch of a pack: same 256 personas, same frozen weights and cutoff, same random draw per persona
+matrix: pack x scenario  ->  support-share change (pp), consensus flip, participation, personas changed
+export: the same immutable comparison -> report.md + report.html (explicit, deterministic, offline)
+```
+
+### A working example (HUD)
+
+1. Open a chat, then **Stress Test > Load sample**. The sample fills:
+
+   ```
+   baseline (oldest first, each row has a timestamp)
+     lead_time_days 4.0 4.2 4.1 4.4 4.3 4.5      unit_cost 100 101 100.5 102 101.5 102     capacity 900 910 905 900 895 900
+   units          {"lead_time_days": "days", "unit_cost": "USD", "capacity": "units_wk"}
+   headline metric lead_time_days        seed 7        execution: Live seeded        packs: all three
+   shock supplier-delay      lead_time_days  add             10       days      (4.5 -> 14.5 days)
+   shock procurement-cost    unit_cost       percent_change  15       percent   (102 -> 117.3 USD)
+   shock control             lead_time_days  add             0        days      (a no-op)
+   ```
+
+2. **Run comparison.** Progress reads `Branch n of 12` (3 packs x (1 baseline + 3 shocks)); **Cancel**
+   stops it between and during branches.
+3. Read the matrix (packs down, scenarios across; each cell shows the scenario support share and
+   the change in percentage points against that pack's own baseline). Press Enter on a cell for the
+   bounded detail: personas changed, position transitions (for example `oppose -> support: 31`) and
+   the first 64 changed personas. The panel also shows the cutoff, seed, execution source, the
+   changed inputs with their units, material disagreement between packs, and any missing data.
+4. **Export this comparison** writes `data/exports/export-<64 hex>/report.md` and `report.html`.
+   Exporting again keeps the same reference and the same bytes.
+
+The **control** shock proves the pairing: its baseline and scenario briefs are byte-identical, so
+every persona votes exactly as it did in the baseline and the change is `0.0 pp` with `0 of 256`
+personas changed.
+
+### Shock syntax and units
+
+A shock is data, never code. Each change names a metric from the baseline, an operation from a
+fixed allowlist, a number and a unit. Everything else is refused.
+
+| Operation | Unit you must give | Meaning |
+| --- | --- | --- |
+| `add` | the metric's own unit | `current + value` |
+| `set` | the metric's own unit | `value` |
+| `scale` | `ratio` (0 to 1000) | `current x value` (1.2 means 120% of the current value) |
+| `percent_change` | `percent` (-100 to 1000) | `current x (1 + value / 100)` (20 means +20%, **not** 20 percentage points) |
+
+`ratio` and `percent` are reserved and cannot be a baseline metric's unit. A bare `%`, a mismatched
+unit, an unknown metric, a duplicate shock id or metric, a non-finite number, a cutoff in the
+future, a baseline row after the cutoff, or a row carrying a target or outcome field is refused with
+a stable code (`ambiguous_percentage`, `incompatible_unit`, `unknown_metric`, `duplicate_id`,
+`future_evidence`, `invalid_request`, `too_large`, `invalid_operation`, `invalid_unit`). Changes apply
+to the latest observation only.
+
+**Limits.** 1 to 3 packs, 1 to 4 shocks, 1 to 4 changes per shock (one per metric), 1 to 24 baseline
+rows, 1 to 8 metrics, labels up to 80 characters, request up to 48 KiB, a result up to 512 KiB, 64
+changed personas per cell detail, eight pending jobs, two workers, a finished comparison readable for
+one hour (five minutes in Incognito Mode).
+
+### What the matrix means
+
+| Number | Definition |
+| --- | --- |
+| support share | weighted support votes / all weighted votes of the branch (support + oppose + uncertain) |
+| change (pp) | (scenario support share - baseline support share) x 100, always the support position |
+| consensus | the position with the most weighted votes; an exact tie reports `uncertain` (tied) |
+| flipped | the consensus position differs; **reversed** means support and oppose swapped |
+| personas changed | personas with a valid ballot on **both** sides whose position differs / personas with a valid ballot on both sides |
+| participation | personas with a valid, positively weighted ballot / 256 |
+
+An abstention is a valid `uncertain` ballot; a missing ballot (invalid or unavailable) is not a
+ballot and never counts as a vote or as a change. A cell where any ballot is missing is `partial`;
+a cell whose branch failed, carried no weight, or differs in pack version, units, signal, cutoff,
+ballot source or random stream is `failed` or `incomparable` and shows `n/a`, **never zero change**.
+Personas are matched by id **within a pack only**. Two packs *materially disagree* about a scenario
+when one flips and another does not, or when their changes differ by 10 percentage points or more.
+
+### Execution sources and deterministic replay
+
+Every comparison names where its ballots came from, and the branches of one pack never mix sources:
+`live_model` (the local model), `recorded` (replayed from the comparison ledger, nothing run),
+`injected_worker` (a test worker) and `deterministic_reference` (a seeded reference forecaster used
+when the local model is unavailable, too slow or incomplete; the downgrade is listed with its
+reason). The reference forecasts the headline metric from its own history only, so a shock to a
+*different* metric does not move it; live and injected-worker ballots see every changed input.
+
+The random draw of a persona is separate from the scenario: every branch of a pack shares one
+stream (`stress-v1`), so the only difference between two branches is the input. Identical request
+(cutoff, seed, packs, signal, units, baseline, shock ids, labels and changes) and the same ballot
+source give the same `comparison_id`, the same matrix and byte-identical files. Re-running a
+`live_seeded` comparison with `Recorded runs only` replays the stored branches; a branch that was
+never recorded is a failed cell. Branch traces go to a separate `data/stress_replay.db` (created
+by the first comparison, never by the HUD opening) with `provenance.hypothetical`; the resolver
+refuses them (`hypothetical`) even when their replay id is supplied directly.
+
+### Frozen inputs, Incognito and exports
+
+Per pack, the baseline, pack version, regime, legacy credibility scores, reliability multipliers (read
+read-only at the cutoff, so later resolutions never change a finished comparison), cutoff and
+simulation configuration are frozen before the first branch. In **Incognito Mode** a comparison
+runs entirely in RAM (no credibility store is read, no ledger is created) and **cannot be
+exported**: the web layer answers 403 before any daemon call, the daemon refuses it on the job's
+own privacy, and the exporter refuses it before any file system access. Leaving Incognito, changing
+chats or refreshing clears the panel and releases the private result.
+
+Exports reuse the existing exporter: deterministic Markdown and standalone offline HTML (no script,
+no external resource, locked-down content policy), user text escaped, published atomically inside
+`data/exports` and idempotent under concurrent identical requests. They exclude timings, job ids
+and absolute paths.
+
+### Measured on a fixture, and what that does not show
+
+An isolated run (two real processes, the daemon role and the web role, the actual HUD in headless
+Chrome, every store a temporary one) used an injected ballot worker, seed 7, three packs and four
+shocks: 3 baselines and 12 scenario branches, 15 unique traces of 256 personas, each pack's baseline
+executed once and reused. Finance under the *Lead time 40 days* shock moved from 67.6 % to 66.0 %
+support (-1.6 pp, no flip) with 124 of 256 matched personas changed; the no-op control read `0.0 pp`,
+`0 of 256`. Running the identical request twice and exporting each gave the same reference and
+byte-identical files (`report.md` sha256 `1f444ecf...`, `report.html` sha256 `5efd5f33...`). A second
+run through the real HTTP and daemon boundary with every pack forced to the reference forecaster
+labelled `deterministic_reference` for all three packs, listed three downgrades and moved support
+by -27.0, -26.6 and -27.0 pp for a +10 day delay, with the no-op still exactly zero. While the first
+comparison ran (about 4 s each), foreground `/health` answered 324 requests with a p95 of 1.96 ms
+(median 0.95 ms, max 3.29 ms); the daemon and web processes together peaked at 118.3 MiB RSS
+(daemon 50.2, web 68.1; the browser is not counted), and the installed assistant and web service sit at
+42.52 and 61.56 MiB. **These numbers describe a synthetic worker whose ballots are a hash of the
+brief; they say nothing about how the real model, real feeds or real outcomes behave, and a
+comparison with the local model (256 personas x 4 branches x 3 packs sharing two inference lanes)
+was not run.**
+
+### Verification
+
+The full silent run passed **805 tests in 211.9 seconds with no skips or warnings** (752 from
+Phase 29, 52 in `tests/test_stress.py` including the duplicate-timestamp regression, one desktop
+asset case). The new tests cover the request contract (ambiguous percentages, units, unknown
+metrics, duplicate ids, non-finite numbers, size, future evidence, reserved row fields, hostile
+text as data), a hand-calculated matrix (consensus reversal, ties, missing ballots, zero
+participation, incompatible units, a failed cell never read as zero), three packs with one
+baseline each and matched random draws, exact transformations, a no-op with zero divergence,
+frozen cutoff-correct weights that later resolutions cannot change, recorded replay, fallback,
+cancellation, bounded progress and queue, ownership and token/origin checks, 403 and 404 mapping,
+Incognito refusal before any I/O and RAM-only runs, the exporter (deterministic bytes, escaped
+labels, offline HTML, atomic and concurrent-safe publishing, confinement, refusal of malformed
+or tampered inputs), the resolver refusing a hypothetical trace even when it is planted in the live
+ledger, the web process importing no `core`, and a headless-Chrome test of the actual drawer that
+checks every displayed number against both exported files, stale-response rejection, mode and chat
+changes, Incognito and a phone layout. All of it uses temporary directories, `:memory:` stores or
+injected clocks. `tests/isolation.py` (installed in nine existing test modules and carried into
+child processes) points the reports, exports, graph and chat-database defaults at temporary
+equivalents and makes any SQLite open under the real `data/` directory raise; the earlier suite
+had read `data/graph_memory.db`, written scratch under `data/reports` and `data/exports` and opened
+the saved-chat database in two tests.
+
 ## End-to-end audit and local feed adapters
 
 `tests/test_e2e_full_audit.py` runs through unittest discovery. It needs macOS, the
@@ -2701,7 +2867,7 @@ and Fact Policy), Phase 18.5 (Deep System Stabilization & Error Patching), Phase
 Orchestrator Engine), Phase 21 (User-Space Sandboxed Agent Execution Mesh), Phase 22
 (on-demand feed ingestion and point-in-time local GraphRAG), Phase 23
 (Deterministic Backtesting & Replay Engine), Phase 24 (commercial core packaging), Phase 25 (adaptive resources, context compression
-and cinematic telemetry), Phase 26 (held-out evaluation and confidence calibration), Phase 27 (real-dataset benchmark CLI and HUD reliability drawer), Phase 28 (provenance-aware watchlists and threshold-triggered briefings), Phase 29 (leakage-safe credibility evolution and regime diagnostics), and Phase 12 (log rotation) are implemented, along with network/socket recovery and RAM-only
+and cinematic telemetry), Phase 26 (held-out evaluation and confidence calibration), Phase 27 (real-dataset benchmark CLI and HUD reliability drawer), Phase 28 (provenance-aware watchlists and threshold-triggered briefings), Phase 29 (leakage-safe credibility evolution and regime diagnostics), Phase 30 (multi-pack counterfactual stress testing and executive report export), and Phase 12 (log rotation) are implemented, along with network/socket recovery and RAM-only
 Incognito chats. **Maximus Core v1.0 is Feature Complete.** The default login
 services are strictly silent. Phase 14 pacing regressions and the master-volume lock
 remain in place for optional voice runs. Configurable saved-session retention and separate
@@ -2717,10 +2883,12 @@ The November 15 audit added on-demand finance and weather feeds with receipt-tim
 provenance and point-in-time multi-hop retrieval. Phase 26 adds held-out evaluation on
 versioned datasets with chronological, embargoed splits, frozen calibration maps and
 naive-baseline skill, and Phase 27 adds the benchmark CLI, report endpoints and HUD drawer. They are
-verified on synthetic fixtures only (752 tests). Phase 28 adds opt-in, approved local-file watches
+verified on synthetic fixtures only (805 tests). Phase 28 adds opt-in, approved local-file watches
 that turn a rule crossing into a replay-linked briefing. Phase 29 lets a decision's persona votes
 earn or lose a bounded reliability multiplier from outcomes you resolve explicitly, using only
-evidence accepted before the later decision's cutoff; Phase 30 is next. Running a real dataset
+evidence accepted before the later decision's cutoff. Phase 30 compares the three packs under
+hypothetical shocks and exports the comparison; its runs are labelled hypothetical and are never
+evidence. Phase 31 is next. Running a real dataset
 needs your own CSV/JSON, and a real feed has not yet been watched.
 Background services remain silent; optional
 voice still requires an explicit voice-mode launch. Native microphone/progress timing

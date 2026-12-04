@@ -6,17 +6,18 @@ from core.live_replay import digest, persona_seed
 from core.replay_agents import predict_batch
 
 
-def reference_report(envelope, configuration, weights, reason, reliability=None):
+def reference_report(envelope, configuration, weights, reason, reliability=None, *, signal=None, seed=None):
     rows = envelope.structured_data or []
     fields = sorted({key for row in rows for key, value in row.items()
                      if type(value) in (int, float) and math.isfinite(value) and abs(value) < 1e50})
     # Stable choice, disclosed in provenance; never infer an unknown target.
-    signal = next((key for key in ('value', 'price', 'demand', 'inventory') if key in fields),
-                  fields[0] if fields else 'value')
+    signal = signal if signal in fields else next((key for key in ('value', 'price', 'demand', 'inventory') if key in fields),
+                                                 fields[0] if fields else 'value')
     usable = [row for row in rows if type(row.get(signal)) in (int, float) and abs(row[signal]) < 1e50]
     view = dict(signal_field=signal, history=[{'features': row} for row in usable[:-1]],
                 observation=usable[-1] if usable else {}, graph={'nodes': []})
-    seed = int(digest([envelope.question, rows])[:8], 16)
+    # A paired comparison passes one seed so every branch shares its random draws; otherwise it follows the inputs.
+    seed = int(digest([envelope.question, rows])[:8], 16) if seed is None else seed
     personas = sorted(configuration.agents, key=lambda item: item.id)
     agents = [dict(strategy=agent.regression_strategy, window=agent.window,
                    confidence=min(.35, agent.confidence),

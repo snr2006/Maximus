@@ -256,6 +256,21 @@ class TextIpcServer:
                             answer = {'error': 'Invalid job request or unavailable dataset', 'status': 422}
                         connection.sendall(json.dumps(answer, allow_nan=False).encode())
                         return
+                    if isinstance(payload, dict) and str(payload.get('operation', '')).startswith('stress_'):
+                        from core.stress import StressError
+                        from core.swarm_jobs import handle_stress
+                        try:
+                            answer = handle_stress(payload)
+                        except PermissionError as error:
+                            answer = {'error': str(error), 'status': 403}
+                        except LookupError:
+                            answer = {'error': 'Unknown comparison for this session', 'status': 404}
+                        except StressError as error:
+                            answer = {'error': str(error), 'code': error.code, 'status': 422}
+                        except (ValueError, TypeError, OSError, KeyError, RecursionError):
+                            answer = {'error': 'Invalid comparison request', 'status': 422}
+                        connection.sendall(json.dumps(answer, allow_nan=False).encode())
+                        return
                     if isinstance(payload, dict) and str(payload.get('operation', '')).startswith('watch_'):
                         from core.watchlist import WatchError, handle_watch
                         try:

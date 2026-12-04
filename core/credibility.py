@@ -256,6 +256,9 @@ def eligibility(report):
     """Return (forecast_block, decision_us) for a verified canonical live trace, or raise ResolutionError."""
     if not isinstance(report, dict) or report.get('kind') != 'swarm_simulation' or report.get('incognito') is not False:
         raise ResolutionError('ineligible', 'Only normal-mode live pack decisions can be resolved')
+    if (report.get('provenance') or {}).get('hypothetical'):
+        # Phase 30 stress-test branches are what-if runs, never decisions; no real outcome exists to score them against.
+        raise ResolutionError('hypothetical', 'A hypothetical stress-test branch has no real outcome and cannot be resolved')
     if report.get('replay_source', 'live_seeded') != 'live_seeded' or str(report.get('model', '')).startswith('deterministic-reference'):
         raise ResolutionError('ineligible', 'A synthetic reference fallback never produces learning evidence')
     provenance = report.get('provenance') or {}

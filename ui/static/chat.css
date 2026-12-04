@@ -497,3 +497,50 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 .reliability-detail tr[data-evidence="none"] td { color: var(--subtle); }
 .reliability-replay { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .reliability-replay #reliability-replay-result { grid-column: 1 / -1; }
+
+/* Stress test drawer (Phase 30): a keyboard-reachable, text-only comparison matrix. */
+.stress-body { display: grid; gap: 10px; max-height: 560px; margin-top: 10px; overflow: auto; overscroll-behavior: contain; color: var(--text); font-size: 12px; }
+#stress-state { margin: 0; color: var(--subtle); font: 11px var(--mono); }
+#stress-state:empty { display: none; }
+.stress-drawer[data-panel="error"] #stress-state, #stress-state[data-kind="error"] { padding: 6px 8px; border-left: 2px dashed var(--danger-text); color: var(--text); }
+.stress-drawer[data-panel="result"] #stress-state, .stress-drawer[data-panel="cancelled"] #stress-state { padding: 6px 8px; border-left: 2px solid var(--accent); color: var(--text); }
+.stress-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 10px; margin: 0; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 6px; min-width: 0; }
+.stress-controls legend, .stress-packset legend { padding: 0 6px; color: var(--muted); font: 600 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.stress-controls label, .stress-shock label { display: grid; gap: 3px; color: var(--subtle); font: 10px var(--mono); min-width: 0; }
+.stress-controls .wide, .stress-packset, .stress-shocks, .stress-controls .stress-actions { grid-column: 1 / -1; }
+.stress-controls input[type="text"], .stress-controls select, .stress-controls textarea, .stress-shock input, .stress-shock select { max-width: 100%; padding: 5px 8px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface); color: var(--text); font: 11px var(--mono); }
+.stress-controls textarea { resize: vertical; min-height: 84px; }
+.stress-packset { display: block; margin: 0; padding: 4px 8px; border: 1px solid var(--line-soft); border-radius: 6px; min-width: 0; }
+.stress-packs { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.stress-pack { display: inline-flex !important; grid-auto-flow: column; align-items: center; gap: 6px; color: var(--text) !important; font: 11px var(--mono) !important; }
+.stress-shocks { display: grid; gap: 8px; }
+.stress-shock { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px 8px; align-items: end; padding: 6px 8px; border: 1px solid var(--line-soft); border-radius: 6px; }
+.stress-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.stress-actions button, .stress-remove { padding: 4px 10px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface); color: var(--text); font: 11px var(--mono); cursor: pointer; }
+.stress-actions button:hover:not(:disabled), .stress-remove:hover:not(:disabled) { background: var(--surface-hover); }
+.stress-actions button:disabled, .stress-remove:disabled { opacity: .5; cursor: not-allowed; }
+.stress-actions button[hidden] { display: none; }
+.stress-controls input:focus-visible, .stress-controls select:focus-visible, .stress-controls textarea:focus-visible, .stress-shock input:focus-visible, .stress-shock select:focus-visible,
+.stress-actions button:focus-visible, .stress-remove:focus-visible, .stress-cell:focus-visible, .stress-matrix:focus-visible, .stress-detail:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#stress-progress { color: var(--subtle); font: 10px var(--mono); }
+.stress-result { display: grid; gap: 10px; }
+.stress-matrix { overflow-x: auto; }
+.stress-table { width: 100%; border-collapse: collapse; font: 11px var(--mono); font-variant-numeric: tabular-nums; }
+.stress-table caption { padding: 4px 0; color: var(--muted); text-align: left; }
+.stress-table th, .stress-table td { padding: 3px 6px; border-bottom: 1px solid var(--line-soft); text-align: right; vertical-align: top; }
+.stress-table thead th { color: var(--subtle); font-weight: 400; }
+.stress-table thead th:first-child, .stress-table tbody th, .stress-table td:first-child { text-align: left; font-weight: 400; }
+.stress-cell { display: grid; gap: 1px; width: 100%; padding: 4px 6px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface); color: var(--text); font: 11px var(--mono); text-align: right; cursor: pointer; }
+.stress-cell:hover { background: var(--surface-hover); }
+.stress-cell[data-status="failed"], .stress-cell[data-status="incomparable"] { border-style: dashed; color: var(--danger-text); }
+.stress-cell[data-status="partial"] { border-style: dotted; }
+.stress-delta { color: var(--muted); }
+.stress-flip { color: var(--accent); font-size: 10px; text-transform: uppercase; letter-spacing: .04em; }
+.stress-note { margin: 0; color: var(--subtle); font-size: 11px; overflow-wrap: anywhere; }
+.stress-notice { margin: 0; padding: 8px 10px; border-left: 2px solid var(--accent); background: var(--surface); color: var(--text); }
+.stress-detail { display: grid; gap: 6px; max-height: 300px; overflow: auto; overscroll-behavior: contain; }
+.stress-detail:empty, .stress-export-result:empty { display: none; }
+.stress-detail h4 { margin: 0; font: 600 11px var(--mono); color: var(--muted); }
+.stress-detail p, .stress-export-result p { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .stress-shock { grid-template-columns: 1fr 1fr; } }
+@media (prefers-reduced-motion: reduce) { .stress-cell { transition: none; } }

@@ -278,6 +278,17 @@ class DeadlineTests(unittest.TestCase):
 from contextlib import contextmanager
 
 
+from tests import isolation
+
+
+def setUpModule():
+    isolation.module_setup('stability')
+
+
+def tearDownModule():
+    isolation.module_teardown('stability')
+
+
 @contextmanager
 def _socket_pair():
     left, right = socket.socketpair()

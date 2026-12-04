@@ -3,9 +3,117 @@
 > Project save state. Read this first at the start of every session; update it at the end
 > of every completed task (see `AGENTS.md` and `.cursor/rules/context-preservation.mdc`).
 
-**Last updated December 4, 2026 at 12:17:06 IST (UTC+05:30).**
+**Last updated December 4, 2026 at 13:17:12 IST (UTC+05:30).**
 
 ## Current Status
+
+### Phase 30 — Multi-Pack Counterfactual Stress Testing and Executive Report Export (December 4, 2026)
+
+Phase 30 lets the user define an operational baseline and one to four hypothetical shocks, compare how
+the `finance`, `defense` and `supply_chain` packs respond (each with its own 256 personas, one baseline
+per pack reused by that pack's scenarios), inspect what changed inside each pack, and explicitly export
+the same comparison as deterministic Markdown and standalone offline HTML. Every comparison is labelled
+hypothetical (the exact statement *These are hypothetical scenario comparisons. Actual outcomes are
+unknown.* is in the HUD and in both files) and is never evidence: it creates no live credibility
+evidence, resolves no outcome, writes no saved chat, advances no watch and touches neither the live
+graph nor the live replay ledger. Starting commit `2fe1869983191f1aaefd21aef95e670998263738`.
+
+**What is established.** The complete silent regression run passed **805/805 in 211.9 seconds, with 0
+skips and 0 warnings** (752 from Phase 29, 52 in the new `tests/test_stress.py`, one desktop asset
+case). The targeted run (credibility, export, desktop, web, incognito, sessions, watchlist, IPC and
+swarm-bridge modules with `tests.test_stress`) passed 295/295, `tests.test_backtest tests.test_swarm`
+48/48, the HUD render audit passed (60 frames per second, render-call p95 0.20 ms), 130 tracked
+Python files plus the four new ones compiled and `git diff --check` was clean. The new tests cover
+the request contract and its stable error codes, a hand-calculated matrix fixture (consensus
+reversal, ties, missing ballots, zero participation, incompatible units, failed cells shown as `n/a`
+and never as zero), the three-pack pipeline (one baseline per pack, 256 distinct persona slots,
+identical random draw per persona in every branch, exact transformations, a no-op with zero paired
+divergence), cutoff-correct frozen weights that later resolutions cannot change, recorded replay,
+fallback to the labelled reference, cancellation, progress, queue and TTL bounds, ownership, token
+and origin, the daemon status mapping, Incognito (RAM only, export refused at the web boundary, the
+daemon and the exporter before any I/O), the resolver refusing a hypothetical trace even when it is
+planted in the live ledger and supplied by id (library and command line), the exporter (identical
+bytes from independent runs, escaped labels, offline HTML, atomic and concurrent-safe publishing,
+confinement, no partial directory after a failure, malformed inputs refused before any I/O), the
+web process importing no `core`, the bundled-asset contract, and a headless-Chrome run of the actual
+drawer (keyboard, loading, cancel, stale responses across a mode change, Incognito, a new chat, a
+phone layout) that compares every displayed number with both exported files.
+
+**Design contracts.** Request: version 1, an owning session, a decision cutoff (not in the future), an
+integer seed, 1 to 24 baseline rows with a declared unit per metric, 1 to 3 packs, 1 to 4 named shocks of
+1 to 4 changes (one per metric), operations `add` and `set` (the metric's unit), `scale` (unit `ratio`, 0 to
+1000) and `percent_change` (unit `percent`, -100 to 1000; 20 means +20%, not 20 percentage points);
+`ratio` and `percent` are reserved, request at most 48 KiB, result at most 512 KiB, 64 changed personas
+per cell detail. A shock is data and applies to the latest observation only. Identity:
+`comparison_id` digests every material assumption and every label; each pack's branches share one random
+stream (`stress-v1`) while the scenario is the `branch_id`, so only the input differs (without a stream
+the Phase 28/29 seeds and replay IDs are unchanged); the brief carries no shock id or label, so a no-op
+shock reproduces the baseline's brief exactly. Cells: support share = weighted support votes / all
+weighted votes of the branch; change = (scenario - baseline) x 100 percentage points; consensus = the
+heaviest position, an exact tie reports `uncertain`; personas changed = valid on both sides and
+different / valid on both sides; participation = valid positively weighted ballots / 256; cell status
+`ok`, `partial` (a ballot missing), `incomparable` (pack version, units, signal, cutoff, source or
+stream differ) or `failed` (no number is claimed). Packs materially disagree when one flips and
+another does not, or their changes differ by 10 pp or more. Ballot sources: `live_model`, `recorded`,
+`injected_worker`, `deterministic_reference` (a pack never mixes sources; a fallback is listed with its
+reason). The reference forecasts the headline metric from its own history only, so a shock to another
+metric does not move it. Branch traces carry `provenance.hypothetical` and go to a separate
+`data/stress_replay.db` (`:memory:` in Incognito); the resolver refuses them (`hypothetical`).
+
+**Test isolation (scope adjustment).** Auditing the existing suite for real-store access (a guard on
+`sqlite3.connect`, then a process-level audit) found tests that read `data/graph_memory.db`, created
+and removed scratch directories under `data/reports` and `data/exports` (in-process and in child
+processes) and opened the saved-chat database in two tests, so `tests/isolation.py` and
+`tests/isolation_site/sitecustomize.py` now redirect those production defaults to temporary roots and
+refuse any SQLite open under the real `data/`. Guard-covered tests: the new `test_stress` and nine existing
+modules (`test_backtest`, `test_evaluation`, `test_real_benchmark`, `test_optimization`, `test_export_packs`,
+`test_e2e_full_audit`, `test_stability`, `test_swarm`, `test_swarm_replay_and_unified_hud`). Every other module is a
+normal test: the audit showed no real-store access in them, but nothing enforces that for them.
+The Phase 29 defect where an identical retry of a resolution reported the retry's clock instead of the
+stored acceptance time is fixed in `core/outcomes.py` and covered through the library and the CLI.
+
+**Deployment.** `scripts/install_desktop_app.sh` rebuilt and installed `/Applications/Maximus.app`
+(exit 0, strict deep ad-hoc verification valid on disk and satisfying its Designated Requirement;
+`~/Desktop/Maximus.app` resolves to it; the bundled `stress.js` and `chat.html` match the repository
+and the bundle carries no `core`) and both LaunchAgents were kickstarted in `gui/501`. The installed
+`--self-test` returned `ok` (exit 0). Both services report `running`, last exit 0, `MAXIMUS_SILENT=1`,
+`MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`; the assistant (PID 15070) used **42.52 MiB RSS** and the web service
+(PID 15078) **61.56 MiB**. `/tmp/maximus.sock` has mode `600`; `/` and `/health` returned 200.
+`data/agent_credibility.db`, `data/watchlist.db`, `data/live_replay.db` and `data/stress_replay.db` were
+checked by filesystem metadata only and do not exist; there were no zombies, leftover workers or test
+browsers. No comparison was run on the deployed daemon, so it has made no stress ledger.
+
+**Isolated end-to-end smoke.** Two real processes (daemon role, web role) with temporary stores and an
+injected ballot worker (execution source `injected_worker`), seed 7, three packs, shocks *supplier
+delay* (+10 days), *procurement cost* (+15 percent), *no-op control* and *lead time set to 40 days*:
+3 baseline executions and 12 scenario branches, 15 unique hypothetical traces, no live ledger or
+credibility store created. The actual HUD ran the comparison twice and exported it twice: the same
+reference `c7b6f3ed...` and byte-identical files (`report.md` sha256
+`1f444ecfd9bb95669308b6989d6edc1153a8e43bf7605d3f23dfd54a68fdd97b`, `report.html` sha256
+`5efd5f33adaf558a56c2c5c22f4c93050396c57aa61da8f0b1dbb20999632475`). Representative cell: finance
+under *lead time 40 days* 67.6% -> 66.0% support, -1.6 pp, 124 of 256 matched personas changed, no
+flip; every no-op control read 0.0 pp. A second run with every pack forced to the reference
+forecaster reported `deterministic_reference` with three downgrades, supplier delay -27.0 / -26.6 /
+-27.0 pp (defense, finance, supply chain) with 75 / 76 / 75 of 256 personas changed and the no-op
+still `0 of 256`. Foreground `/health` during the two 4 s comparisons: 324 samples, p95 **1.96 ms**
+(median 0.95, max 3.29, no non-200; Phase 29 recorded 3.61 ms). The isolated daemon and web
+processes together peaked at **118.3 MiB RSS** (daemon 50.2, web 68.1; sampled every 0.1 s; the
+headless browser is not counted); added to the installed assistant and web service that is 222.4
+MiB, against 194.25 MiB for the Phase 29 fixture. **These numbers describe a synthetic worker; they
+do not describe the real model, real feeds or real outcomes.**
+
+**Saved counts, unchanged.** The established read-only audit (`mode=ro`, no initializer, no chat
+contents read) reported **1 session, 0 messages and 1 fact** before the final test runs, immediately
+before deployment (13:14:53 IST), after deployment (13:15:56 IST) and after the smoke. The chat
+database's last file write is still 11:50:22 IST; its write-ahead log is empty (0 bytes) and moved only
+at the 13:15:56 restart, as in Phase 29. The earlier unguarded audit of the existing suite (before the
+isolation guard existed) opened the live chat database in two existing tests; no row changed. The
+historical discrepancy is preserved and still unexplained: Phase 28 recorded **2 sessions, 126 messages
+and 1 fact**, Phase 29 found **1 / 0 / 1**, and no Phase 30 command removed or restored anything.
+
+**Pending.** Run a comparison with the real local model on a real baseline (the live path is the same
+`run_pack` used by live decisions but its wall-clock cost for 3 packs x several branches was not
+measured here); resolve real outcomes on a real feed; confirm what removed the saved chat; Phase 31.
 
 ### Phase 29 — Leakage-Safe Credibility Evolution and Regime Diagnostics (December 4, 2026)
 
@@ -2552,6 +2660,42 @@ Known caveats:
 
 ## Architecture Changes
 
+### Phase 30: Multi-Pack Counterfactual Stress Testing and Executive Report Export (2026-12-04)
+
+- `core/stress.py` (new, daemon-only): the request contract (`normalize_request`, version 1, allowlisted
+  `add`/`set`/`scale`/`percent_change` with units, reserved `ratio`/`percent`, stable error codes, limits),
+  `apply_changes` and `scenario_rows`, `comparison_identity` (every material assumption and label),
+  `brief` (carries no shock id or label, so a no-op shock's brief equals the baseline's),
+  `branch_provenance` (`hypothetical: true`), `branch_vector`/`branch_summary`, `make_cell`,
+  `incompatibilities`, `disagreement`, `build_comparison` (the immutable document; no timings, job ids or
+  paths) and `cell_detail` (bounded to 64 personas).
+- `core/pipeline.py`: `ConversationalPipeline.compare` and `_compare_pack` run packs and branches one at a
+  time through the existing bounded background path, freeze credibility scores and reliability
+  multipliers per pack read-only at the cutoff (`_frozen_for`; never in Incognito), choose one ballot source
+  per pack (`live_model`, `recorded`, `injected_worker`, `deterministic_reference`, with the downgrade
+  recorded), honour cancellation between and during branches, and write branch traces only to a separate
+  ledger (`data/stress_replay.db`, `:memory:` in Incognito).
+- `core/swarm.py`: `run_pack(..., stream_id=None)` separates scenario identity (`branch_id`) from the
+  random stream; without `stream_id` every seed and replay id is unchanged. `core/swarm_baseline.py`:
+  `reference_report(..., signal=, seed=)`.
+- `core/credibility.py`: `eligibility` refuses a hypothetical trace with code `hypothetical`.
+  `core/outcomes.py`: an identical duplicate resolution now reports the stored acceptance time (Phase 29
+  defect).
+- `core/swarm_jobs.py`: comparison jobs (`submit_comparison`, `comparison`, `discard`, one-hour TTL,
+  five minutes in Incognito, progress `branches_done/branches_total/pack`) and `handle_stress` (submit,
+  status, result, cell, cancel, export; ownership from the job's stored session and privacy). `utils/ipc.py`:
+  `stress_*` dispatch with 403/404/409/422 mapping.
+- `app/web_ui.py` (no `core` import): `POST /api/stress/comparisons`, `GET .../{id}`, `.../{id}/result`,
+  `.../{id}/cells/{pack}/{scenario}`, `DELETE .../{id}` and `POST .../{id}/export` (403 for Incognito before
+  any daemon call). `ui/static/stress.js`, `ui/templates/chat.html`, `ui/static/chat.css`: the **Stress Test**
+  drawer. `app/desktop.py` self-test and `tests/check_e2e_deployed.py` check `static/stress.js`.
+- `utils/export.py`: `_stress_document` (kind `stress_comparison`) reuses the existing renderers; publishing
+  is now safe under concurrent identical requests.
+- Tests: `tests/test_stress.py` (52, including the duplicate-timestamp regression), `tests/test_stress_browser.js`,
+  `tests/test_desktop.py` (+1). `tests/isolation.py` and `tests/isolation_site/` redirect production default
+  roots (reports, exports, graph, chat DB) to temporary equivalents and refuse any SQLite open under the real
+  `data/`; nine existing modules install it.
+
 ### Phase 29: Leakage-Safe Credibility Evolution and Regime Diagnostics (2026-12-04)
 
 - `core/credibility.py` (rewritten around two separate scales): `credibility()` (0.5 neutral, backtest and
@@ -3103,7 +3247,7 @@ Capabilities are imported into isolated module versions in the daemon. Each requ
 
 - `features/text_stats.py` → `text_stats`; scope `local`; Incognito allowed; source SHA-256 `1007d8e3b7b9547219cecfa2bd4bd5089cfde8cb1a82886f48cdaf7e570c5f81`.
 
-Last successful integration: 2026-12-04T06:33:37+00:00
+Last successful integration: 2026-12-04T07:45:33+00:00
 <!-- MAXIMUS_DYNAMIC_FEATURES_END -->
 
 ### Versioned capability imports, context-safe watcher and neutral persona (2026-10-07)
@@ -3980,7 +4124,20 @@ Phase 2 (SQLite memory):
 
 ## Next Immediate Step
 
-**After Phase 29 (December 4): Phase 30 is next** (scope comes with its prompt). Phase 29 is
+**After Phase 30 (December 4): Phase 31 is next** (scope comes with its prompt). Phase 30 is verified on a
+synthetic fixture with an injected ballot worker and the labelled reference forecaster only: no
+comparison has been run with the real local model, no real outcome has been resolved and
+`data/agent_credibility.db` and `data/stress_replay.db` do not exist. To try it, open a chat and use MULTIVERSE
+MONITOR > Stress Test (Load sample, Run, Export); the first normal-mode comparison creates
+`data/stress_replay.db`. Measure a real-model comparison before relying on its wall-clock time. Also find out what
+removed the saved chat (see the Phase 29 status). Baseline for Phase 31: 805 tests, 211.9 s full run (zero skips
+or warnings), 52 Phase 30 tests, swarm and backtest suites 48/48, installed assistant 42.52 MiB and web 61.56 MiB RSS,
+both running with last exit 0 and silent flags 1/0/0, socket mode 600, `/` and `/health` 200, fixture foreground
+`/health` p95 1.96 ms, fixture combined peak RSS 118.3 MiB (isolated pair) or 222.4 MiB with the installed services,
+saved counts **1 session, 0 messages, 1 fact** (2/126/1 through Phase 28; cause of the change still unknown),
+`data/agent_credibility.db`, `data/watchlist.db` and `data/stress_replay.db` absent.
+
+**Earlier (after Phase 29):** Phase 30 was next. Phase 29 was
 verified on synthetic fixtures with an injected ballot worker only: no real outcome has been
 resolved and `data/agent_credibility.db` does not exist. To start collecting live evidence, give
 a decision a target (job-route `forecast` or a watch `horizon_seconds`), then resolve it with
@@ -4168,6 +4325,7 @@ MAXIMUS/                        # workspace root
 
 ## Milestones
 
+- [x] **Phase 30 — Multi-Pack Counterfactual Stress Testing & Executive Report Export** (805 tests; isolated fixture smoke only, no real-model comparison, outcome or feed; signed install, self-test and silent restart verified; saved counts unchanged at 1/0/1)
 - [x] **Phase 29 — Leakage-Safe Credibility Evolution & Regime Diagnostics** (752 tests; isolated fixture smoke only, no real outcome, feed or model run; signed install, self-test and silent restart verified; saved-chat count change under investigation)
 - [x] **Phase 28 — Provenance-Aware Watchlists & Threshold-Triggered Briefings** (670 tests; isolated fixture smoke only, no real feed or model run; signed install, self-test and silent restart verified). **Phase 29 is next.**
 - [x] **Phase 27 — Real-Dataset Benchmark CLI & HUD Reliability Drawer** (613 tests, synthetic fixtures only; run on a user-supplied dataset pending; signed install, self-test and silent restart verified).
@@ -4214,6 +4372,17 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
+- 2026-12-04 — Phase 30: multi-pack counterfactual stress testing (`core/stress.py`, `ConversationalPipeline.compare`,
+  `core/swarm_jobs.py` comparison jobs, `stress_*` IPC and `/api/stress/comparisons*` routes, a MULTIVERSE MONITOR >
+  Stress Test drawer). A validated, versioned request with allowlisted numeric shocks and units is run for
+  `finance`, `defense` and `supply_chain` (256 personas each, one baseline per pack, one random stream per pack,
+  frozen cutoff-correct weights, one ballot source per pack, sequential and cancellable) into a pack-by-scenario
+  matrix (support-share change in percentage points, consensus flip, participation, personas changed, material
+  disagreement, missing data never shown as zero). Runs are hypothetical: separate ledger, `provenance.hypothetical`,
+  refused by the resolver, nothing written to live evidence, chats, watches or the graph. The exporter renders the same
+  immutable comparison to deterministic Markdown and offline HTML (atomic, concurrent-safe, confined, never for
+  Incognito). Also: the Phase 29 duplicate-resolution timestamp fix and test isolation of the existing suite from real
+  stores. 805 tests; signed install, self-test and silent restart verified; fixture smoke only; saved counts 1/0/1.
 - 2026-12-04 — Phase 29: explicit, append-only outcome resolution (`scripts/resolve_outcome.py`,
   `core/outcomes.py`) scores each persona only against the target its own decision froze (job
   route `forecast` or a watch `horizon_seconds`), with point-in-time eligibility (acceptance at or

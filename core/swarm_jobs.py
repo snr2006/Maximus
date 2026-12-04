@@ -1,5 +1,6 @@
 """Bounded session-owned background simulations; private jobs exist only in RAM."""
 from collections import OrderedDict
+import json
 import threading
 import time
 import uuid
@@ -11,6 +12,8 @@ MAX_JOBS = 32
 MAX_PENDING = 8
 WORKERS = 2
 RESULT_TTL = 300.
+COMPARISON_TTL = 3600.          # a finished comparison stays readable (and exportable) for an hour
+PRIVATE_COMPARISON_TTL = 300.   # an Incognito comparison lives only in RAM and only briefly
 
 
 def validate_session(session_id, incognito):
@@ -34,7 +37,7 @@ class SwarmJobs:
     def _prune(self):
         now = time.monotonic()
         for key, job in list(self.jobs.items()):
-            if job['state'] in ('complete', 'cancelled', 'failed') and now-job['updated'] > RESULT_TTL:
+            if job['state'] in ('complete', 'cancelled', 'failed') and now-job['updated'] > job.get('ttl', RESULT_TTL):
                 del self.jobs[key]
 
     def submit(self, envelope, *, persist=True, on_done=None):
@@ -69,9 +72,70 @@ class SwarmJobs:
                 events.emit(envelope.session_id, 'swarm_job', job_id=key, state='queued')
             return self._public(self.jobs[key])
 
+    def submit_comparison(self, session_id, incognito, request):
+        """Queue a validated stress comparison through the same bounded admission as every background job.
+
+        ``request`` is the output of ``core.stress.normalize_request``. The job holds its result in RAM only; nothing
+        about a comparison is written to a saved chat, and an Incognito comparison never leaves memory.
+        """
+        validate_session(session_id, incognito)
+        total = len(request['packs']) * (1 + len(request['shocks']))
+        with self.lock:
+            self._prune()
+            if self.closed or sum(j['state'] in ('queued', 'running') for j in self.jobs.values()) >= MAX_PENDING:
+                raise ValueError('Background queue is full or stopping; try again shortly')
+            while len(self.jobs) >= MAX_JOBS:
+                completed = next((key for key, job in self.jobs.items() if job['state'] not in ('queued', 'running')), None)
+                if completed is None:
+                    raise ValueError('Background queue is full')
+                del self.jobs[completed]
+            key = uuid.uuid4().hex
+            self.jobs[key] = dict(id=key, kind='comparison', state='queued', session_id=session_id, incognito=incognito,
+                envelope=None, request=request, stop=threading.Event(), updated=time.monotonic(), response=None, report=None,
+                persist=False, on_done=None, progress={'branches_done': 0, 'branches_total': total, 'pack': None},
+                comparison=None, vectors=None, ttl=PRIVATE_COMPARISON_TTL if incognito else COMPARISON_TTL)
+            while len(self.workers) < min(WORKERS, sum(j['state'] in ('queued', 'running') for j in self.jobs.values())):
+                worker = threading.Thread(target=self._work, name='maximus-swarm-job', daemon=True)
+                self.workers.add(worker)
+                try:
+                    worker.start()
+                except RuntimeError:
+                    self.workers.discard(worker)
+                    del self.jobs[key]
+                    raise ValueError('Background worker unavailable') from None
+            return self._public(self.jobs[key])
+
+    def comparison(self, key, session_id, incognito=False):
+        """(public job, document, vectors) for a job this session owns. Ownership is by the stored session, never a flag."""
+        validate_session(session_id, incognito)
+        with self.lock:
+            self._prune()
+            job = self.jobs.get(key)
+            if job is None or job.get('kind') != 'comparison' or (job['session_id'], job['incognito']) != (session_id, incognito):
+                raise LookupError('Unknown comparison for this session')
+            return self._public(job), job['comparison'], job['vectors'], job['incognito']
+
+    def discard(self, key, session_id, incognito=False):
+        """Cancel a running comparison and release a finished one (its result leaves RAM at once)."""
+        validate_session(session_id, incognito)
+        with self.lock:
+            job = self.jobs.get(key)
+            if job is None or job.get('kind') != 'comparison' or (job['session_id'], job['incognito']) != (session_id, incognito):
+                raise LookupError('Unknown comparison for this session')
+            if job['state'] in ('queued', 'running'):
+                job['stop'].set()
+                if job['state'] == 'queued':
+                    job.update(state='cancelled', response='Comparison cancelled.', request=None, updated=time.monotonic())
+                return self._public(job)
+            self.jobs.pop(key, None)
+            return {'id': key, 'state': 'discarded', 'session_id': session_id, 'incognito': incognito, 'kind': 'comparison'}
+
     @staticmethod
     def _public(job, result=False):
         value = {key: job[key] for key in ('id', 'state', 'session_id', 'incognito')}
+        if job.get('kind') == 'comparison':
+            value.update(kind='comparison', progress=dict(job['progress']))
+            return value
         if result and job['state'] in ('complete', 'failed', 'cancelled'):
             value['response'] = job['response']
             if job['report']:
@@ -103,6 +167,9 @@ class SwarmJobs:
                         self.workers.discard(threading.current_thread())
                         return
                     job['state'] = 'running'
+                if job.get('kind') == 'comparison':
+                    self._work_comparison(job)
+                    continue
                 marker = events.JOB_ID.set(job['id'])
                 try:
                     from core.pipeline import ConversationalPipeline
@@ -149,6 +216,35 @@ class SwarmJobs:
             with self.lock:
                 self.workers.discard(threading.current_thread())
 
+    def _work_comparison(self, job):
+        marker = events.JOB_ID.set(job['id'])
+        try:
+            from core.pipeline import ConversationalPipeline
+            from models.llm import GenerationCancelled
+            flow = self.factory() if self.factory else ConversationalPipeline()
+
+            def progress(done, total, pack):
+                with self.lock:
+                    job['progress'] = {'branches_done': done, 'branches_total': total, 'pack': pack}
+            try:
+                document, vectors = flow.compare(job['request'], job['session_id'], incognito=job['incognito'],
+                                                 cancel=job['stop'].is_set, progress=progress)
+                if job['stop'].is_set():
+                    raise GenerationCancelled('Comparison cancelled')
+                with self.lock:
+                    job.update(state='complete', comparison=document, vectors=vectors, response='Comparison complete.')
+            except GenerationCancelled:
+                with self.lock:
+                    job.update(state='cancelled', response='Comparison cancelled.')
+            except Exception:
+                # Neither inputs nor private exception details reach logs or other sessions.
+                with self.lock:
+                    job.update(state='failed', response='The comparison could not be completed.')
+        finally:
+            with self.lock:
+                job.update(updated=time.monotonic(), request=None)
+            events.JOB_ID.reset(marker)
+
     def close(self, timeout=3.):
         with self.lock:
             self.closed = True
@@ -180,3 +276,63 @@ def handle_job(payload):
         raise ValueError('Unknown job operation')
     return JOBS.get(payload.get('job_id'), sid, private, result=operation == 'swarm_job_result',
                     cancel=operation == 'swarm_job_cancel')
+
+
+STRESS_OPERATIONS = ('stress_submit', 'stress_status', 'stress_result', 'stress_cell', 'stress_cancel', 'stress_export')
+
+
+def handle_stress(payload, *, export_root=None):
+    """The daemon side of every comparison operation: identical ownership and privacy rules on IPC and HTTP.
+
+    Ownership is enforced from the job's own stored session and privacy; nothing a caller supplies can widen it, so a
+    result id from another session is simply unknown and an omitted ``incognito`` flag cannot make a private result
+    exportable. Raises LookupError (404), PermissionError (403) or ValueError/StressError (422).
+    """
+    import time as _time
+    from core import stress
+    operation = payload.get('operation')
+    if operation not in STRESS_OPERATIONS:
+        raise ValueError('Unknown comparison operation')
+    sid, private = payload.get('session_id'), payload.get('incognito', False)
+    validate_session(sid, private)
+    if operation == 'stress_submit':
+        request = stress.normalize_request(payload.get('request'), now_us=_time.time_ns() // 1000)
+        return JOBS.submit_comparison(sid, private, request)
+    job_id = payload.get('job_id')
+    if not isinstance(job_id, str) or not 1 <= len(job_id) <= 64:
+        raise LookupError('Unknown comparison for this session')
+    if operation == 'stress_cancel':
+        return JOBS.discard(job_id, sid, private)
+    public, document, vectors, owner_private = JOBS.comparison(job_id, sid, private)
+    if operation == 'stress_status':
+        return public
+    if public['state'] != 'complete':
+        if operation == 'stress_result':
+            return public
+        return {'error': 'The comparison has not completed', 'status': 409}
+    if operation == 'stress_result':
+        return dict(public, comparison=json.loads(json.dumps(document)))
+    if operation == 'stress_cell':
+        pack, scenario = payload.get('pack'), payload.get('scenario')
+        if pack not in stress.PACKS or not isinstance(scenario, str):
+            raise LookupError('No result for that pack and scenario')
+        return stress.cell_detail(vectors, pack, scenario)
+    # stress_export: the job's own privacy decides, before any exporter, directory or file is touched.
+    if owner_private or private:
+        raise PermissionError('Incognito comparisons cannot be exported')
+    from utils import export
+    options = {} if export_root is None else {'output_dir': export_root}
+    paths = export.ExportEngine().export(json.loads(json.dumps(document)), title=stress_title(), formats=('md', 'html'), **options)
+    from core.ingestion import PROJECT_ROOT
+    from pathlib import Path
+    folder = Path(paths['md_path']).parent
+    try:
+        location = str(folder.relative_to(PROJECT_ROOT))
+    except ValueError:
+        location = folder.name
+    return {'id': job_id, 'state': 'exported', 'files': ['report.md', 'report.html'], 'location': location,
+            'reference': folder.name.removeprefix('export-')}
+
+
+def stress_title():
+    return 'Multi-Pack Counterfactual Stress Test'

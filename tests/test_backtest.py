@@ -25,6 +25,17 @@ from utils import ipc, processes
 from utils.sandbox import SandboxManager
 
 T1, T2, T3, T4 = (f'2020-01-0{day}T00:00:00Z' for day in range(1, 5))
+from tests import isolation
+
+
+def setUpModule():
+    isolation.module_setup('backtest')
+
+
+def tearDownModule():
+    isolation.module_teardown('backtest')
+
+
 FIXTURE = PROJECT_ROOT / 'tests' / 'fixtures' / 'backtest_synthetic.json'
 
 

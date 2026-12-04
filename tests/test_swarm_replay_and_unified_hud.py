@@ -10,6 +10,17 @@ from core.ingestion import PROJECT_ROOT, canonical
 from core.swarm import SwarmOrchestrator
 
 
+from tests import isolation
+
+
+def setUpModule():
+    isolation.module_setup('unified', chat=True)
+
+
+def tearDownModule():
+    isolation.module_teardown('unified')
+
+
 class LiveSwarmTests(unittest.IsolatedAsyncioTestCase):
     async def test_canonical_record_reopen_reexecute_and_malformed_ballot_weight(self):
         attempts = {}

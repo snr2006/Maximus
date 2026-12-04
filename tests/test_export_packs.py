@@ -21,6 +21,17 @@ from utils.sandbox import SandboxManager
 T1, T2, T3 = (f'2020-01-0{day}T00:00:00Z' for day in (1, 2, 3))
 
 
+from tests import isolation
+
+
+def setUpModule():
+    isolation.module_setup('exportpacks')
+
+
+def tearDownModule():
+    isolation.module_teardown('exportpacks')
+
+
 def replay_result():
     ticks = []
     for now, available, predicted, actual in [(T1,T2,10,12), (T2,T3,12,9)]:

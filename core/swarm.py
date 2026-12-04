@@ -187,17 +187,23 @@ class SwarmOrchestrator:
     async def run_pack(self, prompt, pack, *, on_update=lambda state: None,
                        cancelled=lambda: False, incognito=False, run_seed=0,
                        branch_id='baseline', step_index=0, replay_mode='live_seeded',
-                       ledger=None, credibility=None, deadline_seconds=None, provenance=None, reliability=None):
+                       ledger=None, credibility=None, deadline_seconds=None, provenance=None, reliability=None,
+                       stream_id=None):
         """Run one canonical pack ballot per persona, with an optional immutable baseline.
 
         ``credibility`` holds legacy 0..1 scores; ``reliability`` holds the separate live-evidence multipliers
         (neutral 1.0, bounded 0.5..1.5). Each is applied once: vote weight = score x multiplier x confidence.
+
+        ``branch_id`` names the scenario; ``stream_id`` names the random stream the persona seeds are drawn from and
+        defaults to ``branch_id`` (every existing caller, and every existing replay ID, is unchanged). A paired comparison
+        gives its branches different ``branch_id`` values and one shared ``stream_id`` so they use the same random draws.
         """
         if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 12000:
             raise ValueError('A simulation brief of 1–12000 characters is required')
         if (type(incognito) is not bool or type(run_seed) is not int or type(step_index) is not int
                 or not 0 <= run_seed < 2**63 or not 0 <= step_index <= 2**31-1 or not isinstance(branch_id, str)
                 or not 1 <= len(branch_id) <= 128 or replay_mode not in ('recorded', 'live_seeded')
+                or stream_id is not None and (not isinstance(stream_id, str) or not 1 <= len(stream_id) <= 128)
                 or incognito and ledger is not None and not ledger.private):
             raise ValueError('Invalid replay parameters or private ledger')
         if cancelled():
@@ -205,7 +211,7 @@ class SwarmOrchestrator:
         configuration = self.load_pack(pack)
         agents = sorted(configuration.agents, key=lambda agent: agent.id)
         tasks = [ballot_format.task(prompt, agent, configuration.instructions) for agent in agents]
-        seeds = [persona_seed(run_seed, branch_id, step_index, agent.id) for agent in agents]
+        seeds = [persona_seed(run_seed, branch_id if stream_id is None else stream_id, step_index, agent.id) for agent in agents]
         weights = [1. if credibility is None else credibility.get(a.id, .5) for a in agents]
         if any(type(w) not in (int, float) or not 0 <= w <= 1 for w in weights):
             raise ValueError('Invalid persona credibility')

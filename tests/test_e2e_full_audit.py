@@ -28,11 +28,23 @@ from core.replay_telemetry import validate as validate_replay
 from memory import db, memory_manager
 from models.local_config import configured_model
 from utils import ipc, memory, processes, tts
-from utils.export import ExportEngine, EXPORT_ROOT
+from utils import export as export_utils
+from utils.export import ExportEngine
 from utils.sandbox import SandboxManager
 from voice import stt
 
 T1, T2, T3, T4 = (f'2020-01-0{day}T00:00:00Z' for day in range(1, 5))
+from tests import isolation
+
+
+def setUpModule():
+    isolation.module_setup('e2eaudit')
+
+
+def tearDownModule():
+    isolation.module_teardown('e2eaudit')
+
+
 FIXTURE = PROJECT_ROOT / 'tests/fixtures/backtest_synthetic.json'
 
 
@@ -329,7 +341,7 @@ class FullStackAudit(unittest.TestCase):
             pack = swarm.SwarmOrchestrator.load_pack(name)
             self.assertEqual(len({a.id for a in pack.agents}), 256)
         path = self.root/'ipc.sock'
-        with listener(path), scratch(EXPORT_ROOT) as dest:
+        with listener(path), scratch(export_utils.EXPORT_ROOT) as dest:
             result, states = asyncio.run(exercise_pack(path, 'audit-pack-' + uuid.uuid4().hex, controlled=True))
             self.assertEqual(result['status'], 'complete')
             self.assertTrue(all('brief' not in state for state in states))
@@ -413,7 +425,7 @@ class FullStackAudit(unittest.TestCase):
 
     def test_real_nexus_workers_temporal_isolation_ledger_score_and_reports(self):
         path = self.root/'ipc.sock'
-        with listener(path), scratch(backtest.REPORT_ROOT) as reports, scratch(EXPORT_ROOT) as dest:
+        with listener(path), scratch(backtest.REPORT_ROOT) as reports, scratch(export_utils.EXPORT_ROOT) as dest:
             run, size, _ = asyncio.run(exercise_replay(path, self.root, Path(reports)))
             check_export(run,Path(dest))
             print(f'AUDIT graph_context_max_bytes={size} sandbox_forecasts=1280 telemetry=11/11', flush=True)

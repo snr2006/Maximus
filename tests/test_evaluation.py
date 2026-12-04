@@ -28,6 +28,17 @@ from core.evaluation import (apply_histogram_calibration, fit_conformal, fit_his
 from core.ingestion import PROJECT_ROOT, HistoricalRecord, project_path, timestamp
 from utils import export
 
+from tests import isolation
+
+
+def setUpModule():
+    isolation.module_setup('evaluation')
+
+
+def tearDownModule():
+    isolation.module_teardown('evaluation')
+
+
 FIXTURES = PROJECT_ROOT / 'tests' / 'fixtures'
 REGRESSION = FIXTURES / 'evaluation_synthetic_regression.csv'
 CLASSIFICATION = FIXTURES / 'evaluation_synthetic_classification.json'
@@ -407,7 +418,8 @@ class FullSwarmCommandLineTests(unittest.TestCase):
         cls.process = subprocess.run(
             [sys.executable, '-c', wrapper, str(usage), '--dataset', 'tests/fixtures/evaluation_synthetic_regression.csv',
              '--features', 'signal,aux', '--mode', 'regression', '--seed', '0', '--output-dir', str(cls.output)],
-            cwd=PROJECT_ROOT, env=dict(os.environ, **SILENT), capture_output=True, text=True, timeout=600)
+            cwd=PROJECT_ROOT, env=isolation.child_environment(isolation.module_root('evaluation'), dict(os.environ, **SILENT)),
+            capture_output=True, text=True, timeout=600)
         cls.usage = json.loads(usage.read_text()) if usage.exists() else None
         cls.after = sorted(name for name in os.listdir(backtest.REPORT_ROOT) if name != cls.output.name)
 

@@ -31,6 +31,17 @@ from utils import evaluation_reports, processes
 sys.path.insert(0, str(PROJECT_ROOT / 'scripts'))
 import run_real_benchmark as benchmark  # noqa: E402
 
+from tests import isolation
+
+
+def setUpModule():
+    isolation.module_setup('realbench')
+
+
+def tearDownModule():
+    isolation.module_teardown('realbench')
+
+
 SCRIPT = PROJECT_ROOT / 'scripts' / 'run_real_benchmark.py'
 REGRESSION = PROJECT_ROOT / 'tests' / 'fixtures' / 'evaluation_synthetic_regression.csv'
 CLASSIFICATION = PROJECT_ROOT / 'tests' / 'fixtures' / 'evaluation_synthetic_classification.json'
@@ -311,7 +322,7 @@ class FullBenchmarkTests(unittest.TestCase):
             os.chdir(previous)
         cls.first_stdout, cls.first_stderr = stdout.getvalue(), stderr.getvalue()
         # Run 2 as a child process from the same outside directory: same input and seed.
-        environment = dict(os.environ, **SILENT)
+        environment = isolation.child_environment(isolation.module_root('realbench'), dict(os.environ, **SILENT))
         cls.second_run = subprocess.run([sys.executable, str(SCRIPT), str(REGRESSION), *arguments,
                                          '--output-dir', str(cls.second)], cwd=cls._outside.name, env=environment,
                                         capture_output=True, text=True, timeout=600)
