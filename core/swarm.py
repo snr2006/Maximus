@@ -187,8 +187,12 @@ class SwarmOrchestrator:
     async def run_pack(self, prompt, pack, *, on_update=lambda state: None,
                        cancelled=lambda: False, incognito=False, run_seed=0,
                        branch_id='baseline', step_index=0, replay_mode='live_seeded',
-                       ledger=None, credibility=None, deadline_seconds=None, provenance=None):
-        """Run one canonical pack ballot per persona, with an optional immutable baseline."""
+                       ledger=None, credibility=None, deadline_seconds=None, provenance=None, reliability=None):
+        """Run one canonical pack ballot per persona, with an optional immutable baseline.
+
+        ``credibility`` holds legacy 0..1 scores; ``reliability`` holds the separate live-evidence multipliers
+        (neutral 1.0, bounded 0.5..1.5). Each is applied once: vote weight = score x multiplier x confidence.
+        """
         if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= 12000:
             raise ValueError('A simulation brief of 1–12000 characters is required')
         if (type(incognito) is not bool or type(run_seed) is not int or type(step_index) is not int
@@ -205,11 +209,20 @@ class SwarmOrchestrator:
         weights = [1. if credibility is None else credibility.get(a.id, .5) for a in agents]
         if any(type(w) not in (int, float) or not 0 <= w <= 1 for w in weights):
             raise ValueError('Invalid persona credibility')
+        multipliers = None
+        if reliability is not None:
+            from core.credibility import MULTIPLIER_CEILING, MULTIPLIER_FLOOR
+            multipliers = [reliability.get(a.id, 1.) for a in agents]
+            if any(type(m) not in (int, float) or not math.isfinite(m) or not MULTIPLIER_FLOOR <= m <= MULTIPLIER_CEILING
+                   for m in multipliers):
+                raise ValueError('Invalid persona reliability')
         from models.local_config import configured_model
         from models.runtime import runtime_snapshot, select_model
         primary = configured_model() if self.live else 'injected-worker'
         key = digest([configuration.sha256, prompt, seeds, weights, primary, tasks,
                       ballot_format.request('', primary, 0), ballot_format.REPAIR, incognito])
+        if multipliers is not None:
+            key = digest([key, 'reliability-v1', multipliers])
         if provenance is not None:
             key = digest([key, provenance])
         baseline = ledger.baseline(key) if ledger else None
@@ -275,9 +288,12 @@ class SwarmOrchestrator:
         for i, (agent, output) in enumerate(zip(agents, outputs)):
             row = {'id': agent.id, 'role': agent.role_label, 'focus': agent.focus,
                    'seed': seeds[i], 'input_digest': identities[i], 'attempt_digests': attempts[i], 'credibility_weight': weights[i], 'vote_weight': 0., 'assessment': None}
+            if multipliers is not None:
+                row['reliability_multiplier'] = multipliers[i]
             if output:
                 assessment = json.loads(output)
-                row.update(assessment=assessment, vote_weight=weights[i] * assessment['confidence'])
+                row.update(assessment=assessment, vote_weight=weights[i] * (1. if multipliers is None else multipliers[i])
+                           * assessment['confidence'])
                 ballots.append(row)
             else:
                 row['error'] = 'invalid_ballot' if i in invalid else 'unavailable'

@@ -31,6 +31,38 @@ class LiveReplayLedger:
             self.connection.close()
             raise
 
+    @classmethod
+    def open_readonly(cls, path):
+        """A non-creating, read-only view of an existing ledger, or None when none exists yet."""
+        path = project_path(path)
+        if not path.is_file():
+            return None
+        ledger = cls.__new__(cls)
+        ledger.private, ledger.lock = False, threading.RLock()
+        ledger.connection = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=2, check_same_thread=False)
+        try:
+            ledger.connection.execute('PRAGMA query_only=ON')
+            tables = {row[0] for row in ledger.connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            if 'live_traces' not in tables:
+                raise ValueError('Not a live replay ledger')
+        except BaseException:
+            ledger.connection.close()
+            raise
+        return ledger
+
+    def canonical_trace(self, replay_id):
+        """The verified decision trace. A comparison observation is not a decision and is never returned."""
+        with self.lock:
+            row = self.connection.execute('SELECT request_key,replay_id,checksum,report FROM live_traces WHERE replay_id=?',
+                                          (replay_id,)).fetchone()
+        if row is None:
+            raise LookupError('Unknown canonical live replay')
+        return self._verified(row[0], row[1:])
+
+    def is_comparison(self, replay_id):
+        with self.lock:
+            return self.connection.execute('SELECT 1 FROM live_observations WHERE replay_id=?', (replay_id,)).fetchone() is not None
+
     def verify(self, replay_id):
         with self.lock:
             row = self.connection.execute("""SELECT request_key,replay_id,checksum,report FROM live_traces

@@ -9,7 +9,7 @@ import threading
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Path as PathParam, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -107,6 +107,23 @@ class ContextMessage(BaseModel):
     content: str = Field(max_length=memory.MAX_PRIVATE_CONTEXT_CHARS)
 
 
+# Kept in step with core.credibility.REGIMES (a test enforces it); the web process never imports core.
+RegimeName = Literal['unknown', 'flat-calm', 'rising-calm', 'rising-volatile', 'falling-calm', 'falling-volatile',
+                     'ranging-calm', 'ranging-volatile']
+
+
+class ForecastInput(BaseModel):
+    """The target a decision fixes up front; an explicit later outcome is scored against it, nothing else."""
+    model_config = ConfigDict(extra='forbid')
+    metric: str = Field(min_length=1, max_length=32)
+    comparison: Literal['above', 'at_or_above', 'below', 'at_or_below']
+    threshold: float = Field(allow_inf_nan=False)
+    evaluate_at: str = Field(min_length=1, max_length=40)
+    window_seconds: int = Field(default=3600, strict=True, ge=0, le=2592000)
+    unit: str | None = Field(default=None, max_length=16)
+    regime: RegimeName | None = None
+
+
 class ChatInput(BaseModel):
     command: str = Field(min_length=1, max_length=16000)
     incognito: StrictBool = Field(default=False, description="Strict amnesia: no saved history or personal memory; RAM chat only.")
@@ -117,6 +134,7 @@ class ChatInput(BaseModel):
     as_of: str | None = Field(default=None, max_length=40)
     execution_mode: Literal['inline', 'background'] = 'inline'
     background_prediction: StrictBool | None = None
+    forecast: ForecastInput | None = None
 
     def prediction_mode(self):
         if self.background_prediction is None:
@@ -212,6 +230,8 @@ def chat(session_id: str, payload: ChatInput):
     command = payload.command.strip()
     if not command:
         raise HTTPException(422, "Enter a message first.")
+    if payload.forecast is not None:
+        raise HTTPException(422, 'Forecast targets are submitted with background prediction jobs, not chat messages.')
     with chat_slot():
         if payload.incognito:
             if not memory.is_incognito_session(session_id):
@@ -258,6 +278,8 @@ def _job_exchange(payload):
 def submit_swarm_job(payload: SessionChatInput):
     if payload.history:
         raise HTTPException(422, 'Background workers receive operational data only, not chat history')
+    if payload.forecast is not None and (payload.incognito or memory.is_incognito_session(payload.session_id)):
+        raise HTTPException(422, 'Forecast targets are not available in Incognito Mode')
     return _job_exchange(dict(payload.model_dump(exclude_none=True), operation='swarm_job_submit'))
 
 
@@ -330,6 +352,7 @@ class WatchInput(BaseModel):
     rule: WatchRuleInput
     label: str | None = Field(default=None, max_length=64)
     approved: StrictBool
+    horizon_seconds: int | None = Field(default=None, strict=True, ge=60, le=2592000)
 
 
 class WatchUpdate(BaseModel):
@@ -347,7 +370,9 @@ def create_watch(payload: WatchInput):
     if memory.is_incognito_session(payload.session_id):
         raise HTTPException(403, _WATCH_PRIVATE)
     _require_session(payload.session_id)
-    watch = payload.model_dump(exclude={'session_id'})
+    watch = payload.model_dump(exclude={'session_id'}, exclude_none=False)
+    if watch.get('horizon_seconds') is None:
+        watch.pop('horizon_seconds', None)
     return _job_exchange(dict(operation='watch_create', session_id=payload.session_id, watch=watch))
 
 
@@ -391,6 +416,40 @@ async def watchlist_events(session_id: str, request: Request, after: int = 0, in
     if await asyncio.to_thread(memory.get_session, session_id) is None:
         raise HTTPException(404, 'Chat session does not exist.')
     return _telemetry_stream(request, {'operation': 'watch_events', 'session_id': session_id, 'after': after})
+
+
+# -- Credibility diagnostics: read-only, session-scoped. The web process never imports `core`; the daemon answers.
+
+def _credibility_exchange(operation, session_id, incognito, **fields):
+    if not 1 <= len(session_id) <= 128:
+        raise HTTPException(422, 'Invalid session')
+    if incognito or memory.is_incognito_session(session_id):
+        # Decided before any session lookup, IPC call, store or cache access.
+        return {'private': True, 'state': 'private', 'personas': [], 'regimes': []}
+    _require_session(session_id)
+    return _job_exchange(dict(operation=operation, session_id=session_id,
+                              **{key: value for key, value in fields.items() if value is not None}))
+
+
+@app.get('/api/credibility/personas')
+def credibility_personas(session_id: str, pack: Literal['finance', 'defense', 'supply_chain'], incognito: bool = False,
+                         cutoff: str | None = Query(default=None, max_length=40), regime: RegimeName | None = None,
+                         sort: Literal['id', 'multiplier_desc', 'multiplier_asc', 'samples'] = 'id',
+                         limit: int = Query(default=50, ge=1, le=100), offset: int = Query(default=0, ge=0, le=256)):
+    return _credibility_exchange('credibility_personas', session_id, incognito, pack=pack, cutoff=cutoff, regime=regime,
+                                 sort=sort, limit=limit, offset=offset)
+
+
+@app.get('/api/credibility/personas/{persona_id}')
+def credibility_persona(session_id: str, pack: Literal['finance', 'defense', 'supply_chain'],
+                        persona_id: str = PathParam(pattern=r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$'),
+                        incognito: bool = False, cutoff: str | None = Query(default=None, max_length=40)):
+    return _credibility_exchange('credibility_persona', session_id, incognito, pack=pack, persona_id=persona_id, cutoff=cutoff)
+
+
+@app.get('/api/credibility/replays/{replay_id}')
+def credibility_replay(session_id: str, replay_id: str = PathParam(pattern=r'^[0-9a-f]{64}$'), incognito: bool = False):
+    return _credibility_exchange('credibility_replay', session_id, incognito, replay_id=replay_id)
 
 
 def _telemetry_stream(request, payload):

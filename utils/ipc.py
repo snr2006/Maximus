@@ -270,6 +270,16 @@ class TextIpcServer:
                             answer = {'error': 'Invalid watch request', 'status': 422}
                         connection.sendall(json.dumps(answer, allow_nan=False).encode())
                         return
+                    if isinstance(payload, dict) and str(payload.get('operation', '')).startswith('credibility_'):
+                        from core.outcomes import handle_credibility
+                        try:
+                            answer = handle_credibility(payload)
+                        except LookupError:
+                            answer = {'error': 'Unknown session, persona or replay', 'status': 404}
+                        except (ValueError, TypeError, OSError, KeyError, RecursionError):
+                            answer = {'error': 'Invalid credibility request', 'status': 422}
+                        connection.sendall(json.dumps(answer, allow_nan=False).encode())
+                        return
                     if isinstance(payload, dict) and payload.get('operation') in ('action_events', 'confirm_action'):
                         from core.events import snapshot, emit
                         from utils.dispatch_gate import DISPATCH_OWNER

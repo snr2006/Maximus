@@ -466,3 +466,34 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 .watch-preview { margin: 0; padding: 6px 8px; border-left: 2px solid var(--accent); color: var(--text); font: 11px var(--mono); overflow-wrap: anywhere; }
 .watch-approve { display: flex !important; align-items: center; gap: 8px; color: var(--text) !important; font-size: 11px !important; }
 .watch-form button { justify-self: start; }
+/* Persona Reliability drawer (Phase 29): same drawer chrome; evidence versus no evidence is told apart by text and border. */
+.reliability-body { display: grid; gap: 10px; max-height: 420px; margin-top: 10px; overflow: auto; overscroll-behavior: contain; color: var(--text); font-size: 12px; }
+#reliability-state { margin: 0; color: var(--subtle); font: 11px var(--mono); }
+#reliability-state:empty { display: none; }
+.reliability-drawer[data-panel="empty"] #reliability-state, .reliability-drawer[data-panel="private"] #reliability-state { padding: 6px 8px; border-left: 2px solid var(--accent); color: var(--text); }
+.reliability-drawer[data-panel="unavailable"] #reliability-state, .reliability-drawer[data-panel="error"] #reliability-state { padding: 6px 8px; border-left: 2px dashed var(--danger-text); color: var(--text); }
+.reliability-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 10px; margin: 0; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 6px; min-width: 0; }
+.reliability-controls legend { padding: 0 6px; color: var(--muted); font: 600 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.reliability-controls label, .reliability-replay label { display: grid; gap: 3px; color: var(--subtle); font: 10px var(--mono); min-width: 0; }
+.reliability-controls select, .reliability-controls input[type="text"], .reliability-replay input[type="text"] { max-width: 100%; padding: 5px 8px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface); color: var(--text); font: 11px var(--mono); }
+.reliability-controls button, .reliability-pager button, .reliability-replay button, .reliability-table th button { padding: 4px 10px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface); color: var(--text); font: 11px var(--mono); cursor: pointer; }
+.reliability-controls button:hover:not(:disabled), .reliability-pager button:hover:not(:disabled), .reliability-replay button:hover:not(:disabled) { background: var(--surface-hover); }
+.reliability-controls button:disabled, .reliability-pager button:disabled { opacity: .5; cursor: not-allowed; }
+.reliability-controls button, .reliability-replay button { align-self: end; justify-self: start; }
+.reliability-controls select:focus-visible, .reliability-controls input:focus-visible, .reliability-controls button:focus-visible, .reliability-pager button:focus-visible, .reliability-replay input:focus-visible, .reliability-replay button:focus-visible, .reliability-table th button:focus-visible, .reliability-drawer > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.reliability-table { width: 100%; border-collapse: collapse; font: 11px var(--mono); font-variant-numeric: tabular-nums; }
+.reliability-table caption { padding: 4px 0; color: var(--muted); text-align: left; }
+.reliability-table th, .reliability-table td, .reliability-detail th, .reliability-detail td { padding: 3px 6px; border-bottom: 1px solid var(--line-soft); text-align: right; }
+.reliability-table thead th, .reliability-detail thead th { color: var(--subtle); font-weight: 400; }
+.reliability-table thead th:first-child, .reliability-detail thead th:first-child { text-align: left; }
+.reliability-table tbody th, .reliability-detail tbody th { text-align: left; font-weight: 400; }
+.reliability-table th button { border-color: transparent; padding: 1px 4px; text-align: left; }
+.reliability-table tr[data-evidence="none"] td { color: var(--subtle); }
+.reliability-table tr[data-evidence="measured"] td:nth-child(3) { font-weight: 600; }
+.reliability-pager { display: flex; align-items: center; gap: 10px; color: var(--subtle); font: 10px var(--mono); }
+.reliability-detail { display: grid; gap: 6px; }
+.reliability-detail table { width: 100%; border-collapse: collapse; font: 11px var(--mono); font-variant-numeric: tabular-nums; }
+.reliability-detail caption { padding: 4px 0; color: var(--muted); text-align: left; }
+.reliability-detail tr[data-evidence="none"] td { color: var(--subtle); }
+.reliability-replay { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
+.reliability-replay #reliability-replay-result { grid-column: 1 / -1; }

@@ -6,7 +6,7 @@ from core.live_replay import digest, persona_seed
 from core.replay_agents import predict_batch
 
 
-def reference_report(envelope, configuration, weights, reason):
+def reference_report(envelope, configuration, weights, reason, reliability=None):
     rows = envelope.structured_data or []
     fields = sorted({key for row in rows for key, value in row.items()
                      if type(value) in (int, float) and math.isfinite(value) and abs(value) < 1e50})
@@ -25,11 +25,15 @@ def reference_report(envelope, configuration, weights, reason):
     for offset in range(0, 256, 16):
         forecasts.extend(predict_batch(view, agents[offset:offset+16]))
     credibility = [weights.get(agent.id, .5) for agent in personas]
-    eligible = [(forecast, weight) for forecast, weight in zip(forecasts, credibility) if weight > 0]
-    numeric = consensus([forecast for forecast, _ in eligible], 'regression', [weight for _, weight in eligible])
+    multipliers = None if reliability is None else [reliability.get(agent.id, 1.) for agent in personas]
+    chosen = [index for index, weight in enumerate(credibility) if weight > 0]
+    eligible = [(forecasts[index], credibility[index]) for index in chosen]
+    numeric = consensus([forecast for forecast, _ in eligible], 'regression', [weight for _, weight in eligible],
+                        None if multipliers is None else [multipliers[index] for index in chosen])
     results = []
-    for agent, predictor, forecast, weight in zip(personas, agents, forecasts, credibility):
+    for position_index, (agent, predictor, forecast, weight) in enumerate(zip(personas, agents, forecasts, credibility)):
         value, confidence = forecast
+        multiplier = 1. if multipliers is None else multipliers[position_index]
         position = 'uncertain'
         if value is not None and not math.isclose(value, usable[-1][signal], abs_tol=1e-12):
             position = 'support' if value > usable[-1][signal] else 'oppose'
@@ -37,8 +41,9 @@ def reference_report(envelope, configuration, weights, reason):
                    if value is not None else 'Insufficient numeric observations; no prediction is justified.')
         results.append(dict(id=agent.id, role=agent.role_label, focus=agent.focus, seed=predictor['seed'],
             input_digest=digest([view, predictor]), attempt_digests=[], credibility_weight=weight,
-            vote_weight=weight*confidence, prediction=value,
-            assessment=dict(position=position, confidence=confidence, summary=summary, risks=[])))
+            vote_weight=weight*multiplier*confidence, prediction=value,
+            assessment=dict(position=position, confidence=confidence, summary=summary, risks=[]),
+            **({} if multipliers is None else {'reliability_multiplier': multiplier})))
     votes = {position: math.fsum(row['vote_weight'] for row in results if row['assessment']['position'] == position)
              for position in ('support', 'oppose', 'uncertain')}
     total = math.fsum(votes.values())
@@ -50,7 +55,8 @@ def reference_report(envelope, configuration, weights, reason):
     provenance = dict(envelope.provenance, cutoff=envelope.as_of, signal_field=signal,
                       predictor='reference-v2', reason=reason, input_digest=digest([envelope.question, rows]),
                       confidence_note='Reference confidence is not measured forecast accuracy')
-    key = digest([configuration.sha256, provenance, agents, credibility, envelope.incognito])
+    key = digest([configuration.sha256, provenance, agents, credibility, envelope.incognito]
+                 + ([] if multipliers is None else ['reliability-v1', multipliers]))
     return dict(schema_version=1, kind='swarm_simulation', status='complete', pack=configuration.metadata(),
         incognito=envelope.incognito, brief=envelope.question[:2400], model='deterministic-reference-v2',
         model_digest=digest('reference-v2'), replay_source='deterministic_baseline', request_key=key,

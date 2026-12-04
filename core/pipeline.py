@@ -11,8 +11,9 @@ from pathlib import Path
 
 from utils.ipc import PACK_TIMEOUT, select_pack
 from core import events
-from core.credibility import CREDIBILITY_PATH, CredibilityStore
-from core.ingestion import PROJECT_ROOT, canonical
+from core.credibility import (CREDIBILITY_PATH, HALF_LIFE_DAYS, CredibilityStore, derive_regime, forecast_line,
+                              normalize_forecast)
+from core.ingestion import PROJECT_ROOT, canonical, timestamp
 from core.live_replay import LiveReplayLedger, digest
 from core.swarm import SwarmOrchestrator, publish
 from core.data_envelope import MaximusDataEnvelope
@@ -61,6 +62,41 @@ class ConversationalPipeline:
         self.synthesis = synthesis or llm.query_ollama
         self._default_synthesis = synthesis is None
 
+    def _frozen_inputs(self, envelope, config):
+        """What a decision freezes: legacy scores, live reliability multipliers, regime and forecast target.
+
+        Reads are strictly read-only and never create the credibility store. With no store, no live evidence and
+        no forecast target the result is empty and the replay is exactly what it was before Phase 29.
+        """
+        cutoff_us = timestamp(envelope.as_of)[1]
+        decided_at, decided_us = timestamp(envelope.received_at)
+        # The target must lie after the moment the decision was really made, not merely after a (possibly backdated) cutoff.
+        target = normalize_forecast(envelope.forecast, max(cutoff_us, decided_us)) if envelope.forecast else None
+        regime = (target or {}).get('regime') or derive_regime(envelope.structured_data, (target or {}).get('metric'))
+        weights, reliability, info = {}, None, None
+        if not envelope.incognito and self.credibility_path and Path(self.credibility_path).is_file():
+            store = None
+            try:
+                store = CredibilityStore.open_readonly(self.credibility_path)
+                if store is not None:
+                    weights = store.pack_weights(config.sha256, cutoff_us)
+                    multipliers, info = store.live_multipliers(config.sha256, [agent.id for agent in config.agents],
+                                                               cutoff_us, regime)
+                    reliability = multipliers or None
+            except (sqlite3.Error, OSError, ValueError):
+                weights, reliability, info = {}, None, None
+            finally:
+                if store is not None:
+                    store.close()
+        provenance = {}
+        if target is not None and not envelope.incognito:
+            provenance['forecast'] = {'target': target, 'regime': regime, 'cutoff': envelope.as_of, 'decided_at': decided_at}
+        if reliability:
+            provenance['reliability'] = {key: info[key] for key in ('basis', 'regime', 'personas_with_evidence', 'samples', 'min', 'max')
+                                         } | {'cutoff': envelope.as_of, 'half_life_days': HALF_LIFE_DAYS}
+        forecast = provenance.get('forecast')
+        return weights, reliability, {'forecast': forecast, 'regime': regime, 'provenance': provenance}
+
     def _evidence(self, envelope):
         if envelope.incognito:
             if not envelope.structured_data:
@@ -108,18 +144,9 @@ class ConversationalPipeline:
                 brief += '\nOperational observations:\n' + envelope.snapshot()
             stage('swarm', pack=pack)
             config = self.swarm.load_pack(pack)
-            weights = {}
-            if not incognito and self.credibility_path and Path(self.credibility_path).is_file():
-                store = None
-                try:
-                    store = CredibilityStore(self.credibility_path)
-                    from core.ingestion import timestamp
-                    weights = store.pack_weights(config.sha256, timestamp(envelope.as_of)[1])
-                except (sqlite3.Error, OSError):
-                    weights = {}
-                finally:
-                    if store is not None:
-                        store.close()
+            weights, reliability, frozen = self._frozen_inputs(envelope, config)
+            if frozen['forecast']:
+                brief += '\n' + forecast_line(frozen['forecast']['target'])
             with ExitStack() as resources:
                 ledger = resources.enter_context(_ledger(':memory:' if incognito else self.ledger_path))
                 admitted = envelope.execution_mode == 'background' or _inline_slots.acquire(blocking=False)
@@ -135,11 +162,12 @@ class ConversationalPipeline:
                                     raise ConnectionError('Local inference is offline')
                             return await self.swarm.run_pack(brief, pack, ledger=ledger,
                                 run_seed=int(digest(text)[:8], 16), branch_id=digest(session_id)[:32],
-                                incognito=incognito, credibility=weights, cancelled=cancelled,
+                                incognito=incognito, credibility=weights, reliability=reliability, cancelled=cancelled,
                                 deadline_seconds=remaining,
                                 provenance=dict(envelope.provenance, cutoff=envelope.as_of,
                                     source=envelope.provenance.get('source', 'supplied prompt and operational graph'),
-                                    graph_digest=digest(evidence), input_digest=digest([text,envelope.structured_data])),
+                                    graph_digest=digest(evidence), input_digest=digest([text,envelope.structured_data]),
+                                    **frozen['provenance']),
                                 on_update=lambda state: publish(session_id, state))
                     result = asyncio.run(evaluate())
                 except asyncio.CancelledError as error:
@@ -151,7 +179,8 @@ class ConversationalPipeline:
                         _inline_slots.release()
                 check()
                 if not result.get('replay_id') or result.get('completed_agents') != 256:
-                    result = reference_report(envelope, config, weights, 'live inference unavailable, incomplete or over deadline')
+                    result = reference_report(envelope, config, weights, 'live inference unavailable, incomplete or over deadline',
+                                              reliability)
                     if ledger.private and not incognito:
                         result['ephemeral_trace'] = True
                     try:

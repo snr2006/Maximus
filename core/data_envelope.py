@@ -30,10 +30,11 @@ class MaximusDataEnvelope:
     received_at: str = ''
     provenance: dict = field(default_factory=dict)
     question: str = ''
+    forecast: dict | None = None  # Target fixed at decision time; lets a later explicit outcome score the ballots
 
     @classmethod
     def create(cls, text, session_id, *, incognito=False, modality='text', structured_data=None,
-               source_path=None, provider=None, as_of=None, execution_mode='inline'):
+               source_path=None, provider=None, as_of=None, execution_mode='inline', forecast=None):
         from utils.ipc import select_pack
         if (not isinstance(text, str) or not 1 <= len(text.strip()) <= 16000
                 or not isinstance(session_id, str) or not 1 <= len(session_id) <= 128
@@ -82,9 +83,16 @@ class MaximusDataEnvelope:
             execution_mode = 'background'
         if not pack:
             execution_mode = 'inline'
+        if forecast is not None:
+            from core.credibility import normalize_forecast
+            if incognito:
+                raise ValueError('Forecast targets are not available in Incognito Mode')
+            if not pack:
+                raise ValueError('A forecast target needs an industry pack prediction')
+            forecast = normalize_forecast(forecast, max(cutoff_us, now_us))   # a target cannot predate the moment it was set
         return cls(session_id, incognito, modality, text.strip(), rows, '',
                    'hybrid' if has_data else 'predictive_swarm' if pack else 'direct_task',
-                   pack, execution_mode, cutoff, received, provenance, question)
+                   pack, execution_mode, cutoff, received, provenance, question, forecast)
 
     def ingest(self, manager):
         """Async writes have an immediate overlay. Private callers pass no manager."""

@@ -18,7 +18,7 @@ context; each successful integration immediately updates the project architectur
 
 ## Current release — Maximus Core v1.0 Feature Complete
 
-**Verified December 4, 2026.** All **670 tests passed**, including the Phase 26 held-out evaluation suite, the Phase 27 benchmark, report-API and reliability-drawer suites, and the Phase 28 watchlist, briefing and HUD suites. The signed native client
+**Verified December 4, 2026.** All **752 tests passed**, including the Phase 26 held-out evaluation suite, the Phase 27 benchmark, report-API and reliability-drawer suites, the Phase 28 watchlist, briefing and HUD suites, and the Phase 29 credibility-evolution and regime-diagnostics suites. The signed native client
 is installed at `/Applications/Maximus.app`. The assistant and web LaunchAgents
 run silently, and local Ollama serves `qwen2.5:14b`. The browser HUD returned
 all 12 assets and passed dark and light layout checks at three viewport sizes.
@@ -2393,6 +2393,273 @@ share two inference lanes, so a real run is much slower and may fall back to the
 baseline. **These figures describe a synthetic fixture and say nothing about real feeds or
 forecast accuracy.**
 
+## Phase 29: Leakage-Safe Credibility Evolution and Regime Diagnostics
+
+Phase 29 lets a live decision earn (or lose) credibility from a **real outcome that you resolve
+explicitly**, and lets the next decision use only what the system knew when it was made. Nothing
+is inferred: a persona is scored only against the forecast target that its own decision froze at
+decision time, using an outcome you supply. **A fresh installation has no credibility store; it is
+created by the first successful resolution and never by a read, the HUD, or a decision.**
+
+```
+decision with a frozen target (job route `forecast` or a watch `horizon_seconds`)
+  -> immutable replay (target, regime and decision time in the hash-protected provenance)
+  -> you resolve it:  scripts/resolve_outcome.py resolve ...   (append-only, one transaction)
+  -> per-persona hit/miss evidence (live tables, separate from backtest evidence)
+  -> later decisions: reliability multiplier from evidence accepted at or before their cutoff
+  -> read-only diagnostics: /api/credibility/* and MULTIVERSE MONITOR > Persona Reliability
+```
+
+### Two scales, kept apart
+
+* **Legacy credibility score**: 0 to 1, **0.5 is neutral** (no backtest evidence). It comes only
+  from backtests and held-out evaluations (`agent_evidence`) and is unchanged.
+* **Reliability multiplier**: **0.5 to 1.5, 1.0 is neutral**. It comes only from outcomes you
+  resolved on live decisions (`live_evidence`). No evidence means exactly 1.0 and the replay is
+  byte-identical to a Phase 28 replay. A *measured* neutral (a persona that is right half the
+  time) also shows 1.0, but diagnostics label it `measured`, never `none`.
+
+A persona's vote is `credibility score x reliability multiplier x confidence`, applied once. The
+backtest consensus still rejects weights above 1.0; the multiplier is validated separately.
+
+### The weight formula and defaults
+
+```
+age      = decision cutoff - outcome observed_at            (microsecond integers)
+w        = 0.5 ** (age / 90 days)                           exponential decay toward neutral
+shrunk   = (sum(w * hit) + 10 * 0.5) / (sum(w) + 10)        10 neutral pseudo-observations
+multiplier = clamp(0.5 + shrunk, 0.5, 1.5)
+```
+
+A regime estimate is **pooled toward the persona's own rate** (5 pseudo-observations at that
+rate), so a regime's samples are never counted on top of the persona-wide ones. A regime with no
+evidence uses the persona-wide value and reports `evidence: none`. Evidence older than 8
+half-lives is not read; at most 100,000 rows are read per decision (about 0.22 s at that cap).
+Constants live in `core/credibility.py`.
+
+### What a decision freezes, and what can be scored
+
+A decision is scorable only if it **fixed its target when it was made**. Two ways to do that:
+
+* **Job route** (`POST /api/swarm/jobs`): add a `forecast` object (background predictions only;
+  chat messages reject it with 422, and it is refused in Incognito Mode).
+* **Watches**: an optional `horizon_seconds` (60 to 2,592,000) on a `cross_up` or `cross_down`
+  watch. The decision then forecasts that the crossing *still holds* at the horizon
+  (`at_or_above` the level for `cross_up`, `at_or_below` for `cross_down`).
+
+```json
+{"metric": "price", "comparison": "at_or_above", "threshold": 100,
+ "evaluate_at": "2026-12-05T09:00:00Z", "window_seconds": 3600, "unit": "USD", "regime": "rising-calm"}
+```
+
+| Field | Rule |
+| --- | --- |
+| `metric` | letter first, up to 32 letters, digits or underscores |
+| `comparison` | `above`, `at_or_above`, `below`, `at_or_below` |
+| `threshold` | finite number |
+| `evaluate_at` | ISO-8601 with timezone, after the decision and within 366 days |
+| `window_seconds` | 0 to 2,592,000 (default 3600): how long after `evaluate_at` an outcome may be observed |
+| `unit`, `regime` | optional; `regime` must be one of the labels below, otherwise it is derived |
+
+The target and the regime are written into the **hash-protected provenance of the replay**, so
+they cannot be changed afterwards, and every persona sees the target in its brief
+(*"Answer support for yes, oppose for no, uncertain to abstain"*). Scoring is directional: a
+persona that voted `support` is right if the outcome satisfies the target, `oppose` is right if
+it does not. **`uncertain`, unavailable and invalid ballots are skipped, never scored as
+misses**, and consensus agreement creates no evidence by itself.
+
+Never scored: fallback `deterministic_baseline` replays, counterfactual targets, Incognito
+decisions, comparison observations, corrupt or unverifiable traces, and any older replay that
+never fixed a target (those stay in the ledger untouched and show as **unscorable**).
+
+**Regimes** are a bounded label computed from the decision's own observations (the last eight
+at or before the cutoff): `unknown`, `flat-calm`, `rising-calm`, `rising-volatile`,
+`falling-calm`, `falling-volatile`, `ranging-calm`, `ranging-volatile`. `unknown` is valid
+(fewer than three numeric observations). The label never depends on the later result.
+
+### Resolving an outcome
+
+```bash
+.venv/bin/python scripts/resolve_outcome.py resolve REPLAY_ID \
+  --metric price --value 104.2 \
+  --observed-at 2026-12-05T09:00:30Z --available-at 2026-12-05T09:01:10Z \
+  --source close-feed [--unit USD] [--evidence-sha256 HEX64]
+.venv/bin/python scripts/resolve_outcome.py status REPLAY_ID
+```
+
+`REPLAY_ID` is the 64-character ID at the end of the prediction reply (or on a watch
+briefing). Required fields: `--metric` (must equal the target's), `--value`, `--observed-at`
+(when the value was observed), `--available-at` (when it became knowable) and `--source` (a
+short label, not a path or URL). Timestamps need a timezone. Output is one line of JSON with
+no raw payloads. Exit status: `0` recorded, duplicate or status; `2` rejected; `3` conflict;
+`1` unexpected. `--ledger` and `--credibility` point at relocated stores inside the project;
+a rejected request never creates the credibility store.
+
+**Eligibility rules** (all in integer microseconds, checked before anything is written):
+
+| Rule | Outcome |
+| --- | --- |
+| the decision's time is `max(cutoff, real time it was made)` and must not be after acceptance | `order` |
+| `observed_at` is **strictly after** the decision (a decision never consumes its own outcome) | `order` |
+| `observed_at <= available_at` | `order` |
+| `available_at <= accepted` (a future-dated outcome is rejected) | `future_dated` |
+| `observed_at` lies in `[evaluate_at, evaluate_at + window_seconds]` | `order` |
+| metric and unit match the target | `incompatible` |
+| finite value, valid timestamps and a short source label | `invalid_outcome` |
+
+Acceptance time is the real clock when you resolve. A later decision uses a resolution only if
+`accepted <= its cutoff` (**inclusive**), so a late import never changes what a replay says it
+knew, and evidence observed but not yet accepted is invisible until it is accepted.
+
+**Retries and conflicts.** A resolution is one atomic transaction (the resolution and every
+persona's evidence together; nothing is held across inference). Repeating the same outcome is
+`duplicate` and changes nothing. A *different* outcome for the same decision is a `conflict`
+(exit 3): the accepted one is never overwritten. Concurrent duplicates record exactly once.
+A resolution is append-only; the replay itself is never modified.
+
+### Diagnostics (read-only)
+
+All three routes need the page token (`X-Maximus-Token`), a saved chat's `session_id`, and answer
+`{"private": true, ...}` with no store access at all for Incognito (`incognito=true` or an
+Incognito session). An unknown session is 404, bad parameters are 422. They never create a
+file: with no credibility store they report `evidence: none` for every persona.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/credibility/personas?session_id&pack&cutoff&regime&sort&limit&offset` | one page of a pack's personas |
+| `GET /api/credibility/personas/{persona_id}?session_id&pack&cutoff` | one persona: persona-wide and all 8 regimes |
+| `GET /api/credibility/replays/{replay_id}?session_id` | where one decision stands |
+
+`pack` is `finance`, `defense` or `supply_chain`; `cutoff` (optional ISO time with timezone,
+never in the future) asks what was known then; `regime` filters to one label; `sort` is `id`
+(default), `multiplier_desc`, `multiplier_asc` or `samples`, always tie-broken by persona ID;
+`limit` is 1 to 100 (default 50) and `offset` 0 to 256. Pages are bounded (256 personas per
+pack) and ordering is stable.
+
+A persona row carries `persona_id`, `role`, `evidence` (`none` or `measured`), `samples` (eligible
+sample count), `effective_samples`, `multiplier`, `hit_rate` (the shrunk rate, 0 to 1, 0.5 neutral),
+and `latest_resolution_at`. The envelope adds `cutoff`, `pack {id, sha256}` (the pack version
+that evidence is keyed to), `regime`, `scale {multiplier: 0.5..1.5 neutral 1.0, hit_rate: 0..1
+neutral 0.5}`, `model` (half-life, strengths and formula), `eligible_samples`,
+`latest_resolution_at`, `total`, `offset`, `limit` and `next_offset`. `state` is `ok` or
+`unavailable` (the store could not be read: neutral defaults are shown and labelled, never as
+evidence). A replay reports `state`: `resolved`, `unresolved`, `unscorable`, `ineligible`,
+`corrupt` or `unavailable`, its pack, cutoff, regime, when an outcome is due, and the weights it
+**actually used** (`credibility` on the 0.5 scale, `reliability` on the 1.0 scale, each with its
+basis and cutoff), read from the stored replay, so an old replay always shows its original
+weights. No source label, evidence digest, raw outcome value or file path is ever returned, and a
+replay lookup never returns another chat's briefing content.
+
+The same data is available over daemon IPC (`credibility_personas`, `credibility_persona`,
+`credibility_replay`; 404 unknown, 422 invalid, private answered first).
+
+### HUD: MULTIVERSE MONITOR > Persona Reliability
+
+A read-only drawer: pick a pack, regime, order and optional "as of" time, page through the 256
+personas, open one for its persona-wide value and an 8-row regime table, and look up a replay ID
+(a watch briefing card has an **Inspect reliability** button). States are honest: *no resolved
+outcomes yet* (every persona is 1.000 neutral and says "no evidence"), *no regime evidence* (the
+persona-wide value is shown and labelled), *unresolved*, *unscorable*, *unavailable* and *error*.
+In Incognito the drawer decides before any request, clears at once, aborts anything in flight,
+disables its controls and discards late responses; nothing is stored in the browser.
+
+### The briefing shows its weight basis
+
+A watch briefing now carries `reliability {basis, min, max, regime}` (`neutral` or
+`live_resolved`, on the 1.0 scale) next to the existing `weights` (the 0.5-scale score), and
+`forecast {state: scorable | unscorable}`. The replay's provenance records the multipliers'
+cutoff, sample count and half-life.
+
+### Storage and bounds
+
+`data/agent_credibility.db` gains two append-only tables, `live_resolutions` and
+`live_evidence`, created by the first resolution (a pre-Phase-29 database is migrated additively;
+a foreign database is refused untouched). Backtest and held-out evidence stay in
+`agent_evidence`; a backtest or evaluation never writes live evidence and never reads it.
+Cutoff queries use indexes `(pack, accepted)` and `(pack, persona, accepted)`, are ordered
+deterministically and capped at 100,000 rows; there is one bounded read per decision and no
+per-persona history scan. No write transaction spans inference or an IPC wait.
+`verify_integrity()` detects a resolution whose evidence count differs from what it recorded.
+
+### Older replays
+
+A replay recorded before Phase 29 (or without a target) is preserved byte for byte and shown as
+**unscorable**; no target is ever invented for it. With no live evidence and no target a Phase 29
+decision produces the same replay ID as Phase 28 (checked against the Phase 28 commit).
+
+### Working example: decision, explicit outcome, diagnostics, next decision
+
+This is the output of the isolated fixture smoke (real clock, real HTTP routes, daemon IPC,
+`SwarmJobs`, the pipeline, a 256-persona finance swarm and the documented CLI; ballots come
+from an injected deterministic worker, so **no language model ran**). All state lived in a
+temporary directory that was deleted afterwards.
+
+1. **Fresh install.** `GET /api/credibility/personas?session_id=...&pack=finance` answered 200
+   with `evidence: none`, 0 eligible samples and every persona at multiplier **1.0**; the
+   credibility store did not exist afterwards.
+2. **Decision A** (`POST /api/swarm/jobs` with
+   `forecast = {metric: price, comparison: at_or_above, threshold: 100, evaluate_at: +5 s, window_seconds: 120}`):
+   frozen cutoff `2026-12-04T06:43:54.763792Z`, regime `rising-volatile` (derived from the three
+   observations 90, 95, 101), 256 personas voted with the neutral multiplier (basis `neutral`,
+   1.0 to 1.0), and the store still did not exist. The reply ended with the replay ID
+   `c3740fd82fb4f8c7e7bc0a4ef3e5c9e1e6262a91821529168991d3f8b515ef88`.
+   `GET /api/credibility/replays/<id>` said `unresolved`.
+3. **Resolve it** once the real clock passed `evaluate_at` (timestamps rounded here):
+
+   ```bash
+   .venv/bin/python scripts/resolve_outcome.py resolve c3740fd8...ef88 \
+     --metric price --value 104.2 --observed-at 2026-12-04T06:44:00.4Z \
+     --available-at 2026-12-04T06:44:00.9Z --source smoke-close-feed
+   ```
+
+   Exit 0: `{"status": "recorded", "truth": true, "scored": 256, "skipped": {"abstained": 0,
+   "invalid": 0, "unavailable": 0}, "regime": "rising-volatile", "accepted_at":
+   "2026-12-04T06:44:00.917898Z", ...}`. Repeating the command: exit 0, `duplicate`, nothing
+   changed. The same decision with `--value 50`: **exit 3, `conflict`**, nothing overwritten. The
+   replay now read `resolved`, and its stored bytes were identical before and after (the ledger
+   still verified it).
+4. **Diagnostics.** 256 eligible samples; `finance-compliance-001` (it had voted support, and the
+   target held): persona-wide `hit_rate` 0.5455 and multiplier **1.0455**, which is
+   `(1 + 10 x 0.5) / (1 + 10)`; in regime `rising-volatile` 1 sample and multiplier **1.1212**
+   (`pooled toward its own rate, (1 + 5 x 0.5455) / (1 + 5)`); the other seven regimes
+   `evidence: none` and showed the persona-wide value. Asking **as of decision A's cutoff** gave
+   `evidence: none`, 0 samples, because the outcome was accepted after that moment.
+5. **Decision B** (same forecast, `as_of` now, which is after the acceptance time): basis
+   `live_resolved`, 256 personas with evidence, multipliers **0.8788 to 1.1212**, regime
+   `rising-volatile`. A persona that had been right voted `0.5 x 1.1212 x 0.75 = 0.4205`; one that
+   had been wrong voted `0.5 x 0.8788 x 0.75 = 0.3295` (the product check held, applied once).
+   Weighted support came to 67.14 % instead of 66.80 % with neutral weights. The consensus
+   position stayed `support`, and its recorded weighted votes matched the per-persona weights.
+   Decision A's replay was still byte-identical afterwards and still reported its original
+   neutral weights.
+6. **HUD.** Headless Chrome against that isolated server opened *Persona Reliability*, showed
+   the persona-wide and regime breakdown, looked up replay A (*Resolved*), and logged no errors.
+
+During the two runs (about 3.4 s each) foreground HTTP stayed responsive: `/health` p95
+3.6 ms, `/api/sessions` p95 3.7 ms and the diagnostics page p95 13.2 ms (idle: 3.2, 3.8 and
+8.0 ms). Combined RSS of the installed assistant (42.75 MiB), installed web service (62.31 MiB)
+and the isolated process hosting the fixture (89.19 MiB) peaked at **194.25 MiB**, sampled every
+0.5 s over 11.4 s; the isolated process holds both daemon-side and web-side parts, so the sum
+is an upper bound. **These figures describe a synthetic fixture and say nothing about real
+feeds, real outcomes or forecast accuracy.** With a real local model the personas share two
+inference lanes, so a real run is much slower.
+
+### Verification
+
+The full silent run passed **752 tests in 163.4 seconds with no skips or warnings** (670 from
+Phase 28, 72 in `tests/test_credibility_live.py`, eight watch-horizon cases in
+`tests/test_watchlist.py`, one backtest case and one desktop asset case). The new tests cover
+the multiplier math, decay, floors, ceilings and sparse regularization, regime assignment,
+the frozen target, every eligibility boundary (exact cutoff, late import, future-dated,
+self-consumption, window), duplicate and conflicting resolutions, concurrent duplicates,
+partial-write rollback, a killed writer, bounded reads at 100,000 rows, byte-identical
+decisions in independent roots, the Phase 28 golden replay ID, backtest and evaluation
+isolation from live evidence, the CLI exit codes, the IPC and HTTP boundaries, Incognito
+decided before any store access, a fresh install that creates no file, the desktop-bundle
+import check, and a headless-Chrome run of the drawer. All of it uses temporary directories,
+`:memory:` stores or injected clocks, and a guard fails any test that opens the real
+credibility store before SQLite can open it.
+
 ## End-to-end audit and local feed adapters
 
 `tests/test_e2e_full_audit.py` runs through unittest discovery. It needs macOS, the
@@ -2434,7 +2701,7 @@ and Fact Policy), Phase 18.5 (Deep System Stabilization & Error Patching), Phase
 Orchestrator Engine), Phase 21 (User-Space Sandboxed Agent Execution Mesh), Phase 22
 (on-demand feed ingestion and point-in-time local GraphRAG), Phase 23
 (Deterministic Backtesting & Replay Engine), Phase 24 (commercial core packaging), Phase 25 (adaptive resources, context compression
-and cinematic telemetry), Phase 26 (held-out evaluation and confidence calibration), Phase 27 (real-dataset benchmark CLI and HUD reliability drawer), Phase 28 (provenance-aware watchlists and threshold-triggered briefings), and Phase 12 (log rotation) are implemented, along with network/socket recovery and RAM-only
+and cinematic telemetry), Phase 26 (held-out evaluation and confidence calibration), Phase 27 (real-dataset benchmark CLI and HUD reliability drawer), Phase 28 (provenance-aware watchlists and threshold-triggered briefings), Phase 29 (leakage-safe credibility evolution and regime diagnostics), and Phase 12 (log rotation) are implemented, along with network/socket recovery and RAM-only
 Incognito chats. **Maximus Core v1.0 is Feature Complete.** The default login
 services are strictly silent. Phase 14 pacing regressions and the master-volume lock
 remain in place for optional voice runs. Configurable saved-session retention and separate
@@ -2450,10 +2717,11 @@ The November 15 audit added on-demand finance and weather feeds with receipt-tim
 provenance and point-in-time multi-hop retrieval. Phase 26 adds held-out evaluation on
 versioned datasets with chronological, embargoed splits, frozen calibration maps and
 naive-baseline skill, and Phase 27 adds the benchmark CLI, report endpoints and HUD drawer. They are
-verified on synthetic fixtures only (670 tests). Phase 28 adds opt-in, approved local-file watches
-that turn a rule crossing into a replay-linked briefing; persona credibility updates from scored
-outcomes are Phase 29. Running a real dataset needs your own CSV/JSON, and a real feed has not yet
-been watched.
+verified on synthetic fixtures only (752 tests). Phase 28 adds opt-in, approved local-file watches
+that turn a rule crossing into a replay-linked briefing. Phase 29 lets a decision's persona votes
+earn or lose a bounded reliability multiplier from outcomes you resolve explicitly, using only
+evidence accepted before the later decision's cutoff; Phase 30 is next. Running a real dataset
+needs your own CSV/JSON, and a real feed has not yet been watched.
 Background services remain silent; optional
 voice still requires an explicit voice-mode launch. Native microphone/progress timing
 acceptance remains pending.

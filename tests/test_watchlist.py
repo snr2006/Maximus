@@ -945,6 +945,152 @@ class PipelineTests(EngineCase):
         self.assertGreater(len(seen), 0)
 
 
+class HorizonTests(EngineCase):
+    """Phase 29: an optional forecast horizon makes a watch's decision scorable by an explicit later outcome.
+    The ballot worker is an injected deterministic stand-in for the local model; the credibility store is a temp file."""
+
+    def flow(self):
+        return ConversationalPipeline(memory=self.manager, swarm=SwarmOrchestrator(self.ballot), ledger_path=self.root / 'live.db',
+                                      credibility_path=self.root / 'cred.db', synthesis=self.synthesis)
+
+    def crossing(self, kind='cross_up', start=90, trigger=101, **extra):
+        self.create([row(0, start)], value=100, kind=kind, **extra)
+        self.append([row(1, trigger)])
+        self.now = T0 + timedelta(minutes=2)
+
+    def test_horizon_is_validated_and_only_for_crossings(self):
+        for bad in (59, 2_592_001, 0, -1, 3600.0, '3600', True, [3600]):
+            with self.subTest(horizon=bad), self.assertRaises(WatchError):
+                self.create([row(0, 90)], horizon_seconds=bad)
+        with self.assertRaisesRegex(WatchError, 'cross_up or cross_down'):
+            self.create([row(0, 90)], kind='delta', value=5, horizon_seconds=3600)
+        self.assertFalse((self.root / 'watch.db').exists(), 'a refused watch creates no store')
+        watch = self.create([row(0, 90)], horizon_seconds=60)
+        self.assertEqual(watch['horizon_seconds'], 60)
+        self.assertEqual(watch['approval']['horizon_seconds'], 60)
+        self.assertEqual(self.engine.list(self.session)[0]['horizon_seconds'], 60)
+        self.assertIsNone(self.create([row(0, 90)], path=self.root / 'second.csv')['horizon_seconds'])
+
+    def test_a_horizon_freezes_a_scorable_target_into_the_replay_and_the_briefing(self):
+        self.crossing(horizon_seconds=3600)
+        self.run_jobs()
+        (_, state, report), = self.reports
+        self.assertEqual(state, 'complete')
+        frozen = report['provenance']['forecast']
+        target = frozen['target']
+        self.assertEqual((target['metric'], target['comparison'], target['threshold']), ('price', 'at_or_above', 100.0))
+        self.assertEqual(target['evaluate_at'], iso(61))                       # decision cutoff (minute 1) + 3600 s
+        self.assertEqual(target['window_seconds'], 900)                         # min(3600, max(300, horizon // 4))
+        self.assertEqual((frozen['cutoff'], frozen['regime']), (iso(1), 'unknown'))
+        self.assertEqual(watchlist.forecast_for(dict(horizon_seconds=7200, metric='price', rule_kind='cross_up', rule_value=1.0), 0)['window_seconds'], 1800)
+        self.assertEqual(watchlist.forecast_for(dict(horizon_seconds=60, metric='price', rule_kind='cross_up', rule_value=1.0), 0)['window_seconds'], 300)
+        self.assertEqual(watchlist.forecast_for(dict(horizon_seconds=2_592_000, metric='price', rule_kind='cross_down', rule_value=1.0), 0)['window_seconds'], 3600)
+        self.assertIsNone(watchlist.forecast_for(dict(horizon_seconds=None, metric='price', rule_kind='cross_up', rule_value=1.0), 0))
+        self.assertTrue(all('Forecast target' in brief for brief in self.briefs))
+        event, = self.engine.snapshot(self.session)['events']
+        self.assertEqual(event['forecast'], {'state': 'scorable', 'evaluate_at': iso(61)})
+        self.assertEqual(event['reliability'], {'basis': 'neutral', 'min': 1.0, 'max': 1.0, 'regime': 'unknown'})
+        self.assertEqual(event['weights']['basis'], 'prior')                    # the 0.5-scale score is shown separately
+        self.assertLess(len(json.dumps(self.engine.snapshot(self.session)).encode()), 4096)
+
+    def test_a_falling_rule_forecasts_that_the_level_still_holds_from_above(self):
+        self.crossing(kind='cross_down', start=110, trigger=99, horizon_seconds=1800)
+        self.run_jobs()
+        (_, _, report), = self.reports
+        target = report['provenance']['forecast']['target']
+        self.assertEqual((target['comparison'], target['threshold'], target['evaluate_at']), ('at_or_below', 100.0, iso(31)))
+
+    def test_without_a_horizon_the_decision_is_unscorable_and_the_replay_is_unchanged(self):
+        self.crossing()
+        self.run_jobs()
+        (_, _, report), = self.reports
+        self.assertNotIn('forecast', report['provenance'])
+        self.assertTrue(all('reliability_multiplier' not in item for item in report['results']))
+        self.assertTrue(all('Forecast target' not in brief for brief in self.briefs))
+        event, = self.engine.snapshot(self.session)['events']
+        self.assertEqual(event['forecast'], {'state': 'unscorable'})
+        self.assertEqual(event['reliability']['basis'], 'neutral')
+
+    def test_a_pre_phase_29_watch_store_gains_the_column_and_keeps_its_watches(self):
+        old = self.root / 'old.db'
+        connection = sqlite3.connect(old)
+        connection.executescript(watchlist.SCHEMA.replace(', horizon_seconds INTEGER', ''))
+        connection.execute("INSERT INTO watches(watch_id,session_id,label,path,metric,pack,seed,rule_kind,rule_value,state,created_us) "
+                           "VALUES('0123456789abcdef',?,'old','/x.csv','price','finance',1,'cross_up',100.0,'active',1)", (self.session,))
+        connection.commit()
+        self.assertNotIn('horizon_seconds', {item[1] for item in connection.execute('PRAGMA table_info(watches)')})
+        connection.close()
+        for _ in range(2):                                                      # migration is idempotent
+            store = watchlist.WatchStore(old)
+            try:
+                self.assertIn('horizon_seconds', {item['name'] for item in store.rows('PRAGMA table_info(watches)')})
+                self.assertEqual(store.row('SELECT label, horizon_seconds FROM watches'), {'label': 'old', 'horizon_seconds': None})
+            finally:
+                store.close()
+
+    def test_a_resolved_watch_decision_changes_the_next_briefing_basis(self):
+        from core import outcomes
+        self.crossing(horizon_seconds=3600)
+        self.run_jobs()
+        first = self.reports[0][2]
+        accepted = int((T0 + timedelta(minutes=64)).timestamp()) * 1_000_000
+        result = outcomes.resolve_outcome(
+            first['replay_id'], dict(value=104.0, metric='price', observed_at=iso(62), available_at=iso(63), source='fixture-feed'),
+            ledger_path=self.root / 'live.db', credibility_path=self.root / 'cred.db', clock=lambda: accepted)
+        self.assertEqual((result['status'], result['scored']), ('recorded', 256))
+        self.append([row(65, 95), row(70, 103)])
+        self.now = T0 + timedelta(minutes=71)
+        self.run_jobs()
+        second = self.reports[1][2]
+        self.assertTrue(all('reliability_multiplier' not in item for item in first['results']))   # frozen: unchanged
+        self.assertEqual(second['provenance']['reliability']['basis'], 'live_resolved')
+        self.assertEqual(second['provenance']['reliability']['cutoff'], iso(70))
+        briefings = self.engine.snapshot(self.session)['events']
+        self.assertEqual([item['reliability']['basis'] for item in briefings], ['neutral', 'live_resolved'])
+        self.assertNotEqual(briefings[1]['reliability']['min'], briefings[1]['reliability']['max'])
+        self.assertEqual(briefings[1]['reliability']['regime'], second['provenance']['forecast']['regime'])
+        self.assertLess(len(json.dumps(self.engine.snapshot(self.session)).encode()), 4096)
+
+    def test_the_worst_case_briefing_with_forecast_and_reliability_fits_the_frame(self):
+        watch = dict(watch_id='a' * 16, label='L' * 64, path='/' + 'p' * 900 + '.csv', metric='m' * 32, pack='supply_chain',
+                     seed=2**63 - 1, rule_kind='cross_up', rule_value=-123456789.123456789)
+        trigger = dict(trigger_id='b' * 64, prev_observed_us=1, prev_available_us=2, prev_value=-1e15, cur_observed_us=3,
+                       cur_available_us=4, cur_value=1e15, feed_sha256='c' * 64)
+        rows = [dict(id=f'persona-{index:0>60}'[:64], vote_weight=1e6 - index, credibility_weight=.99, reliability_multiplier=1.2345678901234567,
+                     assessment=dict(position='oppose', summary='s' * 400)) for index in range(3)]
+        report = dict(replay_id='d' * 64, consensus=dict(position='support', winning_share=.123456789, participation=1.0,
+                      weighted_votes={'support': 1e9, 'oppose': 2e9, 'uncertain': 3e9}), results=rows,
+                      provenance=dict(forecast=dict(regime='ranging-volatile', target=dict(evaluate_at='2999-12-31T23:59:59.999999Z'))))
+        briefing = watchlist.build_briefing(watch, trigger, report)
+        frame = dict(state='ok', watches=[dict(id='e' * 16, state='disabled', status='feed_incomplete', pending=8)] * 8,
+                     events=[dict(briefing, id=2**62)], cursor=2**62, deferred='outstanding_limit')
+        self.assertLess(len(json.dumps(frame, allow_nan=False).encode()), watchlist.EVENT_BUDGET)
+        self.assertEqual(briefing['reliability']['regime'], 'ranging-volatile')
+
+    def test_the_boundaries_carry_the_horizon_and_reject_a_bad_one(self):
+        path = self.serve()
+        from utils import ipc
+        ask = lambda **payload: json.loads(ipc.exchange(json.dumps(payload).encode() + b'\n'))
+        write_csv(self.feed, [row(0, 90)])
+        spec = dict(path=str(self.feed), metric='price', pack='finance', seed=3, rule={'kind': 'cross_up', 'value': 100}, approved=True)
+        created = ask(operation='watch_create', session_id=self.session, watch=dict(spec, horizon_seconds=3600))
+        self.assertEqual((created['horizon_seconds'], created['approval']['horizon_seconds']), (3600, 3600))
+        self.assertEqual(ask(operation='watch_list', session_id=self.session)['watches'][0]['horizon_seconds'], 3600)
+        bad = ask(operation='watch_create', session_id=self.session, watch=dict(spec, horizon_seconds=5))
+        self.assertEqual(bad['status'], 422)
+        self.assertEqual(ask(operation='watch_create', session_id=self.session, watch=dict(spec, horizon='x'))['status'], 422)
+        from fastapi.testclient import TestClient
+        from app import web_ui
+        http = self.resources.enter_context(TestClient(web_ui.app, base_url='http://127.0.0.1'))
+        headers = {'X-Maximus-Token': web_ui.TOKEN}
+        body = dict(spec, session_id=self.other, horizon_seconds=7200)
+        answer = http.post('/api/watches', json=body, headers=headers)
+        self.assertEqual((answer.status_code, answer.json()['horizon_seconds']), (201, 7200))
+        for invalid in (59, 2_592_001, '3600', 3600.5, True):
+            self.assertEqual(http.post('/api/watches', json=dict(body, horizon_seconds=invalid), headers=headers).status_code, 422, invalid)
+        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+
+
 class SchedulerTests(unittest.TestCase):
     class Engine:
         def __init__(self):

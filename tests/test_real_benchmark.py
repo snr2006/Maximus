@@ -22,7 +22,7 @@ import uuid
 from fastapi.testclient import TestClient
 
 from app import web_ui
-from core import backtest, credibility, evaluation
+from core import backtest, credibility, evaluation, outcomes
 from core.backtest import AgentSpec
 from core.credibility import CredibilityStore
 from core.ingestion import PROJECT_ROOT, project_path
@@ -286,11 +286,26 @@ class FullBenchmarkTests(unittest.TestCase):
             return original_connect(database, *args, **kwargs)
         previous = os.getcwd()
         stdout, stderr = io.StringIO(), io.StringIO()
+        cls.live_calls = []   # Phase 29: a benchmark must never read or write live resolved evidence.
+
+        def sentinel(name):
+            def refuse(*args, **kwargs):
+                cls.live_calls.append(name)
+                raise AssertionError('benchmark touched live resolved evidence: ' + name)
+            return refuse
+        sentinels = [patch.object(credibility._Reader, name, sentinel(name)) for name in ('live_rows', 'live_table', 'live_multipliers')]
+        sentinels += [patch.object(CredibilityStore, 'record_resolution', sentinel('record_resolution')),
+                      patch.object(outcomes, 'resolve_outcome', sentinel('resolve_outcome'))]
         try:
             os.chdir(cls._outside.name)
-            with patch.object(CredibilityStore, '__init__', store), patch.object(sqlite3, 'connect', connect), \
-                    patch('utils.memory.init_db', side_effect=AssertionError('user memory must not initialise')), \
-                    contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+            with contextlib.ExitStack() as guards:
+                for guard in sentinels:
+                    guards.enter_context(guard)
+                guards.enter_context(patch.object(CredibilityStore, '__init__', store))
+                guards.enter_context(patch.object(sqlite3, 'connect', connect))
+                guards.enter_context(patch('utils.memory.init_db', side_effect=AssertionError('user memory must not initialise')))
+                guards.enter_context(contextlib.redirect_stdout(stdout))
+                guards.enter_context(contextlib.redirect_stderr(stderr))
                 cls.first_code = benchmark.main([str(REGRESSION), *arguments, '--output-dir', str(cls.first)])
         finally:
             os.chdir(previous)
@@ -355,6 +370,7 @@ class FullBenchmarkTests(unittest.TestCase):
             self.assertTrue(ledger.parent.name.startswith('.evaluation-'))
             self.assertFalse(ledger.parent.exists())
         self.assertNotIn(LIVE_LEDGER, self.ledgers)
+        self.assertEqual(self.live_calls, [], 'a benchmark never reads or writes live resolved evidence')
         for database in self.connections:
             self.assertTrue(database == ':memory:' or database in map(str, self.ledgers), database)
         self.assertEqual(self.user_before, self.user_after)

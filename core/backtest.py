@@ -16,7 +16,7 @@ import time
 from core.live_replay import LiveReplayLedger
 from core.graph_memory import GRAPH_PATH, GraphMemory, GraphContextError
 from core.ingestion import DataIngestionEngine, PROJECT_ROOT, _cell, canonical, project_path, timestamp
-from core.credibility import CREDIBILITY_PATH, CredibilityStore, credibility
+from core.credibility import CREDIBILITY_PATH, MULTIPLIER_CEILING, MULTIPLIER_FLOOR, CredibilityStore, credibility
 from core.replay_telemetry import ReplayTelemetry
 from core.swarm import MAX_AGENTS
 from core.swarm_packs import load_pack
@@ -75,12 +75,21 @@ def _valid_prediction(value, mode):
     return _number(value) if mode == 'regression' else isinstance(value, str) and 0 < len(value) <= 64
 
 
-def consensus(forecasts, mode, weights=None):
-    """Confidence × frozen credibility weights, with deterministic tie breaking."""
+def consensus(forecasts, mode, weights=None, multipliers=None):
+    """Confidence × frozen credibility weights × reliability multipliers, with deterministic tie breaking.
+
+    ``weights`` are legacy scores in (0, 1]. ``multipliers`` are the separate live-evidence reliability
+    multipliers (neutral 1.0, bounded 0.5..1.5); they are validated on their own scale and applied exactly once.
+    """
     weights = [1.] * len(forecasts) if weights is None else weights
     if len(weights) != len(forecasts) or any(not _number(w) or not 0 < w <= 1 for w in weights):
         raise ValueError('Invalid credibility weights')
-    participating = [(value, confidence, weight) for (value, confidence), weight in zip(forecasts, weights)
+    multipliers = [1.] * len(forecasts) if multipliers is None else multipliers
+    if len(multipliers) != len(forecasts) or any(
+            not _number(m) or not MULTIPLIER_FLOOR <= m <= MULTIPLIER_CEILING for m in multipliers):
+        raise ValueError('Invalid reliability multipliers')
+    participating = [(value, confidence, weight * multiplier)
+                     for ((value, confidence), weight), multiplier in zip(zip(forecasts, weights), multipliers)
                      if value is not None and confidence > 0]
     valid = [(value, confidence * weight) for value, confidence, weight in participating]
     participation = len(valid) / len(forecasts) if forecasts else 0

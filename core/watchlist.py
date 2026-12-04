@@ -58,6 +58,7 @@ DEFAULT_INTERVAL = 30.0
 EVENT_BUDGET = 3400            # Bytes of an SSE snapshot; the telemetry reader allows 4096.
 _METRIC = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,31}')
 _RULES = ('cross_up', 'cross_down', 'delta')
+HORIZON_MIN, HORIZON_MAX = 60, 30 * 86400   # seconds a crossing is forecast to persist (optional, scorable later)
 PACK_WORDS = {'finance': 'finance', 'defense': 'defense', 'supply_chain': 'supply chain'}
 
 
@@ -130,6 +131,27 @@ def validate_spec(*, path, metric, pack, seed, rule, label, approved):
             or any(ord(character) < 32 or ord(character) == 127 for character in label)):
         raise WatchError('label must be 1-64 printable characters')
     return metric, pack, seed, {'kind': rule['kind'], 'value': value}, label.strip()
+
+
+def validate_horizon(rule, horizon_seconds):
+    """Optional forecast horizon. Only a persistence forecast ('still at or beyond the level') is scorable."""
+    if horizon_seconds is None:
+        return None
+    if type(horizon_seconds) is not int or not HORIZON_MIN <= horizon_seconds <= HORIZON_MAX:
+        raise WatchError(f'horizon_seconds must be an integer from {HORIZON_MIN} to {HORIZON_MAX}')
+    if rule['kind'] not in ('cross_up', 'cross_down'):
+        raise WatchError('A forecast horizon needs a cross_up or cross_down rule')
+    return horizon_seconds
+
+
+def forecast_for(watch, cutoff_us):
+    """The target a watch's decision freezes: does the crossing still hold when observed at the horizon?"""
+    horizon = watch.get('horizon_seconds')
+    if not horizon:
+        return None
+    return {'metric': watch['metric'], 'comparison': 'at_or_above' if watch['rule_kind'] == 'cross_up' else 'at_or_below',
+            'threshold': watch['rule_value'], 'evaluate_at': _iso(cutoff_us + horizon * 1_000_000),
+            'window_seconds': min(3600, max(300, horizon // 4))}
 
 
 def approve_path(raw):
@@ -292,7 +314,7 @@ CREATE TABLE IF NOT EXISTS watches (
     rule_value REAL NOT NULL, state TEXT NOT NULL, created_us INTEGER NOT NULL,
     high_water_us INTEGER, last_value REAL, status TEXT NOT NULL DEFAULT 'ok', status_detail TEXT NOT NULL DEFAULT '',
     last_poll_us INTEGER, feed_sha256 TEXT NOT NULL DEFAULT '', late_count INTEGER NOT NULL DEFAULT 0,
-    conflict_count INTEGER NOT NULL DEFAULT 0);
+    conflict_count INTEGER NOT NULL DEFAULT 0, horizon_seconds INTEGER);
 CREATE INDEX IF NOT EXISTS watches_session ON watches(session_id);
 CREATE TABLE IF NOT EXISTS observations (
     watch_id TEXT NOT NULL, observed_us INTEGER NOT NULL, available_us INTEGER NOT NULL, value REAL NOT NULL,
@@ -314,6 +336,8 @@ class WatchStore:
         self.connection.row_factory = sqlite3.Row
         try:
             self.connection.executescript('PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;' + SCHEMA)
+            if 'horizon_seconds' not in {row[1] for row in self.connection.execute('PRAGMA table_info(watches)')}:
+                self.connection.execute('ALTER TABLE watches ADD COLUMN horizon_seconds INTEGER')   # pre-Phase-29 store
         except BaseException:
             self.connection.close()
             raise
@@ -415,12 +439,13 @@ class WatchlistEngine:
         return _us(self.clock())
 
     # -- public interface
-    def create(self, session_id, *, path, metric, pack, seed, rule, label=None, approved=False):
+    def create(self, session_id, *, path, metric, pack, seed, rule, label=None, approved=False, horizon_seconds=None):
         self._owner(session_id)
         if not self.session_exists(session_id):
             raise LookupError('Chat session does not exist')
         metric, pack, seed, rule, label = validate_spec(
             path=path, metric=metric, pack=pack, seed=seed, rule=rule, label=label, approved=approved)
+        horizon_seconds = validate_horizon(rule, horizon_seconds)
         canonical_path = approve_path(path)
         content = read_feed_bytes_for_approval(canonical_path)
         observations = parse_feed(content, Path(canonical_path).suffix.lower(), metric)
@@ -434,10 +459,10 @@ class WatchlistEngine:
             visible = [item for item in observations if item.available_us <= as_of]
             baseline = visible[-1] if visible else None
             store.execute('INSERT INTO watches(watch_id,session_id,label,path,metric,pack,seed,rule_kind,rule_value,state,'
-                          'created_us,high_water_us,last_value,last_poll_us,feed_sha256) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                          'created_us,high_water_us,last_value,last_poll_us,feed_sha256,horizon_seconds) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                           (watch_id, session_id, label, canonical_path, metric, pack, seed, rule['kind'], rule['value'],
                            'active', as_of, baseline.observed_us if baseline else None,
-                           baseline.value if baseline else None, as_of, hashlib.sha256(content).hexdigest()))
+                           baseline.value if baseline else None, as_of, hashlib.sha256(content).hexdigest(), horizon_seconds))
             store.connection.executemany(
                 'INSERT INTO observations VALUES(?,?,?,?,?)',
                 [(watch_id, item.observed_us, item.available_us, item.value, 'history') for item in visible])
@@ -445,6 +470,8 @@ class WatchlistEngine:
         result['approval'] = {'path': canonical_path, 'rule': rule_text(metric, rule['kind'], rule['value']),
                               'pack': pack, 'seed': seed, 'session_id': session_id,
                               'adopted_history_rows': len(visible)}
+        if horizon_seconds:
+            result['approval']['horizon_seconds'] = horizon_seconds
         return result
 
     def list(self, session_id):
@@ -534,7 +561,7 @@ class WatchlistEngine:
                 'baseline': None if row['high_water_us'] is None else
                 {'observed_at': _iso(row['high_water_us']), 'value': row['last_value']},
                 'late_arrivals': row['late_count'], 'conflicts': row['conflict_count'],
-                'created_at': _iso(row['created_us']),
+                'horizon_seconds': row['horizon_seconds'], 'created_at': _iso(row['created_us']),
                 'last_poll_at': None if row['last_poll_us'] is None else _iso(row['last_poll_us'])}
 
     # -- the tick
@@ -727,7 +754,8 @@ class WatchlistEngine:
         envelope = MaximusDataEnvelope(
             session_id=watch['session_id'], incognito=False, modality='text', raw_input=question, structured_data=clean,
             graph_context='', intent_mode='hybrid', pack=watch['pack'], execution_mode='background', as_of=cutoff,
-            received_at=cutoff, provenance=provenance, question=question)
+            received_at=cutoff, provenance=provenance, question=question,
+            forecast=forecast_for(watch, trigger['cur_available_us']))
         return envelope
 
     def _finish(self, trigger_id, state, report):
@@ -786,7 +814,7 @@ def build_briefing(watch, trigger, report, *, failed=False):
         'feed': {'name': _clip(Path(watch['path']).name, 48), 'sha256': trigger['feed_sha256'][:16]},
         'pack': watch['pack'], 'seed': watch['seed'], 'state': 'failed' if failed else 'complete'}
     if failed or not report:
-        briefing.update(replay_id=None, consensus=None, dissent=None, weights=None)
+        briefing.update(replay_id=None, consensus=None, dissent=None, weights=None, reliability=None, forecast=None)
         return briefing
     consensus = report['consensus']
     results = report.get('results', [])
@@ -809,6 +837,15 @@ def build_briefing(watch, trigger, report, *, failed=False):
         dissent_state='present' if top else 'none',
         weights={'basis': basis, 'min': min(weights) if weights else None, 'max': max(weights) if weights else None,
                  'cutoff': _iso(trigger['cur_available_us'])})
+    # The legacy 0.5-scale score above and the live 1.0-neutral multiplier below are different things; both are shown.
+    multipliers = [row['reliability_multiplier'] for row in results if 'reliability_multiplier' in row]
+    provenance = report.get('provenance') or {}
+    frozen = provenance.get('forecast') or {}
+    briefing['reliability'] = {'basis': 'live_resolved' if multipliers else 'neutral',
+                               'min': min(multipliers) if multipliers else 1.0, 'max': max(multipliers) if multipliers else 1.0,
+                               'regime': frozen.get('regime')}
+    briefing['forecast'] = ({'state': 'scorable', 'evaluate_at': frozen['target']['evaluate_at']}
+                            if frozen.get('target') else {'state': 'unscorable'})
     return briefing
 
 
@@ -941,7 +978,7 @@ def handle_watch(payload, engine=None):
     if operation == 'watch_create':
         spec = payload.get('watch')
         required = {'path', 'metric', 'pack', 'seed', 'rule'}
-        if (not isinstance(spec, dict) or set(spec) - (required | {'label', 'approved'}) or not required <= set(spec)):
+        if (not isinstance(spec, dict) or set(spec) - (required | {'label', 'approved', 'horizon_seconds'}) or not required <= set(spec)):
             raise WatchError('Invalid watch request')
         return engine.create(session_id, **spec)
     if operation == 'watch_list':

@@ -172,7 +172,7 @@ def handle_job(payload):
     sid, private = payload.get('session_id'), payload.get('incognito', False)
     validate_session(sid, private)
     if operation == 'swarm_job_submit':
-        options = {key: payload[key] for key in ('structured_data', 'source_path', 'provider', 'as_of') if key in payload}
+        options = {key: payload[key] for key in ('structured_data', 'source_path', 'provider', 'as_of', 'forecast') if key in payload}
         envelope = MaximusDataEnvelope.create(payload.get('command'), sid, incognito=private,
                                               execution_mode='background', **options)
         return JOBS.submit(envelope)

@@ -3,9 +3,151 @@
 > Project save state. Read this first at the start of every session; update it at the end
 > of every completed task (see `AGENTS.md` and `.cursor/rules/context-preservation.mdc`).
 
-**Last updated December 4, 2026 at 01:30:24 IST (UTC+05:30).**
+**Last updated December 4, 2026 at 12:17:06 IST (UTC+05:30).**
 
 ## Current Status
+
+### Phase 29 — Leakage-Safe Credibility Evolution and Regime Diagnostics (December 4, 2026)
+
+Phase 29 lets a live decision earn or lose credibility from a real outcome that the user resolves
+explicitly, and lets a later decision use only what was known when it was made. A persona is scored
+only against the forecast target that its own decision froze (job route `forecast` or a watch
+`horizon_seconds`); nothing is inferred, abstentions and incompatible outcomes are skipped with a
+reason, and every older replay is shown as unscorable. The legacy 0.5-neutral credibility score
+(backtest and held-out evidence only) is kept apart from a new bounded reliability multiplier
+(0.5 to 1.5, 1.0 neutral, live resolved evidence only); a vote is `credibility x multiplier x
+confidence`, applied once. A fresh install has no `data/agent_credibility.db`: the first successful
+resolution creates it, and no read, HUD view or decision does. Starting commit
+`664c377774f362ffe91186d262c5619bad1023a9`.
+
+**What is established.** The complete silent regression run passed **752/752 in 163.4 seconds, with
+0 skips and 0 warnings** (670 from Phase 28 + 72 in `tests/test_credibility_live.py` + 8 watch-horizon
+cases in `tests/test_watchlist.py` + one backtest case + one desktop asset case). The targeted run
+passed 295/295, the backtest and swarm suites 48/48, and the HUD render audit passed. All tracked
+Python plus the new files compiled and `git diff --check` was clean. The new tests cover the
+multiplier math (neutral, floor, ceiling, sparse regularization, exponential decay toward 1.0),
+regime assignment and shrinkage without double counting, the frozen target and regime in the
+hash-protected provenance, every eligibility boundary (exact cutoff inclusive, a late import that
+changes nothing earlier, future-dated, impossible order, a decision never consuming its own
+outcome, the window), duplicate and conflicting resolutions, concurrent duplicates recorded once,
+partial-write rollback and a killed writer, bounded reads at 100,000 rows, byte-identical decisions
+in independent roots, the Phase 28 golden replay and request-key identity (checked against an
+extraction of the Phase 28 commit), backtest, evaluation and benchmark isolation from live
+evidence, the CLI exit codes, the IPC and HTTP boundaries, Incognito answered before any store
+access, a fresh install that creates no file, an import check that `app.web_ui` loads without
+`core`, and a headless-Chrome run of the drawer. Two deliberate mutations were each caught: making
+the cutoff comparison exclusive (6 failures) and ignoring the multiplier in a vote (2 failures);
+both files were restored. A guard run (215 tests of the modified modules with every SQLite open
+under the real `data/` directory refused) showed no Phase 29 code or test opening
+`data/maximus_memory.db`, `data/agent_credibility.db` or `data/watchlist.db`; the only refused
+opens were the existing backtest tests' read of `data/graph_memory.db` and the evaluation scratch
+directories under `data/reports/`, which predate this phase (15 backtest and evaluation tests
+failed in that diagnostic run only because the guard refused those opens; the same tests pass in
+the normal suite).
+
+**Design contracts.** `age = cutoff - outcome observed_at`; `w = 0.5 ** (age / 90 days)`;
+`shrunk = (sum(w x hit) + 10 x 0.5) / (sum(w) + 10)`; `multiplier = clamp(0.5 + shrunk, 0.5, 1.5)`.
+A regime estimate is pooled toward the persona's own rate with 5 pseudo-observations, a regime
+with no evidence reports `none` and uses the persona-wide value, evidence older than 8 half-lives
+is not read and at most 100,000 rows are read per decision (about 0.22 s at the cap). A decision
+with no live evidence and no target hashes to the same replay ID as Phase 28 (the multiplier and
+target enter the request key only when present). The decision time is `max(cutoff, real decision
+time)`; a resolution's acceptance must be at or before a later decision's cutoff (inclusive), its
+`observed_at` strictly after the decision and inside `[evaluate_at, evaluate_at + window]`, and
+`available_at` at or before acceptance. Rejections use `invalid_replay`, `unknown_replay`,
+`corrupt`, `ineligible`, `unscorable`, `invalid_outcome`, `incompatible`, `order`, `future_dated`
+and `conflict`. A resolution is one atomic transaction; the same outcome again is `duplicate`, a
+different one is a conflict (CLI exit 3), and the replay is never modified. Eight regime labels
+(`unknown`, `flat-calm`, `rising-calm`, `rising-volatile`, `falling-calm`, `falling-volatile`,
+`ranging-calm`, `ranging-volatile`) are derived from the last eight observations at or before the
+cutoff. Watch `horizon_seconds` (60 to 2,592,000, `cross_up` and `cross_down` only) targets
+the level still holding at cutoff + horizon.
+
+**Interface.** `scripts/resolve_outcome.py resolve|status` (one-line JSON, exit 0 recorded or
+duplicate, 2 rejected, 3 conflict, 1 unexpected); read-only `GET /api/credibility/personas`,
+`/personas/{persona_id}` and `/replays/{replay_id}` (token, saved `session_id`, Incognito answered
+first, never any file path, source label, evidence digest, raw outcome value or other chats'
+content) and the matching daemon IPC operations; MULTIVERSE MONITOR gains a read-only
+**Persona Reliability** drawer (pack, regime, order, as-of time, paging, per-persona 8-regime
+table, replay lookup, an "Inspect reliability" button on watch briefings; honest empty,
+unresolved, unscorable, unavailable and error states; Incognito decides before any request,
+clears, aborts and discards late responses). Briefings carry `reliability {basis, min, max,
+regime}` and `forecast {state}`.
+
+**Bugs found and fixed during verification.** The eligibility code first
+used the cutoff alone as the decision time, which would have let an outcome observed between the
+cutoff and the real decision count as legitimate; it now uses `max(cutoff, decided_at)` and
+treats a missing `decided_at` as unscorable. Forecast normalization is now idempotent and rejects
+any kind other than `threshold`. A persona-and-pack index was added to `live_evidence` for the
+cutoff read. Two `ResourceWarning`s from unclosed test ledgers were fixed (the tests now close
+them). The drawer's regime row showed "1.000 neutral" for a regime with no evidence and now says
+"N persona-wide / no regime evidence"; the persona table header alignment was corrected. The
+isolated smoke first gave decision B a cutoff one second before the resolution's acceptance, so the
+product correctly applied no evidence (`reliability` null); the smoke now starts B at the current
+time. That is a harness fix, not a product change.
+
+**Isolated fixture smoke** (real clock, real HTTP routes, daemon IPC, `SwarmJobs`, pipeline,
+256-persona finance swarm and the documented CLI as a subprocess; temporary chat DB, graph,
+ledger and credibility store; ballots from an injected worker, 32 lanes of 0.4 s, so **no language
+model ran**; every SQLite open under the real `data/` directory was refused). Fresh install:
+200, `evidence: none`, 0 samples, multiplier 1.0, no store file. Decision A (target price
+`at_or_above` 100 at +5 s; observations 90, 95, 101): cutoff `2026-12-04T06:43:54.763792Z`, regime
+`rising-volatile`, neutral basis, replay ID
+`c3740fd82fb4f8c7e7bc0a4ef3e5c9e1e6262a91821529168991d3f8b515ef88`, status `unresolved`, store
+still absent. Resolution through the CLI (`price` 104.2): `recorded`, truth true, 256 scored, 0
+skipped, accepted `2026-12-04T06:44:00.917898Z`; repeat `duplicate` (exit 0); `--value 50`
+`conflict` (exit 3). Replay A read `resolved`, its stored bytes were identical before and after
+(and after decision B), and the ledger verified it. Diagnostics: 256 eligible samples;
+`finance-compliance-001` persona-wide multiplier 1.0455 (hit rate 0.5455), `rising-volatile`
+1.1212 on 1 sample, the other seven regimes `none`; asked as of decision A's cutoff the answer
+was `none`, 0 samples. Decision B (cutoff `2026-12-04T06:44:01.042250Z`, after acceptance):
+basis `live_resolved`, 256 personas with evidence, multipliers 0.8788 to 1.1212, a persona that had
+been right voted 0.4205 (`0.5 x 1.1212 x 0.75`) and one that had been wrong 0.3295, weighted
+support 67.14 % versus 66.80 % with neutral weights, consensus `support`, recorded weighted votes
+equal to the per-persona sum, and replay A still reported its original neutral weights. Probes
+as Incognito returned private responses with the store files unchanged, the unauthenticated
+request 403 and `limit=500` 422. Foreground latency during the two 3.4 s runs: `/health` p95
+3.61 ms, `/api/sessions` p95 3.65 ms, diagnostics p95 13.24 ms, worst 18.77 ms (idle p95 3.15,
+3.83 and 8.02 ms). RSS sampled every 0.5 s for 11.4 s: installed assistant (PID 89605) 42.75 MiB,
+installed web (PID 89614) 62.31 MiB and the isolated process hosting the fixture 89.19 MiB;
+combined peak **194.25 MiB** (an upper bound, since that process holds both roles). Headless Chrome
+against the same isolated server opened the drawer, showed the persona and regime breakdown,
+looked up replay A (Resolved) and logged no errors. The real `data/agent_credibility.db` and
+`data/watchlist.db` stayed absent. This is a synthetic fixture: nothing here measures real
+outcomes, real feeds or forecast accuracy, and with a real local model the personas share two
+inference lanes.
+
+**Deployment.** `scripts/install_desktop_app.sh` rebuilt and installed `/Applications/Maximus.app`
+(exit 0, strict deep ad-hoc verification valid on disk and satisfying its Designated Requirement;
+`~/Desktop/Maximus.app` resolves to it) and both LaunchAgents were kickstarted. The installed
+`--self-test` returned `ok` (exit 0). Both services report `running`, last exit 0,
+`MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`; 29 s after the restart the assistant (PID
+89605) used **42.75 MiB RSS** and the web service (PID 89614) **61.55 MiB**. `/tmp/maximus.sock` has
+mode `600`; `/`, `/health`, `/assets/reliability.js` and `/assets/chat.css` returned 200; the
+installed `reliability.js` and `chat.html` match the repository and the installed web app carries
+the three credibility routes. `data/agent_credibility.db` and `data/watchlist.db` (and their
+sidecars) were checked by filesystem metadata only and do not exist; there were no leftover
+Maximus workers, zero zombies and no test browsers. A native
+`Maximus.app` window process (PID 68299, started 00:48:57 IST, parent launchd) was already running
+and was left alone; no command in this work launched it.
+
+**Saved counts changed, cause not established.** Phase 28 recorded **2 sessions, 126 messages and 1
+fact**. After this phase the read-only count is **1 session, 0 messages and 1 fact** (the surviving
+session is an empty "New chat" created 2026-11-22; `data/memory_bank.db` still has its 1 fact). The
+chat database's last file write was at 11:50:22 IST, 13 minutes before the Phase 29 installation
+and restart (12:03:37), and nothing was written by the restart: the retention routine ran at
+startup, the write-ahead log stayed empty and the file's modification time did not move, which
+indicates it deleted nothing. The deleted session cannot be read back, but pages freed in the file hold
+messages stamped 2026-11-14T19:58Z to 19:59Z next to the same session ID as 2026-10-05
+messages, which suggests that chat was last updated about November 14, so the 30-day retention
+(cutoff November 4 at that restart) would not have removed it. The Phase 29 tests and smoke never opened
+this database (see the guard run above) and no command in this work deleted a session. The
+likeliest explanation is a user action in the running native app (a `DELETE /api/sessions/...`
+from the chat list), but nothing recorded it, so this remains unconfirmed. The real database was
+not modified by this work; there is no backup newer than 2026-10-05 in `data/backups/`.
+
+**Pending.** Resolve real outcomes on a real feed with the real local model (everything above used
+synthetic fixtures and an injected worker); confirm what removed the saved chat; Phase 30.
 
 ### Phase 28 — Provenance-Aware Watchlists and Threshold-Triggered Briefings (December 4, 2026)
 
@@ -2410,6 +2552,40 @@ Known caveats:
 
 ## Architecture Changes
 
+### Phase 29: Leakage-Safe Credibility Evolution and Regime Diagnostics (2026-12-04)
+
+- `core/credibility.py` (rewritten around two separate scales): `credibility()` (0.5 neutral, backtest and
+  evaluation `agent_evidence` only) and `live_multipliers()` / `reliability_table()` / `multiplier_for()`
+  (0.5 to 1.5, 1.0 neutral, `live_evidence` only), the constants (`HALF_LIFE_DAYS=90`,
+  `PRIOR_STRENGTH=10`, `REGIME_STRENGTH=5`, `WINDOW_HALF_LIVES=8`, `MAX_EVIDENCE_ROWS=100_000`),
+  `derive_regime`, `normalize_forecast`, `forecast_line`, `target_truth`, `normalize_outcome`,
+  `eligibility`, `score_ballots`, `prepare_resolution`, `ReadOnlyCredibility` (URI `mode=ro`,
+  `query_only`, never creates a file) and `CredibilityStore.record_resolution` (one `BEGIN IMMEDIATE`
+  transaction for the resolution and every persona's evidence; additive migration; a foreign
+  database is refused untouched). Indexes `(pack, accepted)` and `(pack, persona, accepted)`.
+- `core/outcomes.py` (new, daemon-only): `resolve_outcome` (validates everything before the first
+  writable open), `personas`, `persona`, `replay_status` and `handle_credibility` (the IPC boundary;
+  private sessions answered first; 404 unknown, 422 invalid). `scripts/resolve_outcome.py` (new CLI).
+- `core/pipeline.py`: `_frozen_inputs` reads the multipliers through the read-only store at the
+  decision's cutoff and writes the target, regime, decision time and multiplier basis into the
+  hash-protected provenance; the briefing gets the forecast line. `core/data_envelope.py`: optional
+  `forecast` (refused for Incognito or no pack). `core/swarm_jobs.py`, `core/swarm.py`,
+  `core/swarm_baseline.py`, `core/backtest.py` (`consensus(..., multipliers)` validated separately
+  from the weights, which are still capped at 1.0), `core/live_replay.py` (`open_readonly`,
+  `canonical_trace`, comparison observations are never scored).
+- `core/watchlist.py`: optional `horizon_seconds` column (migrated with `ALTER TABLE`), `forecast_for`,
+  briefing `reliability` and `forecast` fields. `utils/ipc.py`: `credibility_personas`,
+  `credibility_persona` and `credibility_replay` operations.
+- `app/web_ui.py` (no `core` import): `ForecastInput`, `WatchInput.horizon_seconds`, chat rejects
+  `forecast` (422) and the job route refuses it in Incognito, and the three read-only
+  `/api/credibility/*` routes. `ui/static/reliability.js` (new), `ui/templates/chat.html`,
+  `ui/static/chat.css`, `ui/static/watchlist.js`: the **Persona Reliability** drawer and the
+  briefing's "Inspect reliability" button. `app/desktop.py` self-test checks `static/reliability.js`.
+- Tests: `tests/test_credibility_live.py` (72), `tests/test_reliability_browser.js`,
+  `tests/test_watchlist.py` (+8), `tests/test_backtest.py` (+1), `tests/test_desktop.py` (+1),
+  live-evidence sentinels in `tests/test_evaluation.py` and `tests/test_real_benchmark.py`, and
+  `tests/check_e2e_deployed.py`.
+
 ### Phase 28: Provenance-Aware Watchlists and Threshold-Triggered Briefings (2026-12-04)
 
 - `core/watchlist.py` (new, daemon-only): `WatchStore` (SQLite WAL at `data/watchlist.db`, created
@@ -2927,7 +3103,7 @@ Capabilities are imported into isolated module versions in the daemon. Each requ
 
 - `features/text_stats.py` → `text_stats`; scope `local`; Incognito allowed; source SHA-256 `1007d8e3b7b9547219cecfa2bd4bd5089cfde8cb1a82886f48cdaf7e570c5f81`.
 
-Last successful integration: 2026-12-03T19:51:40+00:00
+Last successful integration: 2026-12-04T06:33:37+00:00
 <!-- MAXIMUS_DYNAMIC_FEATURES_END -->
 
 ### Versioned capability imports, context-safe watcher and neutral persona (2026-10-07)
@@ -3804,7 +3980,18 @@ Phase 2 (SQLite memory):
 
 ## Next Immediate Step
 
-**After Phase 28 (December 4): Phase 29 is next** (scope comes with its prompt). Phase 28 left persona
+**After Phase 29 (December 4): Phase 30 is next** (scope comes with its prompt). Phase 29 is
+verified on synthetic fixtures with an injected ballot worker only: no real outcome has been
+resolved and `data/agent_credibility.db` does not exist. To start collecting live evidence, give
+a decision a target (job-route `forecast` or a watch `horizon_seconds`), then resolve it with
+`scripts/resolve_outcome.py` once the real outcome is known, and read the effect in MULTIVERSE
+MONITOR > Persona Reliability. Also find out what removed the saved chat (see Phase 29 status).
+Baseline for Phase 30: 752 tests, 163.4 s full run, installed assistant 42.75 MiB and web
+61.55 MiB RSS, saved counts **1 session, 0 messages, 1 fact** (they were 2/126/1 through
+Phase 28; see the Phase 29 status entry), `data/agent_credibility.db` and `data/watchlist.db`
+absent.
+
+**Earlier (after Phase 28):** Phase 29 is next (scope comes with its prompt). Phase 28 left persona
 credibility updates for it: briefings use the existing prior weights until scored outcomes feed the
 ledger. Before relying on watches, approve a real feed in the HUD and watch it with the real local
 model: the fixture used an injected ballot worker, and a real run shares two inference lanes, so
@@ -3926,6 +4113,10 @@ MAXIMUS/                        # workspace root
     ├── scripts/run_real_benchmark.py  # Phase 27 real-dataset benchmark CLI (256 personas)
     ├── core/watchlist.py       # Phase 28 approved local-file watches, rule crossings, briefings, scheduler
     ├── ui/static/watchlist.js  # Phase 28 Watchlist & Briefings HUD drawer
+    ├── core/credibility.py     # Phase 29 two scales: 0.5-neutral score and 1.0-neutral live reliability multiplier
+    ├── core/outcomes.py        # Phase 29 explicit outcome resolution and read-only diagnostics (daemon side)
+    ├── scripts/resolve_outcome.py  # Phase 29 resolve/status CLI (one-line JSON)
+    ├── ui/static/reliability.js    # Phase 29 Persona Reliability HUD drawer
     ├── utils/export.py         # Private atomic Markdown/HTML executive reports
     ├── data/personas/          # Three versioned industry templates; other data stays private
     ├── data/exports/           # Generated private commercial reports, excluded from Git
@@ -3977,6 +4168,7 @@ MAXIMUS/                        # workspace root
 
 ## Milestones
 
+- [x] **Phase 29 — Leakage-Safe Credibility Evolution & Regime Diagnostics** (752 tests; isolated fixture smoke only, no real outcome, feed or model run; signed install, self-test and silent restart verified; saved-chat count change under investigation)
 - [x] **Phase 28 — Provenance-Aware Watchlists & Threshold-Triggered Briefings** (670 tests; isolated fixture smoke only, no real feed or model run; signed install, self-test and silent restart verified). **Phase 29 is next.**
 - [x] **Phase 27 — Real-Dataset Benchmark CLI & HUD Reliability Drawer** (613 tests, synthetic fixtures only; run on a user-supplied dataset pending; signed install, self-test and silent restart verified).
 - [x] **Phase 26 — Held-Out Evaluation & Confidence Calibration** (594 tests, synthetic fixtures only; real-dataset benchmark pending a user-supplied CSV/JSON; signed install and silent restart verified).
@@ -4022,6 +4214,19 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
+- 2026-12-04 — Phase 29: explicit, append-only outcome resolution (`scripts/resolve_outcome.py`,
+  `core/outcomes.py`) scores each persona only against the target its own decision froze (job
+  route `forecast` or a watch `horizon_seconds`), with point-in-time eligibility (acceptance at or
+  before a later cutoff, inclusive; observed strictly after the decision). Live evidence feeds a
+  bounded reliability multiplier (0.5 to 1.5, 1.0 neutral, 90-day half-life, 10 neutral
+  pseudo-observations, regime estimates pooled toward the persona's own rate) kept separate from
+  the legacy 0.5 score; a vote is `credibility x multiplier x confidence`, applied once, and the
+  multiplier basis is frozen in the replay provenance. A decision with no evidence and no target
+  keeps its Phase 28 replay ID. Read-only `/api/credibility/*` routes, matching IPC operations and a
+  Persona Reliability drawer (Incognito decided before any store access); `data/agent_credibility.db`
+  is created only by the first resolution. 752 tests; signed install, self-test and silent restart
+  verified; fixture smoke only. The saved-chat count changed from 2/126/1 to 1/0/1 for a cause not
+  established (recorded in the Phase 29 status).
 - 2026-12-04 — Phase 28: opt-in watches on approved local CSV/JSON files (`core/watchlist.py`,
   `data/watchlist.db`): provenance-validated rows (timezone-aware `observed_at <= available_at`),
   baseline adoption without backlog, `cross_up`/`cross_down`/`delta` rules with re-arming, late

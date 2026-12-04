@@ -476,6 +476,34 @@ class ReplayTests(ProjectFixtures, unittest.IsolatedAsyncioTestCase):
         self.assertGreater(good, bad)
         self.assertLess(later['report']['ticks'][0]['consensus']['prediction'], 50.5)
 
+    async def test_backtest_evidence_is_never_promoted_into_live_reliability(self):
+        graph = self.graph()
+        for name, signal in [('good', 1), ('bad', 100)]:
+            graph.upsert_node(name, {'signal': signal}, observed_at=T1, available_at=T1)
+        engine = ReplayEngine(agents=[AgentSpec('graph', graph_node='good'), AgentSpec('graph', graph_node='bad')], graph=graph)
+        calls = []
+
+        def refuse(*args, **kwargs):
+            calls.append(args)
+            raise AssertionError('a backtest must not touch live resolved evidence')
+        with patch.object(CredibilityStore, 'record_resolution', refuse):
+            await self.run_engine(engine)
+            await self.run_engine(engine)
+        self.assertEqual(calls, [])
+        with closing(sqlite3.connect(engine.credibility_path)) as conn:
+            self.assertEqual(conn.execute('SELECT count(*) FROM agent_evidence').fetchone()[0], 6)   # the legacy score learned
+            self.assertEqual(conn.execute('SELECT count(*) FROM live_resolutions').fetchone()[0], 0)
+            self.assertEqual(conn.execute('SELECT count(*) FROM live_evidence').fetchone()[0], 0)
+        store = CredibilityStore.open_readonly(engine.credibility_path)
+        try:
+            members = [row[0] for row in store.connection.execute('SELECT DISTINCT pack_digest FROM pack_personas')] or ['0' * 64]
+            far_future = 2 ** 60
+            for digest in members:
+                multipliers, info = store.live_multipliers(digest, ['good', 'bad'], far_future, 'unknown')
+                self.assertEqual((multipliers, info['basis']), ({}, 'neutral'))   # multipliers stay neutral 1.0
+        finally:
+            store.close()
+
     async def test_failed_report_rolls_back_credibility_evidence(self):
         engine = ReplayEngine(agents=[AgentSpec()])
         with patch.object(backtest, 'write_report', side_effect=OSError('disk unavailable')):

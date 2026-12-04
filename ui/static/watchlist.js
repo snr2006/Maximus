@@ -175,10 +175,21 @@
       add('Credibility weights', weights.basis === 'history'
         ? `Historical, ${fmt(weights.min)}–${fmt(weights.max)} as of ${weights.cutoff}`
         : `Prior ${fmt(weights.min)} (no credibility history at ${weights.cutoff})`);
+      const reliability = event.reliability || {};
+      add('Reliability multipliers', reliability.basis === 'live_resolved'
+        ? `Live-resolved evidence, ${fmt(reliability.min)}–${fmt(reliability.max)} (1.0 is neutral)${reliability.regime ? ' · regime ' + reliability.regime : ''}`
+        : 'Neutral 1.0 (no resolved outcomes were eligible)');
+      add('Outcome scoring', event.forecast?.state === 'scorable'
+        ? `Scorable: outcome due ${event.forecast.evaluate_at}` : 'Unscorable: no forecast horizon was set for this watch');
       const replay = node('dd', event.replay_id || 'Unavailable'); replay.className = 'watch-replay';
       facts.append(node('dt', 'Replay ID'), replay);
     }
     article.append(head, move, facts);
+    if (event.replay_id && event.state !== 'failed') {
+      const inspect = node('button', 'Inspect reliability'); inspect.type = 'button'; inspect.dataset.action = 'inspect';
+      inspect.addEventListener('click', () => window.dispatchEvent(new CustomEvent('maximus-inspect-replay', {detail: {replay_id: event.replay_id, pack: event.pack}})));
+      article.append(inspect);
+    }
     return article;
   }
   function renderCards() {
@@ -257,7 +268,9 @@
     const seedText = $('watch-seed').value.trim(), valueText = $('watch-value').value.trim();
     const seed = /^\d{1,18}$/.test(seedText) ? Number(seedText) : null;
     const value = valueText !== '' && Number.isFinite(Number(valueText)) ? Number(valueText) : null;
-    return {path, metric, label, seed, value, pack: $('watch-pack').value, kind: $('watch-kind').value};
+    const horizonText = $('watch-horizon').value.trim();
+    const horizon = /^\d{1,7}$/.test(horizonText) ? Number(horizonText) : null;
+    return {path, metric, label, seed, value, pack: $('watch-pack').value, kind: $('watch-kind').value, horizonText, horizon};
   }
   function ruleText(values) {
     const word = {cross_up: 'rises to or above', cross_down: 'falls to or below', delta: 'changes by at least'}[values.kind];
@@ -265,12 +278,14 @@
   }
   function validForm(values) {
     return values.path.startsWith('/') && /^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(values.metric) && values.seed !== null
-      && values.value !== null && !(values.kind === 'delta' && values.value <= 0) && values.label.length <= 64;
+      && values.value !== null && !(values.kind === 'delta' && values.value <= 0) && values.label.length <= 64
+      && (values.horizonText === '' || (values.horizon !== null && values.horizon >= 60 && values.horizon <= 2592000 && values.kind !== 'delta'));
   }
   function updatePreview() {
     const values = formValues(), ok = validForm(values);
     preview.textContent = `Maximus will read only ${values.path || '(no file chosen)'} (read-only, on this Mac) and, when ${ruleText(values)}, `
       + `run a 256-persona ${PACKS[values.pack]} simulation with seed ${values.seed === null ? '…' : values.seed}. `
+      + (values.horizon !== null ? `The decision will also record a forecast: will the crossing still hold ${values.horizon} s later? It is scored only when you resolve an outcome. ` : '')
       + 'No other file, folder or network source is used.';
     submit.disabled = fields.disabled || !ok || !approve.checked;
   }
@@ -284,6 +299,7 @@
       const body = {session_id: id, path: values.path, metric: values.metric, pack: values.pack, seed: values.seed,
         rule: {kind: values.kind, value: values.value}, approved: approve.checked};
       if (values.label) body.label = values.label;
+      if (values.horizon !== null) body.horizon_seconds = values.horizon;
       await fetchJSON('/api/watches', MAX_LIST, undefined, {method: 'POST', headers: {'X-Maximus-Token': token(), 'Content-Type': 'application/json'},
         body: JSON.stringify(body)});
       if (!fresh(ticket) || id !== sessionId) return;

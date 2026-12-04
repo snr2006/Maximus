@@ -82,12 +82,36 @@
               <label for="watch-seed">Seed (integer)<input id="watch-seed" type="text" inputmode="numeric" maxlength="18" placeholder="7"></label>
               <label for="watch-kind">Rule<select id="watch-kind"><option value="cross_up">Rises to or above</option><option value="cross_down">Falls to or below</option><option value="delta">Changes by at least</option></select></label>
               <label for="watch-value">Value<input id="watch-value" type="text" inputmode="decimal" maxlength="40" placeholder="100"></label>
+              <label for="watch-horizon">Forecast horizon, seconds (optional)<input id="watch-horizon" type="text" inputmode="numeric" maxlength="7" placeholder="3600"></label>
               <label for="watch-label">Label (optional)<input id="watch-label" type="text" maxlength="64"></label>
               <p id="watch-preview" class="watch-preview" aria-live="polite"></p>
               <label class="watch-approve" for="watch-approve"><input id="watch-approve" type="checkbox"> I approve Maximus reading this exact file</label>
               <button id="watch-submit" type="submit" disabled>Approve and watch</button>
             </fieldset>
           </form>
+        </div>
+      </details>
+      <details id="reliability-drawer" class="calibration-drawer reliability-drawer">
+        <summary>Persona Reliability <small>Resolved live outcomes, read-only</small></summary>
+        <div class="reliability-body">
+          <p id="reliability-state" role="status" aria-live="polite"></p>
+          <fieldset id="reliability-controls" class="reliability-controls">
+            <legend>Choose what to inspect</legend>
+            <label for="reliability-pack">Pack<select id="reliability-pack"><option value="finance">Finance</option><option value="defense">Defense</option><option value="supply_chain">Supply chain</option></select></label>
+            <label for="reliability-regime">Regime<select id="reliability-regime"><option value="">All regimes</option><option value="unknown">unknown</option><option value="flat-calm">flat-calm</option><option value="rising-calm">rising-calm</option><option value="rising-volatile">rising-volatile</option><option value="falling-calm">falling-calm</option><option value="falling-volatile">falling-volatile</option><option value="ranging-calm">ranging-calm</option><option value="ranging-volatile">ranging-volatile</option></select></label>
+            <label for="reliability-sort">Order<select id="reliability-sort"><option value="id">By persona</option><option value="multiplier_desc">Highest multiplier</option><option value="multiplier_asc">Lowest multiplier</option><option value="samples">Most evidence</option></select></label>
+            <label for="reliability-cutoff">As of (optional)<input id="reliability-cutoff" type="text" spellcheck="false" maxlength="40" placeholder="2026-03-01T12:00:00Z"></label>
+            <button id="reliability-refresh" type="button">Refresh</button>
+          </fieldset>
+          <dl id="reliability-facts" class="calibration-facts"></dl>
+          <table id="reliability-personas" class="reliability-table"></table>
+          <div id="reliability-pager" class="reliability-pager"></div>
+          <div id="reliability-detail" class="reliability-detail" aria-live="polite"></div>
+          <div class="reliability-replay">
+            <label for="reliability-replay">Decision (replay ID)<input id="reliability-replay" type="text" spellcheck="false" maxlength="64" placeholder="64-character replay ID"></label>
+            <button id="reliability-lookup" type="button">Look up</button>
+            <div id="reliability-replay-result" aria-live="polite"></div>
+          </div>
         </div>
       </details>
     </section>
@@ -122,6 +146,7 @@
 <script src="/assets/swarm.js" defer></script>
 <script src="/assets/replay.js" defer></script>
 <script src="/assets/watchlist.js" defer></script>
+<script src="/assets/reliability.js" defer></script>
 <script src="/assets/actions.js" defer></script>
 </body>
 </html>

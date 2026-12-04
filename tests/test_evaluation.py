@@ -284,9 +284,21 @@ class EvaluationRunTests(Workspace, unittest.TestCase):
             opened.append(project_path(path))
             original(store, path)
         live_before = _stat(LIVE_LEDGER)
-        with patch.object(CredibilityStore, '__init__', spy):
+        live_calls = []   # Phase 29: held-out evaluation must never read or promote live resolved evidence.
+
+        def sentinel(name):
+            def refuse(*args, **kwargs):
+                live_calls.append(name)
+                raise AssertionError('evaluation touched live resolved evidence: ' + name)
+            return refuse
+        with patch.object(CredibilityStore, '__init__', spy), \
+                patch.object(credibility._Reader, 'live_rows', sentinel('live_rows')), \
+                patch.object(credibility._Reader, 'live_table', sentinel('live_table')), \
+                patch.object(credibility._Reader, 'live_multipliers', sentinel('live_multipliers')), \
+                patch.object(CredibilityStore, 'record_resolution', sentinel('record_resolution')):
             result = evaluation.evaluate(CLASSIFICATION, feature_columns=['regime', 'volume'], mode='classification',
                                          agents=CLASSIFICATION_AGENTS, output_dir=self.output('classification'))
+        self.assertEqual(live_calls, [])
         self.assertEqual(len(opened), 2)  # One calibration and one evaluation replay.
         self.assertEqual(opened[0], opened[1])
         work = opened[0].parent
