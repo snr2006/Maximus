@@ -470,8 +470,10 @@ class RoomCalibration:
             role = 'fit' if index < FIT_TRIALS else 'validation'
             self._step('echo', 'Please stay quiet while Maximus reads.', trial=index + 1, of=len(ECHO_SENTENCES))
             trial = self._capture_trial(text, threshold, live=True)
-            stats, coupling = echo.echo_coupling(trial, noise_rms) if trial['reference'] else ({}, None)
             reference = trial['reference']
+            # A reference is anchored only once its clause audibly starts (utils.tts.SPEECH_STARTED).
+            stats, coupling = echo.echo_coupling(trial, noise_rms) \
+                if reference is not None and reference.start_ns is not None else ({}, None)
             played_ms = None
             reason = None
             if reference is None or reference.start_ns is None:

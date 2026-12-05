@@ -3,7 +3,7 @@
 > Project save state. Read this first at the start of every session; update it at the end
 > of every completed task (see `AGENTS.md` and `.cursor/rules/context-preservation.mdc`).
 
-**Last updated December 5, 2026 at 06:54:29 IST (UTC+05:30).**
+**Last updated December 5, 2026 at 14:53:45 IST (UTC+05:30).**
 
 ## Current Status
 
@@ -15,9 +15,9 @@ none of them can be closed by code in this checkout:
 
 | Open check | Requirement as written | Evidence now | Status | Smallest action that closes it |
 |---|---|---|---|---|
-| Voice: physical acoustic acceptance | Echo of Maximus's own voice never interrupts it; "stop Maximus" over its speech does, on a real microphone and speaker pair | Room calibration passes in simulation (56 tests); no physical run | UNVERIFIED | One foreground `voice.room_calibration run --save` with the user present (about two minutes) |
+| Voice: physical acoustic acceptance | Echo of Maximus's own voice never interrupts it; "stop Maximus" over its speech does, on a real microphone and speaker pair | Two physical runs on December 5 (MacBook Air speakers and microphone). After the anchoring repair below: 0 false interruptions in 6 echo-only sentences, 9 held-out mixtures and the live double-talk; every mixture detected, but the decision took 127 / 547 ms (p50 / p95) after the onset of "stop Maximus" against a 97 ms limit, and only 2 of 5 live double-talk trials were usable | Echo rejection PASS; interruption latency FAIL | A faster double-talk decision while Maximus's own echo is loud (detector work), then one more run |
 | Voice: barge-in aborts generation within 100 ms | Measured from speech onset | Local abort 30.4 ms p95 from onset; Ollama 0.35.0's runner frees its slot 439.7 / 450.4 ms (p50 / p95) after the trigger | Local PASS; runner release FAIL as written | A runner that frees a cancelled slot sooner (not an Ollama setting; the client is already at its floor) |
-| HUD: sustained native 60 FPS | All five active stages, normal power | Only Low Power Mode periods were available (WebKit delivers 30 Hz callbacks there) | UNVERIFIED | `tests/check_native_hud_cadence.py` (with and without `--live-pack`) while on AC power |
+| HUD: sustained native 60 FPS | All five active stages, normal power | Only Low Power Mode periods were available (WebKit delivers 30 Hz callbacks there); the Mac was still on battery with Low Power Mode at the 14:30 IST session | UNVERIFIED | `tests/check_native_hud_cadence.py` (with and without `--live-pack`) while on AC power |
 
 The six-subsystem rubric gives equal weight to six checks per subsystem; the repository has no numbered
 36-row list, so the tally above uses the subsystem counts recorded with the December 3 release verification (inference 6/6,
@@ -37,9 +37,59 @@ are stored, in `data/voice_calibration.json` (mode 0600), only with `--save`, ou
 criterion passed, and only for the speaker/microphone route that was measured. A failed, cancelled,
 interrupted, clipped, silent or route-changed run changes nothing. It never reads or changes the macOS volume
 or pauses media. `status` reads the stored record without opening a device. App launch, daemon restart, HUD
-opening and the automated tests never record (`tests/test_phase32_room_echo.py`, 56 tests, with a deterministic
-room simulator in `tests/room_simulation.py`). The physical room run has not been performed: it needs the user
-present and was not started by this work.
+opening and the automated tests never record (`tests/test_phase32_room_echo.py`, 63 tests, with a deterministic
+room simulator in `tests/room_simulation.py`). Two physical runs with the user present followed on December 5 (see
+[First physical room runs](#first-physical-room-runs-december-5-2026-1431-and-1441-ist)).
+
+#### First physical room runs (December 5, 2026, 14:31 and 14:41 IST)
+
+The user was present in a quiet room; the route was the MacBook Air speakers and microphone (microphone authorized,
+no headphones), on battery with Low Power Mode on (68–70 %; the charger was not connected). Both runs used
+`.venv/bin/python -m voice.room_calibration run --save`. Audio stayed in RAM; only the derived report numbers were
+kept (outside the repository). **Neither run saved a calibration**, as designed for a run that does not pass, so
+`data/voice_calibration.json` still does not exist and voice mode keeps its defaults.
+
+**Run 1 found a defect.** It stopped after the echo sentences as `not_certifiable` / `insufficient_signal`: all six
+echo trials were marked `reference_incomplete` although the echo was clearly measured (room noise −48.1 dBFS, echo
+coupling 19.7–20.9 dB, no clipping), and the default detector interrupted itself 4–10 times per sentence. Two RAM-only
+diagnostics (numbers only) showed that the in-RAM playback reference was complete (5,503 ms, exactly the length of
+`say -o` for the same sentence) but that `say` started sounding **1.00–1.06 s after it was launched**, while
+`utils/tts.Speaker` anchored the reference (`start_ns`) at process launch. The reference was therefore a second
+ahead of the sound, beyond the detector's 600 ms alignment search; the calibration compared the reference's length
+with the process lifetime. `say --interactive` prints its first word highlight 961–993 ms after launch, 50–70 ms
+before the echo arrives.
+
+Repair 10: `utils/tts` now runs `say --interactive=bold` on a pseudo-terminal whenever a playback reference exists
+(explicit voice mode and calibration; silent services never create one) and sets `reference.start_ns` when the first
+highlight arrives (`SPEECH_STARTED`). Until then the reference is not used and the detector falls back to the
+playback level, as it already did when the native reference was unavailable. `voice/room_calibration` treats a
+reference that never starts as unavailable instead of raising. Regression checks: `SpeakerAnchorTests` (fake `say`
+children that only print; anchored at the highlight, a highlight split across reads, no highlight leaves the
+reference unused, plain speech unchanged) and three simulated sessions with a one-second launch gap
+(`tests/room_simulation.FakeVoice(launch_ms=..., anchor=...)`); four of them fail on the previous code.
+
+**Run 2 (after the repair) did not pass.**
+
+| Check | Criterion (fixed before capture) | Measured | Result |
+|---|---|---|---|
+| Room noise | > −90 dBFS, clipping ≤ 0.1 % | −48.4 dBFS, 0 % | pass |
+| Acoustic coupling | ≥ 6 dB | 20.7 dB (median of 6) | pass |
+| Echo fit and held-out validation | 3 + 3 usable trials; 0 false interruptions | 6 of 6 usable; 0 live and 0 replayed false interruptions (run 1: 4–10 per sentence) | pass |
+| Fitted parameters | within `voice.echo.BOUNDS` | delay 46.5 ms, echo gain 0.454, floor 0.0148, margin 2.2 | pass |
+| "stop Maximus" clips | ≥ 2 | 3 (−24.4 to −23.1 dBFS) | pass |
+| Mixtures (each clip in each held-out echo) | ≥ 4; all detected; no false interruption; no worse than defaults | 9 of 9 detected, 0 false; identical with the defaults | pass |
+| Mixture decision latency | p95 ≤ 97 ms | p50 127.3 ms, p95 547.1 ms (39 ms in one echo sentence for all clips, 127 ms in another, 97–547 ms in the third) | **fail** |
+| Onset estimator | 0 detections on echo only; error p95 ≤ 50 ms | 0; 15.6 ms | pass |
+| Live double-talk | ≥ 4 usable; ≥ 80 % detected; 0 false | 2 usable of 5 (two started before the sentence was audible, one had no near-end speech); 1 detected at 110 ms, 1 missed; 0 false | **fail** |
+
+So the repaired reference does what the first half of the check asks: Maximus's own voice did not interrupt it.
+The second half fails on this Mac: while its own echo is loud (only about 4 dB below the user's voice), the detector
+needs 39–547 ms to accept "stop Maximus", depending on what Maximus is saying at that moment. The likely cause is
+the detector's rule: a frame that still correlates with the reference, or is not louder than the predicted echo by
+the margin, counts as echo.
+That needs detector work (a residual-based double-talk decision) and another session with the user. The thresholds
+were not changed. Separately, the one-second gap before each `say` clause sounds is itself a voice-mode latency
+(measured on battery with Low Power Mode; not yet measured on AC).
 
 #### Audit scope and method
 
@@ -65,6 +115,7 @@ the repository to show each new regression test failing before its fix.
 | 7 | Graph retrieval slowed linearly with the write queue: 146 ms at 2,047 queued nodes and 170–216 ms while a writer flooded the queue, above the 150 ms bound | `GraphMemory.search` re-embedded every queued node on every query | The embedding is cached on the queued record (computed once per queued version); ranking is unchanged | `PendingRetrievalTests` (two embeddings instead of 130 for repeated searches; identical ranking) |
 | 8 | Saved chats can disappear with no trace (the 2/126/1 to 1/0/1 drop is still unexplained) | Neither a user deletion nor the 30-day retention left any record | `utils/memory` logs counts only (no IDs, titles or contents): "A saved chat with N message(s) was deleted on request." and "Session retention removed N saved chat(s) with M message(s)…" | `SavedChatDeletionRecordTests` |
 | 9 | Four test modules (`test_triggers`, `test_memory_bank`, `test_mac_automation`, `test_text_ipc`) never ran under `unittest discover`, so their checks (including the consequential macOS actions) were unverified | Script-style modules with only a `main()` | `tests/script_checks.py` and a `load_tests` hook in each module | They now run in the suite (4 more tests; `utils/mac_automation.py` line coverage 61.4% → 73.0%) |
+| 10 | In explicit voice mode and calibration, Maximus's own speech interrupted it 4–10 times per sentence and the room calibration could not use any echo trial (first physical run) | The playback reference was anchored when `say` launched, about one second before it sounded | Anchor at `say`'s first spoken-word highlight (`utils.tts.SPEECH_STARTED`) | `SpeakerAnchorTests`, launch-gap simulations; physical run 2: 0 false interruptions |
 
 Two contract tests were updated to the new budgets (`tests/test_stability.py`, `tests/test_phase31_interruption.py`:
 the socket keeps the 90 s first-token limit until the first line, then 15 s), and a test double in
@@ -94,7 +145,7 @@ while being exercised in subprocesses. Evidence labels: *mocked* (subprocess/`os
 | Creator identity | `core/identity` | "who made you" | Snehith Reddy | `test_identity` 6 | — | Verified |
 | Voice loop, wake and sleep phrases | `voice/*`, `app/main` | `--voice` | `MAXIMUS_WHISPER_REPO`, `MAXIMUS_SILERO_ONNX`, `MAXIMUS_AUDIO_DEVICE`, `MAXIMUS_TTS_VOICE` | `test_voice_loop` 28, `test_voice_realtime` 11, `test_triggers` (now run) | synthetic audio | Verified (synthetic) |
 | Silent services and speech policy | `utils/tts`, `app/main` | LaunchAgents | `MAXIMUS_SILENT=1` wins; `MAXIMUS_TTS` default 1; `MAXIMUS_DUCK` default 0; volume never read or set | `test_volume_lock`, `test_phase32_room_echo`; deployed environment check | — | Verified |
-| Room echo calibration | `voice/room_calibration`, `voice/echo`, `app/desktop_calibration` | menu item, `run --save`, `status` | `voice.echo.CRITERIA`; 240 s session limit | `test_phase32_room_echo` 56 | simulation only | Physical run open |
+| Room echo calibration | `voice/room_calibration`, `voice/echo`, `app/desktop_calibration`, `utils.tts` reference anchoring | menu item, `run --save`, `status` | `voice.echo.CRITERIA`; 240 s session limit | `test_phase32_room_echo` 63; two physical runs | physical: echo rejection pass, interruption latency fail | Physical acceptance open |
 | Saved sessions and deletion | `utils/memory`, `app/web_ui` | HUD sidebar | — | `test_sessions`, `test_web_ui`, `test_product_audit` | Defect 8 | Repaired |
 | Retention | `utils.memory.prune_old_sessions`, `core/daemon` | daemon start | `SESSION_RETENTION_DAYS` 30 (0 disables) | `test_retention` 13, `test_product_audit` | Defect 8 | Repaired |
 | Durable facts | `memory/memory_manager` | "remember …" | 2,000-character recall window | `test_memory_bank` (now run), `test_retention` | — | Verified |
@@ -152,6 +203,8 @@ number of queued writes (production producers stay below about 400).
   retried.
 - The 2/126/1 to 1/0/1 saved-chat drop (December 4) remains unexplained; from now on deletions and retention leave
   a count-only log line.
+- In explicit voice mode each clause sounds about one second after its `say` process launches (measured on battery
+  with Low Power Mode, December 5); the echo reference now waits for it, but the gap itself is voice latency.
 
 #### Verification and deployment
 
@@ -193,6 +246,15 @@ MAXIMUS_SILENT=1 MAXIMUS_TTS=0 MAXIMUS_DUCK=0 .venv/bin/python -m unittest disco
 
 The real-model chat probe and the graph-retrieval probes behind the matched rows above were run from scratch
 scripts outside the repository against isolated stores; the regression tests above pin the contracts they found.
+
+**After repair 10 (14:45–14:53 IST).** The complete silent run passed **926/926 in 345.6 seconds** (919 plus 7 new
+tests in `tests/test_phase32_room_echo.py`, now 63), on battery with Low Power Mode; `py_compile` and
+`git diff --check` were clean. The app was rebuilt and reinstalled (exit 0, strict/deep signature valid, Desktop link
+unchanged, 17 `ui/` files identical, `--self-test` ok, `--calibration-preflight` ok with `records_audio: false` and no
+stored calibration). Both LaunchAgents were restarted in `gui/501` at 14:52:16: running, last exit 0, flags `1/0/0`,
+socket mode 600, `/` and `/health` 200; resident memory 62 s later, no model loaded: assistant 42.8 MiB, web 62.0 MiB.
+Saved counts stayed **1 session, 0 messages, 1 fact** before and after both physical runs and after the restart; no
+calibration, credibility, watchlist or replay store exists; no probe, `say` or test process remained.
 
 ### Phase 31 — Ollama Abort Measurement and Power-Aware Native HUD Telemetry (December 5, 2026)
 
@@ -2998,8 +3060,12 @@ Known caveats:
   writer (used by evidence writes, `core/watchlist`, `core/data_envelope`). `core/graph_memory.GraphMemory.search`
   caches each queued record's embedding.
 - `utils/memory`: count-only log lines for `delete_session` and `prune_old_sessions` (`maximus.memory` logger).
+- `utils/tts.Speaker` (after the first physical room run): when a playback reference exists it runs
+  `say --interactive=bold` on a pseudo-terminal and sets `reference.start_ns` at the first `SPEECH_STARTED`
+  highlight, not at process launch; `voice/room_calibration` skips echo statistics for a reference that never
+  started.
 - Tests: `tests/script_checks.py` with `load_tests` hooks in four script-style modules; `tests/test_product_audit.py`
-  (21); `tests/test_phase32_room_echo.py` (56) with `tests/room_simulation.py`.
+  (21); `tests/test_phase32_room_echo.py` (63) with `tests/room_simulation.py` (which also models `say`'s launch gap).
 
 ### Phase 31: Ollama Abort Measurement and Power-Aware Native HUD Telemetry (2026-12-05)
 
@@ -3625,7 +3691,7 @@ Capabilities are imported into isolated module versions in the daemon. Each requ
 
 - `features/text_stats.py` → `text_stats`; scope `local`; Incognito allowed; source SHA-256 `1007d8e3b7b9547219cecfa2bd4bd5089cfde8cb1a82886f48cdaf7e570c5f81`.
 
-Last successful integration: 2026-12-05T01:21:56+00:00
+Last successful integration: 2026-12-05T09:22:16+00:00
 <!-- MAXIMUS_DYNAMIC_FEATURES_END -->
 
 ### Versioned capability imports, context-safe watcher and neutral persona (2026-10-07)
@@ -4502,15 +4568,18 @@ Phase 2 (SQLite memory):
 
 ## Next Immediate Step
 
-**After Phase 32 and the whole-product audit (December 5): close the three open checks, then tag v1.0.** The
-release candidate is pushed untagged. (1) Room echo calibration with the user present, in a quiet room on the
-MacBook Air speakers and microphone: **Maximus → Calibrate Room Echo…** or
-`.venv/bin/python -m voice.room_calibration run --save` (about two minutes; it is never started by launch, restart,
-a timer or a test). (2) On AC power, or battery without Low Power Mode: `tests/check_native_hud_cadence.py` with and
+**After Phase 32, the whole-product audit and the first physical room runs (December 5): close the three open
+checks, then tag v1.0.** The release candidate is pushed untagged. (1) The room check ran twice with the user
+present: echo rejection now passes, but "stop Maximus" over Maximus's own echo was accepted 127 / 547 ms (p50 / p95)
+after its onset against the fixed 97 ms limit, and only 2 of 5 live double-talk trials were usable. Next: a faster
+double-talk decision in `voice/vad.py` / `voice/echo.PlaybackReference.echoes` (for example a residual-energy test
+after removing the predicted echo), proven first on the simulator with a loud echo, then one more
+`.venv/bin/python -m voice.room_calibration run --save` with the user present (never started by launch, restart, a
+timer or a test). (2) On AC power, or battery without Low Power Mode: `tests/check_native_hud_cadence.py` with and
 without `--live-pack` (60 FPS in all five active stages), and the matched interruption pair
 `tests/check_native_barge_in.py --server owned --trials 8 --warmups 2`. (3) The 100 ms runner release stays open
-until a runner frees a cancelled slot sooner; the client side is at its floor. Baseline: 919 tests, 321.8 s on
-battery with Low Power Mode; swarm and backtest 48/48; installed assistant 42.6 MiB and web 62.1 MiB RSS 62 s
+until a runner frees a cancelled slot sooner; the client side is at its floor. Baseline: 926 tests, 345.6 s on
+battery with Low Power Mode; swarm and backtest 48/48; installed assistant 42.8 MiB and web 62.0 MiB RSS 62 s
 after a restart with no model loaded, silent flags 1/0/0, socket mode 600, `/` and `/health` 200; real-model chat
 10/10 answered (cold first answer 41.6 s, warm first token p50 3.31 s, decode 6.08 tokens/s); graph retrieval idle
 1.65 ms p50, under a write flood 85 ms p95; barge-in runner release 439.7 / 450.4 ms (p50 / p95) after the trigger;
@@ -4784,6 +4853,12 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
+- 2026-12-05 — First physical room runs (MacBook Air speakers and microphone, battery). Run 1 exposed that the
+  playback reference started when `say` launched, about one second before it sounded, so Maximus interrupted itself
+  4–10 times per sentence and the calibration could use no echo trial. `utils/tts` now anchors the reference at
+  `say`'s first spoken-word highlight (`SPEECH_STARTED`); run 2 had 0 false interruptions but failed the 97 ms
+  decision limit for "stop Maximus" over loud echo (127 / 547 ms p50 / p95) and had 2 of 5 usable live double-talk
+  trials. Nothing was saved. 926 tests; reinstall and silent restart verified; saved counts 1/0/1.
 - 2026-12-05 — Phase 32 and whole-product audit (v1.0 release candidate, untagged). Explicit, foreground room echo
   calibration (`voice/room_calibration.py`, `app/desktop_calibration.py`, the **Calibrate Room Echo…** menu item, fixed
   `voice.echo.CRITERIA`, 56 simulation tests; no physical run yet). Audit repairs: local generation budgets (90 s to the

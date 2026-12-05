@@ -18,11 +18,13 @@ context; each successful integration immediately updates the project architectur
 
 ## Current release — Maximus Core v1.0 release candidate (untagged)
 
-**Verified December 5, 2026.** All **919 tests passed** (321.8 s), including the Phase 32 room-echo calibration
+**Verified December 5, 2026.** All **926 tests passed** (345.6 s), including the Phase 32 room-echo calibration
 suite and the whole-product audit's regression tests. v1.0 is not tagged yet: 33 of 36 acceptance checks have
-evidence, and the three open ones need hardware conditions rather than code: a room echo calibration with you
-present, a sustained native 60 FPS run on normal power, and a model runner that frees an interrupted request's slot
-within 100 ms (Ollama 0.35.0 takes about 0.44 s; playback and generation inside Maximus stop within 35 ms of your voice).
+evidence. Of the three open ones, the room check has now run on this Mac: Maximus no longer interrupts itself, but
+it accepted "stop Maximus" over its own loud echo only 127 / 547 ms (p50 / p95) after you started speaking, against a
+97 ms limit, so the detector needs more work. The other two need hardware: a sustained native 60 FPS run on normal
+power, and a model runner that frees an interrupted request's slot within 100 ms (Ollama 0.35.0 takes about 0.44 s;
+playback and generation inside Maximus stop within 35 ms of your voice).
 See [Phase 32 and the whole-product audit](#phase-32-and-the-whole-product-audit). The signed native client
 is installed at `/Applications/Maximus.app`. The assistant and web LaunchAgents
 run silently, and local Ollama serves `qwen2.5:14b`. At the December 3 release check the
@@ -1443,7 +1445,8 @@ MAXIMUS_DUCK=1 python3 -m app.main --voice     # opt in to Spotify/Music pause o
 The microphone hears the speakers. `tts.currently_speaking()` exposes the exact string
 `say` is reading, and `is_echo()` matches transcripts against it first (containment,
 window similarity, word overlap) before any trigger check. A pickup of the current line
-is dropped even if it happens to look like "shut down maximus". To tune echo rejection for
+is dropped even if it happens to look like "shut down maximus". The waveform reference starts when
+`say` prints its first spoken-word highlight, not when it launches (it sounds about a second later). To tune echo rejection for
 your room and speakers, run the explicit [room echo calibration](#calibrating-room-echo).
 
 Whisper also hallucinates freely from speaker audio (`GIF stitch strokes Silence` was a
@@ -3040,6 +3043,10 @@ never pauses your media, and the background services stay silent throughout.
 - **Background memory recovers by itself.** A failed graph write no longer stops watchlist ingestion and swarm
   evidence until a restart; the writer is replaced. Retrieval no longer slows down as the write queue fills
   (85 ms p95 under a write flood, was 185 ms).
+- **Voice mode no longer interrupts itself.** The first real room calibration showed that `say` starts
+  sounding about one second after it launches, while the echo reference started at launch, so Maximus's own
+  voice interrupted it 4–10 times per sentence. The reference now starts at `say`'s first spoken word; the
+  second run had no false interruptions.
 - **Deleted chats leave a trace.** Deleting a saved chat, or the 30-day retention removing one, now writes a
   count-only line to the daemon log (no titles, IDs or contents).
 
@@ -3056,10 +3063,10 @@ never pauses your media, and the background services stay silent throughout.
 
 ### Verification
 
-The full silent suite passed **919 tests in 321.8 seconds** (no skips), the swarm and backtest suites 48/48 and
+The full silent suite passed **926 tests in 345.6 seconds** (no skips), the swarm and backtest suites 48/48 and
 the HUD render audit passed. The signed app was rebuilt and installed, passed its strict signature check,
 `--self-test` and `--calibration-preflight`, and both login services restarted silent
-(`MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`) at 42.6 MiB and 62.1 MiB resident memory.
+(`MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`) at 42.8 MiB and 62.0 MiB resident memory.
 
 ```bash
 MAXIMUS_SILENT=1 MAXIMUS_TTS=0 MAXIMUS_DUCK=0 .venv/bin/python -m unittest discover -s tests -q
@@ -3069,9 +3076,18 @@ MAXIMUS_SILENT=1 MAXIMUS_TTS=0 MAXIMUS_DUCK=0 .venv/bin/python -m unittest disco
 .venv/bin/python -m unittest tests.test_product_audit tests.test_phase32_room_echo -q
 ```
 
-Still open before v1.0 is tagged: the room calibration with you present, the native HUD's 60 FPS on normal
-power (`tests/check_native_hud_cadence.py`, with and without `--live-pack`, on AC power), and a runner release
-under 100 ms. The two saved-chat counts recorded before December 4 (2 sessions, 126 messages) still differ from
+### First room calibration on this Mac
+
+Two runs on December 5 used the MacBook Air speakers and microphone in a quiet room (noise −48 dBFS, echo
+about 20 dB above it). The first found the echo-reference timing defect described above. The second passed every
+echo check (no false interruptions in six echo sentences, nine mixtures or the live part; fitted delay 46.5 ms) but
+failed the interruption checks: "stop Maximus" mixed into Maximus's own speech was always detected, yet 127 ms
+(median) and up to 547 ms after it began, and only two of the five live interruptions were usable. Nothing was
+saved, so voice mode keeps its defaults.
+
+Still open before v1.0 is tagged: a faster interruption decision over loud echo and one more room run with you
+present, the native HUD's 60 FPS on normal power (`tests/check_native_hud_cadence.py`, with and without
+`--live-pack`, on AC power), and a runner release under 100 ms. The two saved-chat counts recorded before December 4 (2 sessions, 126 messages) still differ from
 today's (1 session, 0 messages); the cause is unknown and nothing was restored.
 
 ## End-to-end audit and local feed adapters

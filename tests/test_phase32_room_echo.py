@@ -16,6 +16,7 @@ import stat
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -341,6 +342,33 @@ class SessionOutcomeTests(TempCase):
         self.assertEqual({row['reason'] for row in report['echo_trials']}, {'reference_unavailable'})
         self.assertFalse(self.path.exists())
 
+    def test_a_one_second_launch_gap_still_calibrates_when_the_reference_starts_with_the_audio(self):
+        # First physical run, December 5, 2026: `say` sounded about 1,000 ms after launch.
+        report, session, room, parts = self.run_session(voice_options={'launch_ms': 1000.}, save=True)
+        self.assertEqual(report['status'], 'passed', report['checks'])
+        self.assertTrue(report['saved'])
+        for row in report['echo_trials']:
+            self.assertTrue(row['usable'], row)
+            self.assertAlmostEqual(row['playback_ms'], 1600., delta=20.)
+        self.assertAlmostEqual(report['fit']['calibration']['delay_ms'], 40., delta=2.5)
+        self.assert_released(session, parts)
+
+    def test_a_reference_anchored_at_launch_is_never_certified(self):
+        # The defect the physical run exposed: the reference started one second before the audio.
+        report, session, room, parts = self.run_session(voice_options={'launch_ms': 1000., 'anchor': 'launch'},
+                                                        save=True)
+        self.assertEqual((report['status'], report['condition']), ('not_certifiable', 'insufficient_signal'))
+        self.assertEqual({row['reason'] for row in report['echo_trials']}, {'reference_incomplete'})
+        self.assertFalse(self.path.exists())
+        self.assert_released(session, parts)
+
+    def test_a_reference_that_never_starts_is_unavailable_not_an_error(self):
+        report, session, room, parts = self.run_session(voice_options={'anchor': None}, save=True)
+        self.assertEqual((report['status'], report['condition']), ('not_certifiable', 'insufficient_signal'))
+        self.assertEqual({row['reason'] for row in report['echo_trials']}, {'reference_unavailable'})
+        self.assertFalse(self.path.exists())
+        self.assert_released(session, parts)
+
     def test_no_replies_and_no_interruptions_fail_without_storing(self):
         echo.save_calibration(CALIBRATION, self.path)
         before = self.path.read_bytes()
@@ -555,6 +583,77 @@ class LifecycleTests(TempCase):
             voice.close()
             speaker.return_value.stop.assert_called()
             renderer.return_value.close.assert_called_once_with()
+
+
+class SpeakerAnchorTests(unittest.TestCase):
+    """The playback reference starts when `say` starts sounding, never at process launch.
+
+    The children below only print terminal output and sleep: no audio, no native `say`.
+    """
+
+    class Renderer:
+        def __init__(self):
+            self.references = []
+
+        def begin(self, text, voice):
+            reference = echo.PlaybackReference()
+            self.references.append(reference)
+            return reference
+
+        def finish(self, reference):
+            pass
+
+    def speak(self, source, *, renderer=True, on_progress=None):
+        from utils import tts
+        launched, calls = [], []
+        original = tts.subprocess.Popen
+
+        def launch(args, **kwargs):
+            calls.append((list(args), kwargs))
+            launched.append(time.monotonic_ns())
+            return original([sys.executable, '-c', source], **kwargs)
+
+        speaker = tts.Speaker(voice='Daniel', enabled=True, duck_enabled=False)
+        fake = self.Renderer() if renderer else None
+        speaker._reference_renderer = fake
+        with patch.object(tts.Speaker, 'available', return_value=True), \
+                patch.object(tts, 'get_deep_male_voice', return_value='Daniel'), \
+                patch.object(tts.subprocess, 'Popen', side_effect=launch):
+            try:
+                self.assertTrue(speaker.speak('One two three.', on_progress=on_progress))
+                self.assertTrue(speaker.wait_until_quiet(5))
+            finally:
+                speaker.stop()
+        return fake, launched, calls
+
+    def test_reference_starts_at_the_first_spoken_word_not_at_launch(self):
+        source = ("import sys,time; sys.stdout.write('\\rOne two three.'); sys.stdout.flush(); time.sleep(.4); "
+                  "sys.stdout.write('\\r\\x1b[1mOne\\x1b[0m two three.'); sys.stdout.flush(); time.sleep(.2)")
+        fake, launched, calls = self.speak(source)
+        args, kwargs = calls[0]
+        self.assertIn('--interactive=bold', args)  # even without a progress callback
+        self.assertEqual(args[-2:], ['--', 'One two three.'])
+        reference = fake.references[0]
+        self.assertIsNotNone(reference.start_ns)
+        self.assertGreaterEqual(reference.start_ns - launched[0], 380_000_000)
+
+    def test_a_highlight_split_across_reads_still_starts_the_reference(self):
+        source = ("import sys,time; sys.stdout.write('\\rOne two. \\x1b['); sys.stdout.flush(); time.sleep(.3); "
+                  "sys.stdout.write('1mOne\\x1b[0m'); sys.stdout.flush(); time.sleep(.1)")
+        fake, launched, _ = self.speak(source)
+        self.assertGreaterEqual(fake.references[0].start_ns - launched[0], 280_000_000)
+
+    def test_without_a_highlight_the_reference_never_starts(self):
+        source = "import sys,time; sys.stdout.write('\\rOne two three.'); sys.stdout.flush(); time.sleep(.2)"
+        fake, _, _ = self.speak(source)
+        self.assertIsNone(fake.references[0].start_ns)  # the detector falls back to playback level
+
+    def test_plain_speech_without_reference_or_progress_is_unchanged(self):
+        from utils import tts
+        fake, _, calls = self.speak("import time; time.sleep(.05)", renderer=False)
+        args, kwargs = calls[0]
+        self.assertNotIn('--interactive=bold', args)
+        self.assertIs(kwargs['stdout'], tts.subprocess.DEVNULL)
 
 
 class CommandLineTests(TempCase):

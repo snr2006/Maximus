@@ -143,14 +143,22 @@ class FakeMicrophone:
 
 
 class FakeVoice:
-    """The Speaker contract the calibration uses, with an exact in-RAM reference."""
+    """The Speaker contract the calibration uses, with an exact in-RAM reference.
 
-    def __init__(self, room, clock, *, seconds=1.6, available=True, reference=True):
+    ``launch_ms`` models `say` launching and loading its voice before any audio (about
+    1,000 ms on a MacBook Air). ``anchor`` says when the reference's ``start_ns`` is set:
+    ``'audio'`` when the clause starts sounding (the Speaker's contract), ``'launch'`` at
+    process launch (the defect found by the first physical run) or ``None`` (never).
+    """
+
+    def __init__(self, room, clock, *, seconds=1.6, available=True, reference=True, launch_ms=0., anchor='audio'):
         self.room, self.clock, self.seconds = room, clock, seconds
         self._available, self._reference = available, reference
+        self.launch_ns, self.anchor = int(launch_ms * 1e6), anchor
         self.calibration = None
         self.current = None
         self.end_ns = None
+        self._pending = None
         self.spoken, self.stops, self.closed = [], 0, False
         self.name = 'Simulated'
 
@@ -163,25 +171,38 @@ class FakeVoice:
             return False
         seconds = .4 if text == rc.PHRASE_CUE else self.seconds
         waveform = voice_waveform(seconds, seed=len(self.spoken))
-        start = self.clock.ns
+        launched = self.clock.ns
+        start = launched + self.launch_ns
         reference = echo.PlaybackReference(self.calibration)
         reference.append(waveform, RATE)
-        reference.start_ns = start
         reference.complete = True
+        self._pending = None
+        if self.anchor == 'launch':
+            reference.start_ns = launched
+        elif self.anchor == 'audio':
+            self._pending = (reference, start)
         self.current = reference if self._reference else None
         self.end_ns = start + int(seconds * 1e9)
         self.room.play(waveform, start)
         self.spoken.append(text)
         self.room.person.heard(self.room, text, start, self.end_ns)
+        self._anchor()
         return True
 
+    def _anchor(self):
+        if self._pending is not None and self.clock.ns >= self._pending[1]:
+            self._pending[0].start_ns = self._pending[1]
+            self._pending = None
+
     def is_speaking(self):
+        self._anchor()
         return self.end_ns is not None and self.clock.ns < self.end_ns
 
     def echo_guard_active(self):
         return self.end_ns is not None and self.clock.ns < self.end_ns + 500_000_000
 
     def playback_reference(self):
+        self._anchor()
         return self.current if self.echo_guard_active() else None
 
     def set_calibration(self, calibration):

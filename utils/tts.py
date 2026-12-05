@@ -52,6 +52,11 @@ WORKER_IDLE_SECONDS = 2.0
 ECHO_MEMORY_SECONDS = 20.0
 ECHO_MEMORY_SIZE = 32
 ECHO_TAIL_SECONDS = 0.5
+# say's interactive output wraps the word being spoken in ANSI bold. Its first highlight
+# is when the clause starts sounding: on a MacBook Air `say` launches, loads its voice and
+# opens the output for about one second before any audio (measured December 5, 2026), so
+# the in-RAM playback reference is anchored here, never at process launch.
+SPEECH_STARTED = b"\x1b[1m"
 
 
 @functools.lru_cache(maxsize=4)
@@ -403,6 +408,7 @@ class Speaker:
             renderer, reference = self._reference_renderer, None
             progress = SpokenProgress(text, on_progress) if on_progress is not None else None
             decoder = codecs.getincrementaldecoder('utf-8')(errors='replace')
+            start_marker = bytearray()
             try:
                 voice = get_deep_male_voice(self.voice)
                 if voice is None:
@@ -413,15 +419,16 @@ class Speaker:
                 command = build_say_command(text, voice=voice, audio_device=self.audio_device)
                 reference = renderer.begin(text, voice) if renderer else None
                 options = {}
-                if progress is not None:
+                if progress is not None or reference is not None:
+                    # Word highlights report spoken progress and, for the playback reference,
+                    # when the clause actually starts sounding (see SPEECH_STARTED).
                     master, slave = pty.openpty()
                     os.set_blocking(master, False)
                     command.insert(-2, '--interactive=bold')
                     options = {'env': {**os.environ, 'TERM': 'xterm'}, 'stdin': subprocess.DEVNULL}
                 process = subprocess.Popen(command, stdout=slave if slave is not None else subprocess.DEVNULL,
                                            stderr=subprocess.DEVNULL, start_new_session=True, **options)
-                if reference:
-                    reference.start_ns = time.monotonic_ns()
+                # reference.start_ns stays None (no echo comparison) until the first highlight.
             except OSError:
                 if renderer:
                     renderer.finish(reference)
@@ -436,9 +443,9 @@ class Speaker:
                     os.close(slave)
 
             def read_progress():
-                if progress is None:
+                if master is None:
                     return
-                if self._aborting(generation):
+                if progress is not None and self._aborting(generation):
                     progress.freeze()
                     return
                 try:
@@ -446,7 +453,16 @@ class Speaker:
                     data = os.read(master, 65536)
                 except (BlockingIOError, OSError):
                     return
-                if data:
+                if not data:
+                    return
+                if reference is not None and reference.start_ns is None:
+                    arrived = time.monotonic_ns()
+                    start_marker.extend(data)
+                    if SPEECH_STARTED in start_marker:
+                        reference.start_ns = arrived
+                    else:
+                        del start_marker[:1 - len(SPEECH_STARTED)]  # keep a marker split across reads
+                if progress is not None:
                     progress.feed(decoder.decode(data))
 
             with self._lock:
