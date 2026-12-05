@@ -19,7 +19,8 @@ live with the fitted calibration in place. Every criterion and minimum trial cou
 fixed beforehand in ``voice.echo.CRITERIA``.
 
 Audio stays in RAM and is dropped when the run ends: no raw speech, transcript or room
-recording is written. Only the bounded derived parameters are ever stored, and only
+recording is written. Only the bounded derived parameters (including the echo's 300 ms
+energy envelope, which lets the live detector hear speech over loud echo) are ever stored, and only
 with ``--save``, outside Incognito, after every criterion passed, for the audio route
 that was measured. A failed, cancelled or interrupted run leaves the stored
 calibration and the defaults exactly as they were. macOS volume is never read or
@@ -66,8 +67,10 @@ ECHO_SENTENCES = (
 PHRASE_INTRO = 'Now, each time I say now, reply with the words: stop Maximus.'
 PHRASE_CUE = 'Now.'
 PHRASE_COUNT = 3
-DOUBLE_TALK_INTRO = ('Last part. I will read five longer sentences. Each time, interrupt me by saying '
-                     'stop Maximus while I am still talking.')
+# In the first room run two of five interruptions began before the sentence was audible
+# (`say` sounds about a second after it starts), so the prompts ask for the reading first.
+DOUBLE_TALK_INTRO = ('Last part. I will read five longer sentences. Each time, wait until you hear me reading, '
+                     'then interrupt me by saying stop Maximus while I am still talking.')
 DOUBLE_TALK_SENTENCES = (
     'This is the first interruption test. I will keep reading a long and fairly ordinary sentence about '
     'delivery schedules, regional demand and supplier lead times until you speak over me.',
@@ -154,8 +157,12 @@ def public_route(route):
 def public_calibration(calibration):
     if calibration is None:
         return None
+    envelope = None
+    if calibration.get('envelope_response') is not None:
+        envelope = {'strict_db': calibration['envelope_strict_db'],
+                    'safety_db': round(10 * math.log10(calibration['envelope_safety']), 2)}
     return {name: calibration[name] for name in ('floor_rms', 'margin', 'echo_gain', 'delay_samples')
-            if name in calibration} | {'delay_ms': round(calibration['delay_samples'] / 4, 2)}
+            if name in calibration} | {'delay_ms': round(calibration['delay_samples'] / 4, 2), 'envelope': envelope}
 
 
 def silent_environment(environ):
@@ -552,7 +559,7 @@ class RoomCalibration:
         try:
             for index, text in enumerate(DOUBLE_TALK_SENTENCES):
                 self._check_route()
-                self._step('double_talk', 'Say "stop Maximus" while Maximus is still talking.',
+                self._step('double_talk', 'When you hear Maximus reading, say "stop Maximus" over it.',
                            trial=index + 1, of=len(DOUBLE_TALK_SENTENCES))
                 trial = self._capture_trial(text, threshold, live=True, stop_on_onset=True,
                                             post_frames=DOUBLE_TALK_POST_FRAMES)
@@ -582,8 +589,11 @@ class RoomCalibration:
             self._open_microphone(authorization)
             threshold, noise_rms = self._measure_noise(report)
             fit, validation = self._echo_phase(report, threshold, noise_rms)
+            # The echo envelope both dates near-end speech after the fact and, stored in the
+            # calibration, lets the live detector hear a person over loud echo.
+            estimator = echo.fit_echo_envelope(fit, noise_rms)
             candidate, result = echo.fit_calibration(fit, noise_rms, self.route, threshold=threshold,
-                                                     backends=self.backends)
+                                                     backends=self.backends, envelope=estimator)
             report['fit'] = {'result': result, 'trials': len(fit), 'calibration': public_calibration(candidate),
                              'gains_and_delays': 'learned by replaying the production detector over the fit trials'}
             report['validation'] = {
@@ -598,11 +608,11 @@ class RoomCalibration:
             }
             if candidate is None:
                 raise _FitFailed()
-            estimator = echo.fit_echo_envelope(fit, noise_rms)
             response = None if estimator is None else estimator['response']
             report['onset_estimator'] = {
                 'method': 'energy response of the echo (300 ms) fitted on the fit trials, with a 95th-percentile '
-                          'safety factor; used only to date live near-end speech after the fact',
+                          'safety factor; dates live near-end speech after the fact and, stored with the '
+                          'calibration, lets the live detector hear speech louder than the predicted echo',
                 'fitted': estimator is not None,
                 'safety_db': None if estimator is None else round(10 * math.log10(estimator['safety']), 2),
                 'response_peak_ms': None if response is None or not response.any() else int(response.argmax()) * 10,

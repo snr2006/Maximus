@@ -100,7 +100,12 @@ class StreamingVAD:
                     excess = level >= max(threshold * 2, (self.playback_level or 0) * 2.5)
                     if not excess and level >= threshold:
                         self.playback_level = .96 * (self.playback_level or level) + .04 * level
-                    qualifies = self.speech and (excess if echo is None else not echo and level >= threshold*2)
+                    # A calibrated echo envelope recognises a person talking over loud echo that
+                    # still correlates with the reference; without one this is the coherence rule.
+                    louder = reference.near_end(level * level, start_ns + right * 62500) \
+                        if echo is not None and level >= threshold * 2 else None
+                    qualifies = self.speech and (excess if echo is None
+                                                 else (not echo or louder is True) and level >= threshold*2)
                 else:
                     qualifies = self.speech and generating and level >= threshold
                 if qualifies:

@@ -18,11 +18,12 @@ context; each successful integration immediately updates the project architectur
 
 ## Current release — Maximus Core v1.0 release candidate (untagged)
 
-**Verified December 5, 2026.** All **926 tests passed** (345.6 s), including the Phase 32 room-echo calibration
+**Verified December 5, 2026.** All **933 tests passed** (353.4 s), including the Phase 32 room-echo calibration
 suite and the whole-product audit's regression tests. v1.0 is not tagged yet: 33 of 36 acceptance checks have
 evidence. Of the three open ones, the room check has now run on this Mac: Maximus no longer interrupts itself, but
 it accepted "stop Maximus" over its own loud echo only 127 / 547 ms (p50 / p95) after you started speaking, against a
-97 ms limit, so the detector needs more work. The other two need hardware: a sustained native 60 FPS run on normal
+97 ms limit. The detector has since been changed (see below) and passes in the simulator; one more room run with you
+will show whether it holds in this room. The other two need hardware: a sustained native 60 FPS run on normal
 power, and a model runner that frees an interrupted request's slot within 100 ms (Ollama 0.35.0 takes about 0.44 s;
 playback and generation inside Maximus stop within 35 ms of your voice).
 See [Phase 32 and the whole-product audit](#phase-32-and-the-whole-product-audit). The signed native client
@@ -3047,6 +3048,9 @@ never pauses your media, and the background services stay silent throughout.
   sounding about one second after it launches, while the echo reference started at launch, so Maximus's own
   voice interrupted it 4–10 times per sentence. The reference now starts at `say`'s first spoken word; the
   second run had no false interruptions.
+- **"Stop Maximus" over loud echo (simulator-verified).** The second run accepted it too slowly (547 ms p95)
+  because your voice still resembled the echo. A saved calibration now carries the echo's loudness profile, and
+  voice mode treats anything clearly louder than the predicted echo as you. One more room run will confirm it.
 - **Deleted chats leave a trace.** Deleting a saved chat, or the 30-day retention removing one, now writes a
   count-only line to the daemon log (no titles, IDs or contents).
 
@@ -3063,10 +3067,10 @@ never pauses your media, and the background services stay silent throughout.
 
 ### Verification
 
-The full silent suite passed **926 tests in 345.6 seconds** (no skips), the swarm and backtest suites 48/48 and
+The full silent suite passed **933 tests in 353.4 seconds** (no skips), the swarm and backtest suites 48/48 and
 the HUD render audit passed. The signed app was rebuilt and installed, passed its strict signature check,
 `--self-test` and `--calibration-preflight`, and both login services restarted silent
-(`MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`) at 42.8 MiB and 62.0 MiB resident memory.
+(`MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`) at 43.8 MiB and 61.9 MiB resident memory.
 
 ```bash
 MAXIMUS_SILENT=1 MAXIMUS_TTS=0 MAXIMUS_DUCK=0 .venv/bin/python -m unittest discover -s tests -q
@@ -3085,8 +3089,16 @@ failed the interruption checks: "stop Maximus" mixed into Maximus's own speech w
 (median) and up to 547 ms after it began, and only two of the five live interruptions were usable. Nothing was
 saved, so voice mode keeps its defaults.
 
-Still open before v1.0 is tagged: a faster interruption decision over loud echo and one more room run with you
-present, the native HUD's 60 FPS on normal power (`tests/check_native_hud_cadence.py`, with and without
+Why it was slow: in each echo sentence all three of your recorded phrases were accepted at the same moment, so the
+detector was waiting for a pause in Maximus's own reading. Your voice was only about 4 dB louder than the echo and
+still resembled it. A calibration now also learns how loud Maximus's echo is, 10 ms at a time, from what it is
+saying, and voice mode treats anything clearly louder than that as you. Without a saved calibration nothing changes.
+In the simulator, at the levels measured in your room, "stop Maximus" is now accepted wherever it falls in a
+sentence, within 60 ms in 95 % of cases (100 ms if the echo's loudness drifts by 3 dB), and the echo alone still
+never interrupts. The calibration also asks you to wait until you hear
+Maximus reading before you interrupt it.
+
+Still open before v1.0 is tagged: one more room run with you present, to check the faster interruption decision, the native HUD's 60 FPS on normal power (`tests/check_native_hud_cadence.py`, with and without
 `--live-pack`, on AC power), and a runner release under 100 ms. The two saved-chat counts recorded before December 4 (2 sessions, 126 messages) still differ from
 today's (1 session, 0 messages); the cause is unknown and nothing was restored.
 

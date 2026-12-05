@@ -30,6 +30,15 @@ BOUNDS = {'floor_rms': (.006, .02), 'margin': (2.2, 3.5), 'echo_gain': (.001, 4.
           'delay_samples': (0, 2400)}
 MARGINS = (2.2, 2.6, 3.0, 3.5)
 PRIOR_GAINS, PRIOR_DELAYS = 8, 5
+# Optional echo-envelope model fitted by a calibration run (see fit_echo_envelope). The live
+# detector treats a 10 ms slice as the person speaking when it is louder than the echo that
+# the reference's last 300 ms predicts, by the fitted safety factor plus ENVELOPE_STRICT_DB.
+ENVELOPE_TAPS = 30  # 300 ms of 10 ms frames: output delay plus the room's reverberant tail
+ENVELOPE_STRICT_DB = (3., 4.5, 6., 9.)  # searched from the most sensitive; the fit trials decide
+ENVELOPE_BOUNDS = {'envelope_safety': (1., 1000.), 'envelope_strict_db': (3., 9.)}
+# The envelope's total power gain must agree with the coherent echo gain within 20 dB either way,
+# so a stored model can never predict (almost) no echo for a route that has one.
+ENVELOPE_GAIN_AGREEMENT = 100.
 # Written before any room was measured, from AGENTS.md (onset to flush and abort under
 # 100 ms) and the existing recorded-echo regression (zero false onsets on own playback).
 CRITERIA = {
@@ -73,12 +82,46 @@ class PlaybackReference:
         self.complete = False  # set once the renderer has delivered the whole clause
         self.floor, self.margin = DEFAULT_FLOOR_RMS, DEFAULT_MARGIN
         self.calibrated = calibration is not None
+        self.envelope = None
         if calibration is not None:
             # A validated room calibration replaces the per-clause learning phase with
             # measured priors; live coherent matches still outnumber them within a clause.
             self.floor, self.margin = calibration['floor_rms'], calibration['margin']
             self.gains.extend([calibration['echo_gain']] * PRIOR_GAINS)
             self.delays.extend([int(calibration['delay_samples'])] * PRIOR_DELAYS)
+            self.envelope = envelope_model(calibration)
+
+    def near_end(self, power, end_ns):
+        """With a calibrated envelope: is a 10 ms microphone slice ending at ``end_ns`` louder
+        than this clause's predicted echo? None without a model or a rendered reference.
+
+        ``power`` is the slice's mean square in 16-bit units. The prediction is the fitted
+        energy response applied to the reference's power over the preceding 300 ms, plus the
+        calibrated room noise, times the fitted safety factor and the strict margin.
+        """
+        model = self.envelope
+        np = _numpy()
+        if model is None or np is None or self.start_ns is None or not self.available:
+            return None
+        index = (end_ns - self.start_ns) // FRAME_NS
+        if index < 0:
+            return None
+        width = self.rate // 100
+        taps = len(model['response'])
+        low = max(0, index - taps)  # reference frames low .. index - 1 can still echo now
+        with self.lock:
+            rendered = len(self.samples) // width
+            if not self.complete and index > rendered:
+                return None  # not rendered this far yet: never predict silence for unseen audio
+            samples = np.frombuffer(self.samples[low * width:min(index, rendered) * width],
+                                    dtype=np.float32).astype(np.float64)
+        powers = np.zeros(taps)  # powers[k]: reference frame index - 1 - k, as in _envelope_rows
+        count = len(samples) // width
+        if count:
+            frames = np.mean(samples[:count * width].reshape(count, width) ** 2, axis=1)
+            powers[index - 1 - (low + np.arange(count))] = frames
+        expected = (float(powers @ model['response']) + model['noise_power']) * model['safety']
+        return power >= model['strict'] * expected
 
     def append(self, pcm, sample_rate):
         """Append normalized mono samples. Each clause can retain up to 90 seconds."""
@@ -386,7 +429,46 @@ def validate_calibration(data):
     noise = data.get('noise_dbfs')
     if isinstance(noise, (int, float)) and not isinstance(noise, bool) and math.isfinite(noise) and -200 < noise <= 0:
         result['noise_dbfs'] = round(float(noise), 2)
+    if not _validate_envelope(data, result):
+        return None
     return result
+
+
+def _validate_envelope(data, result):
+    """Copy a calibration's optional envelope model into ``result``; False if it is unsafe."""
+    names = ('envelope_response', *ENVELOPE_BOUNDS)
+    if not any(name in data for name in names):
+        return True
+    response = data.get('envelope_response')
+    if not isinstance(response, list) or len(response) != ENVELOPE_TAPS or 'noise_dbfs' not in result:
+        return False
+    values = []
+    for value in response:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+            return False
+        values.append(float(value))
+    coherent = (result['echo_gain'] * 32768) ** 2
+    if not coherent / ENVELOPE_GAIN_AGREEMENT <= sum(values) <= coherent * ENVELOPE_GAIN_AGREEMENT:
+        return False
+    for name, (low, high) in ENVELOPE_BOUNDS.items():
+        value = data.get(name)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) \
+                or not low <= value <= high:
+            return False
+        result[name] = float(value)
+    result['envelope_response'] = values
+    return True
+
+
+def envelope_model(calibration):
+    """The live detector's echo-envelope model from a validated calibration, or None."""
+    response = (calibration or {}).get('envelope_response')
+    np = _numpy()
+    if response is None or np is None or calibration.get('noise_dbfs') is None:
+        return None
+    return {'response': np.asarray(response, dtype=np.float64), 'safety': calibration['envelope_safety'],
+            'strict': 10 ** (calibration['envelope_strict_db'] / 10),
+            'noise_power': (10 ** (calibration['noise_dbfs'] / 20) * 32768) ** 2}
 
 
 def load_calibration(route, path=CALIBRATION_PATH):
@@ -474,6 +556,7 @@ def clone_reference(reference, calibration):
     copy.source_frames = reference.source_frames
     copy.start_ns = reference.start_ns
     copy.available = reference.available
+    copy.complete = reference.complete
     return copy
 
 
@@ -518,8 +601,13 @@ def echo_coupling(trial, noise_rms):
     return stats, coupling
 
 
-def fit_calibration(fit_trials, noise_rms, route, *, threshold, backends=None):
-    """Derive bounded parameters from echo-only trials; returns (calibration, reason)."""
+def fit_calibration(fit_trials, noise_rms, route, *, threshold, backends=None, envelope=None):
+    """Derive bounded parameters from echo-only trials; returns (calibration, reason).
+
+    With ``envelope`` (``fit_echo_envelope`` on the same trials) the calibration also carries
+    the echo-envelope model for the live detector, at the most sensitive strict margin that
+    still raises no interruption on any fit trial; without one that passes, it carries none.
+    """
     gains, delays = [], []
     for trial in fit_trials:
         _, reference = replay(trial, None, threshold=threshold, backends=backends)
@@ -540,8 +628,23 @@ def fit_calibration(fit_trials, noise_rms, route, *, threshold, backends=None):
         if candidate is None:
             return None, 'out_of_bounds'
         if not any(replay(trial, candidate, threshold=threshold, backends=backends)[0] for trial in fit_trials):
-            return candidate, 'fitted'
+            return _with_envelope(candidate, envelope, fit_trials, threshold, backends), 'fitted'
     return None, 'echo_not_rejected'
+
+
+def _with_envelope(candidate, envelope, fit_trials, threshold, backends):
+    """Add the envelope model at the most sensitive strict margin that stays silent on the fit trials."""
+    if envelope is None or candidate.get('noise_dbfs') is None:
+        return candidate
+    for strict_db in ENVELOPE_STRICT_DB:
+        trial_candidate = validate_calibration({
+            **candidate, 'envelope_response': [float(f'{value:.6g}') for value in envelope['response']],
+            'envelope_safety': float(f"{envelope['safety']:.6g}"), 'envelope_strict_db': strict_db})
+        if trial_candidate is None:
+            return candidate  # outside the safe bounds: keep the coherence-only calibration
+        if not any(replay(trial, trial_candidate, threshold=threshold, backends=backends)[0] for trial in fit_trials):
+            return trial_candidate
+    return candidate
 
 
 def speech_segment(frames, noise_rms, *, lead=2, max_frames=120):
@@ -623,9 +726,6 @@ def summarize_mixtures(rows):
             'latency_max_ms': max(latencies) if latencies else None}
 
 
-ENVELOPE_TAPS = 30  # 300 ms of 10 ms frames: output delay plus the room's reverberant tail
-
-
 def _reference_powers(reference):
     """Mean power of each 10 ms frame of the in-RAM reference (40 samples at 4 kHz)."""
     np = _numpy()
@@ -665,8 +765,9 @@ def fit_echo_envelope(trials, noise_rms, *, taps=ENVELOPE_TAPS):
 
     The result is a non-negative 300 ms energy response (output delay and room tail)
     plus a safety factor: the 95th percentile of measured over predicted power on the
-    same trials. It is used only inside a calibration session, to date near-end speech
-    after the fact; it is never stored or used by the live detector.
+    same trials. A calibration session uses it to date near-end speech after the fact,
+    and ``fit_calibration`` stores it (derived numbers only, never audio) so the live
+    detector can hear a person over loud echo (``PlaybackReference.near_end``).
     """
     np = _numpy()
     blocks = [_envelope_rows(trial, taps) for trial in trials if trial.get('reference') is not None]

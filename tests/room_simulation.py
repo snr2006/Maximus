@@ -123,6 +123,68 @@ class Room:
         return frame, self.clock.ns
 
 
+# Measured in the first physical room runs on this MacBook Air (December 5, 2026): room noise
+# about -48 dBFS, own echo about -28 dBFS with a 46 ms path, "stop Maximus" about -24 dBFS.
+LOUD_ROOM = {'noise_rms': 125., 'echo_gain': .4, 'reverb': .4, 'delay_ms': 46.}
+LOUD_REPLY = 2060.
+
+
+def detector_trial(*, seed=0, seconds=3.5, reply_at=None, reply_level=LOUD_REPLY, calibration=None, backends=(),
+                   **room_options):
+    """One clause played into a simulated room and fed to the production detector.
+
+    A reply may start ``reply_at`` seconds into the clause. Returns ``(trial, onsets,
+    true_onset_ns, threshold, noise_rms)``: ``trial`` is shaped like a calibration capture
+    (usable by ``echo.fit_echo_envelope`` and ``echo.fit_calibration``), ``onsets`` are the
+    detector's ``(onset_ns, decision_ns)`` with ``calibration``, and the true onset is the
+    first of three 10 ms frames of the reply alone at the calibration's speech gate.
+    """
+    from voice.vad import StreamingVAD
+    clock = VirtualClock()
+    room = Room(clock, person=Person(replies=False, interrupts=False), seed=seed + 11, **room_options)
+    threshold, noise_rms = echo.noise_threshold([room.read()[0] for _ in range(200)])
+    waveform = voice_waveform(seconds, seed=seed)
+    start = clock.ns + 200_000_000
+    reference = echo.PlaybackReference(calibration)
+    reference.append(waveform, RATE)
+    reference.start_ns, reference.complete = start, True
+    room.play(waveform, start)
+    true_onset = None
+    if reply_at is not None:
+        begin = start + int(reply_at * 1e9)
+        reply = reply_waveform(level=reply_level, seed=seed + 3)
+        room.speech.append((reply, begin))
+        gate = max(4 * noise_rms, 300.)
+        levels = [math.sqrt(float(np.mean(reply[i:i + FRAME] ** 2))) for i in range(0, len(reply) - FRAME, FRAME)]
+        first = next(i for i in range(len(levels) - 2) if min(levels[i:i + 3]) >= gate)
+        true_onset = begin + first * FRAME_NS
+    end_audio = start + int(seconds * 1e9)
+    detector = StreamingVAD(threshold, backends=backends)
+    trial = {'frames': [], 'ends': [], 'guards': [], 'reference': reference, 'onsets': [], 'flush_ns': [],
+             'playback_end_ns': None, 'guard_end_ns': None, 'truncated': False}
+    while clock.ns < end_audio + 500_000_000:
+        frame, end_ns = room.read()
+        guarded = start - 50_000_000 <= clock.ns and end_ns <= end_audio + 300_000_000
+        onset = detector.feed(frame, playback=guarded, reference=reference if guarded else None, end_ns=end_ns)
+        if onset is not None:
+            trial['onsets'].append((onset, end_ns))
+        trial['frames'].append(frame), trial['ends'].append(end_ns), trial['guards'].append(guarded)
+        if guarded:
+            trial['guard_end_ns'] = end_ns
+        if trial['playback_end_ns'] is None and end_ns >= end_audio:
+            trial['playback_end_ns'] = end_ns
+    return trial, trial['onsets'], true_onset, threshold, noise_rms
+
+
+def fit_room(*, trials=3, seed=100, backends=(), **room_options):
+    """Fit a calibration (with its echo envelope) from simulated echo-only clauses."""
+    made = [detector_trial(seed=seed + index, backends=backends, **room_options) for index in range(trials)]
+    _, _, _, threshold, noise_rms = made[0]
+    fit = [item[0] for item in made]
+    envelope = echo.fit_echo_envelope(fit, noise_rms)
+    return echo.fit_calibration(fit, noise_rms, ROUTE, threshold=threshold, backends=backends, envelope=envelope)
+
+
 class FakeMicrophone:
     instances = []
 

@@ -5,6 +5,8 @@ clock, a simulated speaker with an exact in-RAM reference, and temporary storage
 Nothing records, plays, opens a production database or touches system volume.
 """
 from array import array
+import contextlib
+import importlib.util
 import io
 import json
 import math
@@ -263,8 +265,12 @@ class SessionOutcomeTests(TempCase):
         self.assertEqual((report['stored_calibration_before'], report['stored_calibration_after']),
                          ('none', 'applied'))
         stored = json.loads(self.path.read_text())
+        # Derived numbers only: the bounded parameters and the 300 ms echo-energy envelope.
         self.assertLessEqual(set(stored), {'version', 'floor_rms', 'margin', 'echo_gain', 'delay_samples',
-                                           'route_key', 'created', 'noise_dbfs'})
+                                           'route_key', 'created', 'noise_dbfs', 'envelope_response',
+                                           'envelope_safety', 'envelope_strict_db'})
+        self.assertEqual(len(stored['envelope_response']), echo.ENVELOPE_TAPS)
+        self.assertEqual(echo.validate_calibration(stored), stored)
         self.assertEqual(stored['route_key'], echo.route_key(rs.ROUTE))
         self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
         self.assertEqual([p.name for p in self.tmp.iterdir()], ['voice_calibration.json'])
@@ -388,13 +394,17 @@ class SessionOutcomeTests(TempCase):
         self.assertNotEqual(report['status'], 'passed')
         self.assertFalse(self.path.exists())
 
+    @contextlib.contextmanager
     def detector_returning(self, verdict):
+        """Every playback slice is echo (True) or near-end (False), whatever the room."""
         original = echo.PlaybackReference.echoes
 
         def echoes(reference, frame, end_ns):
             original(reference, frame, end_ns)  # the path is still learned
             return verdict
-        return patch.object(echo.PlaybackReference, 'echoes', echoes)
+        with patch.object(echo.PlaybackReference, 'echoes', echoes), \
+                patch.object(echo.PlaybackReference, 'near_end', return_value=not verdict):
+            yield
 
     def test_a_detector_that_suppresses_every_interruption_fails(self):
         with self.detector_returning(True):
@@ -428,6 +438,135 @@ class SessionOutcomeTests(TempCase):
         self.assertIn('decision_latency_ms', report['units'])
         self.assertIn('human reaction time is never part of a latency', report['units']['live_onset'])
         self.assertEqual(report['criteria'], echo.CRITERIA)
+
+
+class EchoEnvelopeTests(TempCase):
+    """Hearing "stop Maximus" over loud own echo, the failure of the first physical room run.
+
+    There the reply was only about 4 dB louder than the echo, so it still correlated with
+    the reference and the coherence rule called it echo until a pause in the reading.
+    A calibration now also stores the echo's 300 ms energy envelope; the live detector
+    treats a slice as the person when it is louder than the echo the reference predicts.
+    """
+
+    def calibration(self, **changes):
+        taps = [0.] * echo.ENVELOPE_TAPS
+        taps[4] = (CALIBRATION['echo_gain'] * 32768) ** 2  # all the echo energy 40-50 ms later
+        return {**CALIBRATION, 'envelope_response': taps, 'envelope_safety': 1.5, 'envelope_strict_db': 3.,
+                **changes}
+
+    def sweep(self, calibration, backends=()):
+        outcomes, latencies = [], []
+        for index in range(12):
+            _, onsets, true_onset, *_ = rs.detector_trial(seed=index % 3, reply_at=.3 + .25 * index,
+                                                          calibration=calibration, backends=backends,
+                                                          **rs.LOUD_ROOM)
+            judged = echo.judge_onsets(onsets, true_onset, tolerance_ms=echo.CRITERIA['onset_tolerance_ms'],
+                                       window_ms=echo.CRITERIA['detection_window_ms'])
+            outcomes.append(judged['outcome'])
+            if judged['outcome'] == 'detected':
+                latencies.append(judged['latency_ms'])
+        return outcomes, latencies
+
+    def test_an_envelope_round_trips_and_older_calibrations_stay_valid(self):
+        saved = echo.save_calibration(self.calibration(), self.path)
+        self.assertEqual(echo.load_calibration(rs.ROUTE, self.path), (saved, 'applied'))
+        self.assertEqual((saved['envelope_strict_db'], saved['envelope_safety']), (3., 1.5))
+        self.assertIsNotNone(echo.PlaybackReference(saved).envelope)
+        older = echo.validate_calibration(CALIBRATION)
+        self.assertNotIn('envelope_response', older)
+        self.assertIsNone(echo.envelope_model(older))
+        self.assertIsNone(echo.PlaybackReference(older).envelope)
+        self.assertIsNone(echo.PlaybackReference(older).near_end(1e9, 0))
+
+    def test_tampered_or_degenerate_envelopes_are_refused(self):
+        taps = self.calibration()['envelope_response']
+        for change in ({'envelope_response': taps[:-1]}, {'envelope_response': taps + [0.]},
+                       {'envelope_response': [-1.] + taps[1:]}, {'envelope_response': [math.nan] + taps[1:]},
+                       {'envelope_response': [True] + taps[1:]}, {'envelope_response': 'loud'},
+                       {'envelope_response': [value / 1000 for value in taps]},  # predicts almost no echo
+                       {'envelope_response': [value * 1000 for value in taps]},
+                       {'envelope_strict_db': 2.9}, {'envelope_strict_db': 9.1}, {'envelope_strict_db': None},
+                       {'envelope_safety': .5}, {'envelope_safety': math.inf}, {'noise_dbfs': None}):
+            with self.subTest(change=str(change)[:60]):
+                self.assertIsNone(echo.validate_calibration(self.calibration(**change)))
+        partial = {**CALIBRATION, 'envelope_strict_db': 3.}
+        self.assertIsNone(echo.validate_calibration(partial))
+
+    def test_a_slice_is_near_end_only_when_louder_than_the_predicted_echo(self):
+        reference = echo.PlaybackReference(echo.validate_calibration(self.calibration()))
+        self.assertIsNone(reference.near_end(1e9, 0))  # never before the clause audibly starts
+        start = 1_000_000_000
+        reference.start_ns = start
+        silence, voice = np.zeros(8000), np.full(8000, .1)  # 16 kHz: 500 ms silent, then power .01
+        reference.append(np.concatenate((silence, voice)).astype(np.float32), 16000)
+        at = lambda ms: start + int(ms * 1e6)
+        self.assertIsNone(reference.near_end(1e9, at(1200)))  # beyond the rendered reference
+        # Over the silent start only room noise is expected: (-58.2 dBFS)^2 x 1.5 x 3 dB.
+        expected = (10 ** (-58.2 / 20) * 32768) ** 2 * 1.5 * 10 ** .3
+        self.assertTrue(reference.near_end(expected * 1.05, at(300)))
+        self.assertFalse(reference.near_end(expected * .95, at(300)))
+        # 200 ms into the voice, the echo of the frame 50 ms earlier is expected.
+        expected = ((.25 * 32768) ** 2 * .01 + (10 ** (-58.2 / 20) * 32768) ** 2) * 1.5 * 10 ** .3
+        self.assertTrue(reference.near_end(expected * 1.05, at(700)))
+        self.assertFalse(reference.near_end(expected * .95, at(700)))
+        self.assertFalse(reference.near_end((.25 * 32768) ** 2 * .01, at(700)))  # the echo itself
+        reference.complete = True  # after the clause, its echo dies away within the 300 ms response
+        self.assertTrue(reference.near_end(expected * .95, at(1400)))
+
+    def test_stop_over_loud_echo_is_decided_within_the_criterion_after_calibration(self):
+        calibration, result = rs.fit_room(**rs.LOUD_ROOM)
+        self.assertEqual(result, 'fitted')
+        self.assertIn(calibration['envelope_strict_db'], echo.ENVELOPE_STRICT_DB)
+        held_out = [len(rs.detector_trial(seed=seed, calibration=calibration, **rs.LOUD_ROOM)[1])
+                    for seed in range(20, 26)]
+        self.assertEqual(held_out, [0] * 6)  # echo-only clauses the fit never saw
+        outcomes, latencies = self.sweep(calibration)
+        self.assertEqual(outcomes, ['detected'] * 12)
+        self.assertLessEqual(echo.nearest_rank(latencies, 95), echo.CRITERIA['decision_latency_p95_max_ms'])
+        # Without the envelope the reply is missed over most of the reading, as in the room.
+        plain = {name: value for name, value in calibration.items() if not name.startswith('envelope_')}
+        for fallback in (None, plain):
+            outcomes, _ = self.sweep(fallback)
+            self.assertGreaterEqual(outcomes.count('missed'), 6)
+            self.assertEqual(outcomes.count('false_interruption'), 0)
+
+    @unittest.skipUnless(importlib.util.find_spec('webrtcvad'), 'webrtcvad is not installed')
+    def test_the_production_webrtc_detector_also_hears_stop_over_loud_echo(self):
+        calibration, _ = rs.fit_room(backends=None, **rs.LOUD_ROOM)
+        held_out = [len(rs.detector_trial(seed=seed, calibration=calibration, backends=None, **rs.LOUD_ROOM)[1])
+                    for seed in range(20, 26)]
+        self.assertEqual(held_out, [0] * 6)
+        outcomes, latencies = self.sweep(calibration, backends=None)
+        self.assertEqual(outcomes, ['detected'] * 12)
+        self.assertLessEqual(echo.nearest_rank(latencies, 95), echo.CRITERIA['decision_latency_p95_max_ms'])
+
+    def test_the_strict_margin_rises_until_the_fit_trials_stay_silent(self):
+        made = [rs.detector_trial(seed=100 + index, **rs.LOUD_ROOM) for index in range(3)]
+        fit, threshold, noise_rms = [item[0] for item in made], made[0][3], made[0][4]
+        envelope = echo.fit_echo_envelope(fit, noise_rms)
+        fitted = lambda db: echo.fit_calibration(
+            fit, noise_rms, rs.ROUTE, threshold=threshold, backends=(),
+            envelope={**envelope, 'response': envelope['response'] * 10 ** (-db / 10)})[0]
+        underestimated = fitted(4)  # an envelope 4 dB low would interrupt at 3 dB
+        self.assertGreater(underestimated['envelope_strict_db'], 3.)
+        self.assertFalse(any(echo.replay(trial, underestimated, threshold=threshold, backends=())[0]
+                             for trial in fit))
+        for db in (12, 30):  # never silent, or beyond the coherent gain: coherence rule only
+            with self.subTest(db=db):
+                self.assertNotIn('envelope_response', fitted(db))
+
+    def test_a_loud_room_session_hears_stop_over_its_own_echo(self):
+        report, *_ = self.run_session(room_options=rs.LOUD_ROOM, person=rs.Person(reply_level=rs.LOUD_REPLY),
+                                      voice_options={'launch_ms': 1000., 'seconds': 5.}, save=True)
+        self.assertEqual(report['status'], 'passed', [row for row in report['checks'] if not row['passed']])
+        self.assertIsNotNone(report['fit']['calibration']['envelope'])
+        self.assertEqual(sum(row['live_default_false_interruptions'] for row in report['echo_trials']), 0)
+        self.assertEqual(report['validation']['calibrated_false_interruptions'], 0)
+        double = report['double_talk']
+        self.assertEqual((double['usable'], double['detected'], double['false_interruptions']), (5, 5, 0))
+        self.assertLessEqual(double['latency_p95_ms'], echo.CRITERIA['decision_latency_p95_max_ms'])
+        self.assertIn('envelope_response', json.loads(self.path.read_text()))
 
 
 class LifecycleTests(TempCase):
