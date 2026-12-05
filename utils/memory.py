@@ -1,5 +1,6 @@
 """Session-scoped SQLite chat history, including an idempotent legacy migration."""
 
+import logging
 import sqlite3
 import uuid
 from contextlib import closing
@@ -13,6 +14,8 @@ DEFAULT_SESSION_ID = "default"
 LEGACY_SESSION_ID = "legacy-conversations"
 INCOGNITO_PREFIX = "incognito-"
 MAX_PRIVATE_CONTEXT_CHARS = 12000
+# Deletions are logged as counts only (no IDs, titles or contents) so a drop in saved chats can be explained later.
+LOG = logging.getLogger("maximus.memory")
 
 
 def is_incognito_session(session_id: str) -> bool:
@@ -101,9 +104,17 @@ def prune_old_sessions() -> int:
     with db.write_connection() as conn:
         # Normalize both legacy SQLite timestamps and timezone-aware ISO timestamps.
         # Foreign keys are enabled by _connect(), so messages cascade atomically.
-        return conn.execute(
+        messages = conn.execute(
+            "SELECT COUNT(*) FROM messages WHERE session_id IN "
+            "(SELECT session_id FROM sessions WHERE julianday(updated_at) < julianday(?))", (cutoff,)
+        ).fetchone()[0]
+        removed = conn.execute(
             "DELETE FROM sessions WHERE julianday(updated_at) < julianday(?)", (cutoff,)
         ).rowcount
+    if removed:
+        LOG.info("Session retention removed %d saved chat(s) with %d message(s), idle for more than %d days.",
+                 removed, messages, days)
+    return removed
 
 
 def list_all_facts() -> str:
@@ -207,7 +218,11 @@ def delete_session(session_id: str) -> bool:
     if is_incognito_session(session_id):
         return False
     with db.write_connection() as conn:
-        return conn.execute("DELETE FROM sessions WHERE session_id=?", (session_id,)).rowcount > 0
+        messages = conn.execute("SELECT COUNT(*) FROM messages WHERE session_id=?", (session_id,)).fetchone()[0]
+        removed = conn.execute("DELETE FROM sessions WHERE session_id=?", (session_id,)).rowcount > 0
+    if removed:
+        LOG.info("A saved chat with %d message(s) was deleted on request.", messages)
+    return removed
 
 
 def update_voice_reply(session_id: str, message_id: int, spoken: str, *, final: bool = False) -> bool:

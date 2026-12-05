@@ -13,6 +13,25 @@ _lock = threading.Lock()
 _sequence = 0
 
 
+def fit_text(value, limit=1800):
+    """Longest prefix of ``value`` whose JSON (ASCII-escaped, as the event stream sends it) fits in ``limit`` bytes.
+
+    Character counts are not byte counts here: one non-ASCII character can take up to 12 bytes once escaped, so
+    a 1,800-character receipt in another script could exceed the event budget and make ``emit`` refuse it.
+    """
+    text = str(value)
+    if len(json.dumps(text)) <= limit:
+        return text
+    low, high = 0, len(text)
+    while low < high:
+        middle = (low + high + 1) // 2
+        if len(json.dumps(text[:middle] + '…')) <= limit:
+            low = middle
+        else:
+            high = middle - 1
+    return text[:low] + '…'
+
+
 def emit(session_id, event, **payload):
     global _sequence
     if not isinstance(session_id, str) or not 1 <= len(session_id) <= 128:

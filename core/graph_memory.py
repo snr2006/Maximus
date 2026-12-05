@@ -475,7 +475,12 @@ class GraphMemory:
         hits = self.vectors.search(q, top_k, .01, as_of, exclude=pending)
         for identity, record in pending.items():
             if not record['deleted']:
-                score = math.fsum(a*b for a,b in zip(q, embed(canonical(record['payload']))))
+                # Embedded once per queued version, not once per query: re-embedding every pending record
+                # dominated retrieval while the write queue was deep (146 ms at 2,047 pending).
+                vector = record.get('vector')
+                if vector is None:
+                    vector = record['vector'] = embed(canonical(record['payload']))
+                score = math.fsum(a*b for a,b in zip(q, vector))
                 if score >= .01:
                     hits.append({'node_id': identity,'score': score,'updated_at': record['available_us']})
         return sorted(hits, key=lambda v: (-v['score'],v['node_id']))[:top_k]

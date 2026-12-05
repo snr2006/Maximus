@@ -285,6 +285,41 @@ class VoiceBudgetTests(unittest.TestCase):
         self.assertGreaterEqual(onsets[0][0], 600_000_000)
         self.assertLess(onsets[0][1] - 600_000_000, 100_000_000)
 
+    def test_room_calibrated_reference_keeps_rejection_and_overlap_detection(self):
+        # Phase 32: the same matched echo and overlapping voice with measured priors seeded
+        # from a room calibration (and its most conservative margin) instead of learning.
+        from array import array
+        import math
+        from tests.voice_pcm import voiced_frame
+        from voice.echo import PlaybackReference, validate_calibration
+        from voice.vad import StreamingVAD
+        calibration = validate_calibration({'version': 1, 'floor_rms': .008, 'margin': 3.5, 'echo_gain': .65,
+                                            'delay_samples': 0, 'route_key': 'room'})
+        for near_start in (None, 60):
+            reference = PlaybackReference(calibration)
+            reference.start_ns = 0
+            source = [voiced_frame(i, 1000) for i in range(100)]
+            reference.append(array('f', (n/32768 for frame in source for n in frame)), 16000)
+            detector = StreamingVAD()
+            onsets = []
+            for index, far in enumerate(source):
+                microphone = array('h')
+                for sample, value in enumerate(far):
+                    t = (160 * index + sample) / 16000
+                    phase = 2 * math.pi * 237 * t + 4 * math.sin(2 * math.pi * 5 * t)
+                    near = (4800 * math.sin(phase) + 2300 * math.sin(5*phase) +
+                            1200 * math.sin(8*phase)) if near_start is not None and index >= near_start else 0
+                    microphone.append(round(.65 * value + near))
+                now = (index + 1) * 10_000_000
+                onset = detector.feed(microphone, playback=True, reference=reference, end_ns=now)
+                if onset is not None:
+                    onsets.append((onset, now))
+            if near_start is None:
+                self.assertEqual(onsets, [])
+            else:
+                self.assertGreaterEqual(onsets[0][0], 600_000_000)
+                self.assertLess(onsets[0][1] - 600_000_000, 100_000_000)
+
     def test_reference_renderer_replaces_inflight_work_and_releases_audio(self):
         import threading
         from voice.echo import ReferenceRenderer

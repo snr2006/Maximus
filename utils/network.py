@@ -11,29 +11,38 @@ _budget = contextvars.ContextVar("maximus_http_budget", default=None)
 _slots = threading.BoundedSemaphore(4)
 
 
+class BudgetExceeded(TimeoutError):
+    """The whole-request wall-clock budget ran out (as opposed to the HTTP workers being busy)."""
+
+
 def request_expired():
     budget = _budget.get()
     return budget is not None and time.monotonic() >= budget[0]
 
 
-def open_url(opener, request, timeout=HTTP_TIMEOUT):
+def open_url(opener, request, timeout=HTTP_TIMEOUT, *, ceiling=HTTP_TIMEOUT):
+    """``timeout`` is the socket inactivity limit; ``ceiling`` caps it (15 s unless a caller owns a longer budget)."""
     budget = _budget.get()
     if budget is not None:
         if time.monotonic() >= budget[0]:
-            raise TimeoutError("HTTP request exceeded 15 seconds")
-    response = opener(request, timeout=min(timeout, HTTP_TIMEOUT))
+            raise BudgetExceeded("HTTP request exceeded its time budget")
+    response = opener(request, timeout=min(timeout, ceiling))
     if budget is not None:
         with budget[2]:
             budget[1].append(response)
         if request_expired():
             response.close()
-            raise TimeoutError("HTTP request exceeded 15 seconds")
+            raise BudgetExceeded("HTTP request exceeded its time budget")
     return response
 
 
-def run_http(operation, timeout=HTTP_TIMEOUT):
-    """No network work on the caller's thread; a stalled peer cannot extend budget."""
-    timeout = min(timeout, HTTP_TIMEOUT)
+def run_http(operation, timeout=HTTP_TIMEOUT, *, ceiling=HTTP_TIMEOUT):
+    """No network work on the caller's thread; a stalled peer cannot extend budget.
+
+    Every request is bounded by 15 seconds of wall clock unless the caller passes a larger ``ceiling`` for work it
+    owns end to end (local model generation streams for longer than any web request may take).
+    """
+    timeout = min(timeout, ceiling)
     if not _slots.acquire(blocking=False):
         raise TimeoutError("HTTP workers are busy; please try again shortly")
     budget = (time.monotonic() + timeout, [], threading.Lock())
@@ -67,7 +76,7 @@ def run_http(operation, timeout=HTTP_TIMEOUT):
                 response.fp.raw._sock.shutdown(socket.SHUT_RDWR)
             except (AttributeError, OSError):
                 pass
-        raise TimeoutError("HTTP request exceeded 15 seconds; it was not retried")
+        raise BudgetExceeded(f"HTTP request exceeded {timeout:g} seconds; it was not retried")
     success, value = result[0]
     if not success:
         raise value

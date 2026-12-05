@@ -19,6 +19,9 @@ MAX_REQUEST_BYTES = 256 * 1024
 IO_TIMEOUT = 15.0
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 MAX_CONNECTIONS = 16
+# A chat turn may stream for minutes on battery (see core.assistant.TURN_SECONDS). Connecting and sending keep the
+# 15-second budget; only a session client waits this long for the reply.
+CHAT_RESPONSE_TIMEOUT = 300.0
 LOG = logging.getLogger("maximus.ipc")
 
 
@@ -296,7 +299,7 @@ class TextIpcServer:
                         connection.sendall(json.dumps(answer, allow_nan=False).encode())
                         return
                     if isinstance(payload, dict) and payload.get('operation') in ('action_events', 'confirm_action'):
-                        from core.events import snapshot, emit
+                        from core.events import snapshot, emit, fit_text
                         from utils.dispatch_gate import DISPATCH_OWNER
                         from utils.tools import confirm_tool_call
                         sid = payload.get('session_id')
@@ -309,7 +312,12 @@ class TextIpcServer:
                             else:
                                 from utils.tool_runtime import run_tool
                                 answer = {'result': run_tool(lambda: confirm_tool_call(payload.get('confirmation_token')), 'confirm_action')}
-                                emit(sid, 'action_result', result=str(answer['result'])[:1800])
+                                # The action has already run: a notification problem must never turn its
+                                # receipt into an error that invites the user to run it a second time.
+                                try:
+                                    emit(sid, 'action_result', result=fit_text(answer['result'], 1800))
+                                except ValueError:
+                                    LOG.warning('Confirmed action receipt was not published to the event stream')
                         finally:
                             DISPATCH_OWNER.reset(owner)
                         connection.sendall(json.dumps(answer).encode())
@@ -409,7 +417,7 @@ class TextIpcServer:
 def remaining(deadline):
     seconds = deadline - time.monotonic()
     if seconds <= 0:
-        raise TimeoutError("Maximus IPC timed out after 15 seconds; the request was not retried.")
+        raise TimeoutError("Maximus IPC timed out; the request was not retried.")
     return seconds
 
 
@@ -425,7 +433,7 @@ def close_connection(connection):
 
 
 def read_response(connection, deadline=None):
-    """Bound the entire response, including slow-drip peers, to 15 seconds."""
+    """Bound the entire response, including slow-drip peers (15 seconds unless the caller sets a deadline)."""
     deadline = time.monotonic() + IO_TIMEOUT if deadline is None else deadline
     chunks = []
     received = 0
@@ -462,8 +470,8 @@ def exchange(encoded: bytes, path: Path = SOCKET_PATH, *, response_timeout=None)
 
 
 def exchange_command(encoded, command, path=SOCKET_PATH):
-    # Interactive predictions are bounded; heavy work returns a background job ID.
-    return exchange(encoded, path)
+    # Interactive predictions are bounded; heavy work returns a background job ID. A text turn waits for its reply.
+    return exchange(encoded, path, response_timeout=CHAT_RESPONSE_TIMEOUT)
 
 
 def _session_request(payload: dict, path: Path) -> str:

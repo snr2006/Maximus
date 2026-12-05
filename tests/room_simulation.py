@@ -1,0 +1,250 @@
+"""A deterministic simulated room for the room echo calibration tests.
+
+Everything is generated PCM on a virtual clock: no microphone, speaker, `say`,
+quiet room or person is involved. The simulated speaker plays a speech-like
+waveform whose in-RAM reference is exact; the simulated microphone hears room
+noise, the playback delayed and attenuated (optionally with a reverberant tail,
+distortion or clipping) and a simulated person's replies.
+"""
+from array import array
+import math
+
+import numpy as np
+
+from voice import echo
+
+RATE = 16000
+FRAME = 160
+FRAME_NS = 10_000_000
+START_NS = 5_000_000_000
+
+
+class VirtualClock:
+    def __init__(self, start_ns=START_NS):
+        self.ns = start_ns
+
+    def __call__(self):
+        return self.ns
+
+
+def voice_waveform(seconds, *, pitch=140., seed=0, syllable_hz=4.):
+    """Speech-like float waveform (RMS about .1): voiced harmonics in syllables with short gaps."""
+    t = np.arange(int(seconds * RATE)) / RATE
+    rng = np.random.default_rng(seed)
+    wobble = 6 * np.sin(2 * np.pi * 3.1 * t + rng.uniform(0, 6))
+    phase = 2 * np.pi * pitch * t + wobble
+    mix = (1 + np.sin(2 * np.pi * 1.7 * t + rng.uniform(0, 6))) / 2
+    wave = np.sin(phase) + mix * (np.sin(4 * phase) + np.sin(11 * phase)) + \
+        (1 - mix) * (np.sin(6 * phase) + .9 * np.sin(17 * phase))
+    envelope = np.clip(np.sin(np.pi * syllable_hz * t) ** 2 * 1.6, 0, 1)
+    envelope *= (np.sin(np.pi * syllable_hz * t / 7) ** 2 > .03)  # a pause between "words"
+    wave = wave * envelope
+    rms = math.sqrt(float(np.mean(wave * wave))) or 1.
+    return (wave / rms * .1).astype(np.float32)
+
+
+def reply_waveform(seconds=.7, level=2500., seed=1):
+    """A person's short reply at a given microphone RMS, with a 20 ms onset ramp."""
+    wave = voice_waveform(seconds, pitch=112., seed=seed, syllable_hz=3.)
+    ramp = np.minimum(1., np.arange(len(wave)) / (.02 * RATE))
+    wave = wave * ramp
+    return wave / .1 * level
+
+
+class Person:
+    """Replies after the cue and talks over each double-talk sentence, unless told otherwise."""
+
+    def __init__(self, *, reply_level=2500., reaction_ms=350., interrupt_ms=700., replies=True,
+                 interrupts=True, talks_during_echo=False):
+        self.reply_level, self.reaction_ms, self.interrupt_ms = reply_level, reaction_ms, interrupt_ms
+        self.replies, self.interrupts, self.talks_during_echo = replies, interrupts, talks_during_echo
+
+    def heard(self, room, text, start_ns, end_ns):
+        from voice import room_calibration as rc
+        if text == rc.PHRASE_CUE and self.replies:
+            room.add_speech(end_ns + int(self.reaction_ms * 1e6), self.reply_level, seed=len(room.speech) + 3)
+        elif text in rc.DOUBLE_TALK_SENTENCES and self.interrupts:
+            room.add_speech(start_ns + int(self.interrupt_ms * 1e6), self.reply_level, seed=len(room.speech) + 3)
+        elif text in rc.ECHO_SENTENCES and self.talks_during_echo:
+            room.add_speech(start_ns + int(600e6), self.reply_level, seed=len(room.speech) + 3)
+
+
+class Room:
+    def __init__(self, clock, *, noise_rms=40., echo_gain=.3, delay_ms=40., reverb=.0, distortion=.0,
+                 silent=False, person=None, seed=7):
+        self.clock = clock
+        self.noise_rms, self.echo_gain, self.delay_ns = noise_rms, echo_gain, int(delay_ms * 1e6)
+        self.reverb, self.distortion, self.silent = reverb, distortion, silent
+        self.person = person or Person()
+        self.rng = np.random.default_rng(seed)
+        self.playback = []  # (waveform, start_ns, stop_ns)
+        self.speech = []    # (waveform, start_ns)
+        self.frames_read = 0
+
+    def play(self, waveform, start_ns):
+        self.playback.append([waveform, start_ns, start_ns + int(len(waveform) / RATE * 1e9)])
+
+    def stop_playback(self, at_ns):
+        for item in self.playback:
+            item[2] = min(item[2], at_ns)
+
+    def add_speech(self, start_ns, level, seed=1):
+        self.speech.append((reply_waveform(level=level, seed=seed), start_ns))
+
+    def _source(self, waveform, start_ns, stop_ns, times):
+        index = np.round((times - start_ns) / 1e9 * RATE).astype(np.int64)
+        valid = (index >= 0) & (index < len(waveform)) & (times < stop_ns)
+        out = np.zeros(len(times))
+        out[valid] = waveform[index[valid]]
+        return out
+
+    def read(self):
+        start = self.clock.ns
+        self.clock.ns += FRAME_NS
+        self.frames_read += 1
+        times = start + np.arange(FRAME) * (1e9 / RATE)
+        signal = self.rng.normal(0, self.noise_rms, FRAME)
+        for waveform, begin, stop in self.playback:
+            if times[0] - self.delay_ns > stop + 2e9:
+                continue
+            direct = self._source(waveform, begin, stop, times - self.delay_ns)
+            if self.reverb:
+                direct = direct + self.reverb * self._source(waveform, begin, stop, times - self.delay_ns - 45e6) \
+                    + self.reverb * .5 * self._source(waveform, begin, stop, times - self.delay_ns - 110e6)
+            if self.distortion:
+                direct = np.tanh(direct * (1 + self.distortion * 8)) / (1 + self.distortion * 8) * 1.0
+            signal += self.echo_gain * 32768 * direct
+        for waveform, begin in self.speech:
+            signal += self._source(waveform, begin, math.inf, times)
+        if self.silent:
+            signal[:] = 0
+        frame = array('h')
+        frame.frombytes(np.clip(np.round(signal), -32768, 32767).astype(np.int16).tobytes())
+        return frame, self.clock.ns
+
+
+class FakeMicrophone:
+    instances = []
+
+    def __init__(self, room, fail_after=None):
+        self.room, self.fail_after, self.closed, self.reads = room, fail_after, False, 0
+        FakeMicrophone.instances.append(self)
+
+    def read(self):
+        if self.closed:
+            raise RuntimeError('read after close')
+        self.reads += 1
+        if self.fail_after is not None and self.reads > self.fail_after:
+            raise RuntimeError('simulated device failure')
+        return self.room.read()
+
+    def close(self):
+        self.closed = True
+
+
+class FakeVoice:
+    """The Speaker contract the calibration uses, with an exact in-RAM reference."""
+
+    def __init__(self, room, clock, *, seconds=1.6, available=True, reference=True):
+        self.room, self.clock, self.seconds = room, clock, seconds
+        self._available, self._reference = available, reference
+        self.calibration = None
+        self.current = None
+        self.end_ns = None
+        self.spoken, self.stops, self.closed = [], 0, False
+        self.name = 'Simulated'
+
+    def available(self):
+        return self._available
+
+    def speak(self, text):
+        from voice import room_calibration as rc
+        if self.closed:
+            return False
+        seconds = .4 if text == rc.PHRASE_CUE else self.seconds
+        waveform = voice_waveform(seconds, seed=len(self.spoken))
+        start = self.clock.ns
+        reference = echo.PlaybackReference(self.calibration)
+        reference.append(waveform, RATE)
+        reference.start_ns = start
+        reference.complete = True
+        self.current = reference if self._reference else None
+        self.end_ns = start + int(seconds * 1e9)
+        self.room.play(waveform, start)
+        self.spoken.append(text)
+        self.room.person.heard(self.room, text, start, self.end_ns)
+        return True
+
+    def is_speaking(self):
+        return self.end_ns is not None and self.clock.ns < self.end_ns
+
+    def echo_guard_active(self):
+        return self.end_ns is not None and self.clock.ns < self.end_ns + 500_000_000
+
+    def playback_reference(self):
+        return self.current if self.echo_guard_active() else None
+
+    def set_calibration(self, calibration):
+        self.calibration = calibration
+
+    def stop(self):
+        self.stops += 1
+        if self.end_ns is not None and self.clock.ns < self.end_ns:
+            self.end_ns = self.clock.ns
+            self.room.stop_playback(self.clock.ns)
+
+    def close(self):
+        self.stop()
+        self.closed = True
+
+
+ROUTE = {'input': {'uid': 'BuiltInMicrophoneDevice', 'name': 'MacBook Air Microphone', 'transport': 'bltn',
+                   'source': 'imic'},
+         'output': {'uid': 'BuiltInSpeakerDevice', 'name': 'MacBook Air Speakers', 'transport': 'bltn',
+                    'source': 'ispk'}}
+HEADPHONES = {'input': dict(ROUTE['input']),
+              'output': {'uid': 'BuiltInHeadphoneOutputDevice', 'name': 'External Headphones',
+                         'transport': 'bltn', 'source': 'hdpn'}}
+
+
+def session(tmp, *, room_options=None, person=None, voice_options=None, route=ROUTE, routes=None,
+            authorization='authorized', mic_options=None, **options):
+    """Build a RoomCalibration wired to a fresh simulated room; returns (calibration, room, parts)."""
+    from voice.room_calibration import RoomCalibration
+    clock = VirtualClock()
+    room = Room(clock, person=person, **(room_options or {}))
+    parts = {'clock': clock, 'room': room, 'voices': [], 'mics': [], 'events': []}
+
+    def microphone():
+        mic = FakeMicrophone(room, **(mic_options or {}))
+        parts['mics'].append(mic)
+        return mic
+
+    def voice(route_probe):
+        made = FakeVoice(room, clock, **(voice_options or {}))
+        parts['voices'].append(made)
+        return made
+
+    sequence = iter(routes) if routes is not None else None
+    last = [route]
+
+    def route_probe():
+        if sequence is not None:
+            last[0] = next(sequence, last[0])
+        return last[0]
+
+    states = iter(authorization) if isinstance(authorization, (list, tuple)) else None
+    final = [authorization if states is None else None]
+
+    def authorize():
+        if states is not None:
+            final[0] = next(states, final[0])
+        return final[0]
+
+    options.setdefault('environ', {})
+    options.setdefault('calibration_path', tmp / 'voice_calibration.json')
+    options.setdefault('backends', ())
+    calibration = RoomCalibration(microphone=microphone, voice=voice, route_probe=route_probe,
+                                  authorization=authorize, clock_ns=clock, progress=parts['events'].append,
+                                  **options)
+    return calibration, room, parts

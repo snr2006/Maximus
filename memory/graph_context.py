@@ -16,6 +16,7 @@ class MemoryManager:
             lexical = recall_facts
         self.lexical = lexical
         self.writer = AsyncGraphWriter(self.graph) if writer else None
+        self._writer_lock = threading.Lock()
 
     def retrieve_context(self, query, top_k=8, max_hops=2, token_budget=600, *, as_of=None, lexical_text=None,
                          operational_only=False):
@@ -52,16 +53,36 @@ class MemoryManager:
                 budget -= len(line.encode()) + 1
         return '\n'.join(parts)
 
+    def live_writer(self):
+        """The writer, restarted once its worker has failed a batch.
+
+        A failed batch is rolled back whole and reported to whoever flushes it, but that writer refuses all later
+        work. Without this restart one transient SQLite error stopped watchlist ingestion and swarm evidence
+        indexing until the daemon itself was restarted.
+        """
+        with self._writer_lock:
+            writer = self.writer
+            if writer is None or not writer.failed:
+                return writer
+            try:
+                writer.close()   # drains what is still queued, then stops the old worker
+            except (RuntimeError, TimeoutError):
+                pass             # the failure was already reported to the caller that flushed the batch
+            if writer.worker.is_alive():
+                return writer    # still draining: it keeps refusing work and the caller retries later
+            self.writer = AsyncGraphWriter(self.graph)
+            return self.writer
+
     def enqueue_evidence(self, identity, properties, *, observed_at=None):
         if self.writer is None:
             raise RuntimeError('Writer is disabled')
         now = datetime.now(timezone.utc).isoformat()
-        return self.writer.upsert_node(identity, properties, observed_at=observed_at or now, available_at=now)
+        return self.live_writer().upsert_node(identity, properties, observed_at=observed_at or now, available_at=now)
 
     def enqueue_relation(self, source, target, relation):
         from core.live_replay import digest
         now = datetime.now(timezone.utc).isoformat()
-        return self.writer.upsert_edge(digest([source,target,relation]),source,target,relation,
+        return self.live_writer().upsert_edge(digest([source,target,relation]),source,target,relation,
                                       observed_at=now,available_at=now)
 
     def close(self):

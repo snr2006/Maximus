@@ -12,8 +12,11 @@ from utils.features import get_feature_snapshot, pin_features
 from utils.tool_runtime import run_tool, tool_error
 from memory.db import init_db, get_recent_history
 from memory.memory_manager import MAX_FACT_LENGTH, init_memory_bank, recall_facts
+import time
+
 from models.llm import (SYSTEM_PROMPT, OLLAMA_UNAVAILABLE_REPLY, OllamaError, query_ollama,
-                        GenerationCancelled, cancellation_epoch, generation_cancelled)
+                        GenerationCancelled, cancellation_epoch, generation_cancelled,
+                        GENERATION_DEADLINE, GENERATION_TIMEOUT_REPLY, GenerationTimeout)
 from utils.mac_automation import BROWSER_ALIASES, KNOWN_WEB_APPS, app_launch_hint, normalize_media_platform, resolve_mac_app
 from utils.tools import (AVAILABLE_TOOLS, OFFLINE_TOOLS, ONLINE_TOOLS, OFFLINE_REPLY,
                          SYSTEM_OFFLINE_ERROR, PERSONAL_MEMORY_TOOLS, execute_tool_call, is_online, network_aware_tools)
@@ -23,6 +26,8 @@ from utils.memory import add_message, ensure_default_session, get_session, is_in
 # Bound DB context; keep the live tool-call/result chain intact on subsequent rounds.
 HISTORY_LIMIT = 6
 MAX_TOOL_ROUNDS = 5
+# All model calls of one text/voice turn share this budget (each call is also capped by llm.GENERATION_TIMEOUT).
+TURN_SECONDS = 240.0
 
 BROWSER_TOOLS = {"play_media", "smart_open", "open_url", "open_new_tab", "search_web", "fetch_web_info"}
 TIER_BROWSER_TOOLS = {
@@ -406,9 +411,13 @@ class MaximusAssistant:
                     reply = ConversationalPipeline().run(user_input, pack, session_id, incognito=incognito,
                                                          on_text=on_text, history=context or (), envelope=envelope)
             elif command_result is False:
-                reply = (self._ask_llm(user_input, on_text, session_id=session_id,
-                                      incognito=True, context=context) if incognito else
-                         self._ask_llm(user_input, on_text, session_id=session_id))
+                turn = GENERATION_DEADLINE.set(time.monotonic() + TURN_SECONDS)
+                try:
+                    reply = (self._ask_llm(user_input, on_text, session_id=session_id,
+                                          incognito=True, context=context) if incognito else
+                             self._ask_llm(user_input, on_text, session_id=session_id))
+                finally:
+                    GENERATION_DEADLINE.reset(turn)
             else:
                 reply = command_result
                 # Built-in commands don't stream, so hand the whole answer over at once.
@@ -531,14 +540,15 @@ class MaximusAssistant:
                 on_text(reply)
             return reply
 
-        def unavailable() -> str:
+        def unavailable(timed_out: bool = False) -> str:
             # Preserve truthful receipts if a final generation fails after execution.
             if any(not _tool_failed(result) for _, result in action_results):
                 receipt = _verified_action_reply(_natural_tool_reply(action_results), action_required,
                                                   action_results, expected_tools)
                 if receipt:
                     return deliver(receipt)
-            return deliver(OLLAMA_UNAVAILABLE_REPLY, service_status=True)
+            # A reachable model that ran out of time is not an unreachable server.
+            return deliver(GENERATION_TIMEOUT_REPLY if timed_out else OLLAMA_UNAVAILABLE_REPLY, service_status=True)
 
         network_available = None
 
@@ -688,8 +698,8 @@ class MaximusAssistant:
                                            action_required, action_results, expected_tools)
             return deliver(reply or "I couldn't complete that action. No action was confirmed.")
 
-        except OllamaError:
-            return unavailable()
+        except OllamaError as error:
+            return unavailable(timed_out=isinstance(error, GenerationTimeout))
 
     def get_history(self, limit: int = 5, session_id: str | None = None) -> list[dict[str, str]]:
         return get_recent_history(limit, session_id)

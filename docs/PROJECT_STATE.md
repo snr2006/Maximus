@@ -3,9 +3,196 @@
 > Project save state. Read this first at the start of every session; update it at the end
 > of every completed task (see `AGENTS.md` and `.cursor/rules/context-preservation.mdc`).
 
-**Last updated December 5, 2026 at 01:50:37 IST (UTC+05:30).**
+**Last updated December 5, 2026 at 06:54:29 IST (UTC+05:30).**
 
 ## Current Status
+
+### Phase 32 and Whole-Product Audit — v1.0 Release Candidate, untagged (December 5, 2026)
+
+**Status: release candidate, not tagged.** 33 of the 36 acceptance checks recorded in
+[the readiness rubric](#december-3-release-verification) have evidence. Three stay open, and
+none of them can be closed by code in this checkout:
+
+| Open check | Requirement as written | Evidence now | Status | Smallest action that closes it |
+|---|---|---|---|---|
+| Voice: physical acoustic acceptance | Echo of Maximus's own voice never interrupts it; "stop Maximus" over its speech does, on a real microphone and speaker pair | Room calibration passes in simulation (56 tests); no physical run | UNVERIFIED | One foreground `voice.room_calibration run --save` with the user present (about two minutes) |
+| Voice: barge-in aborts generation within 100 ms | Measured from speech onset | Local abort 30.4 ms p95 from onset; Ollama 0.35.0's runner frees its slot 439.7 / 450.4 ms (p50 / p95) after the trigger | Local PASS; runner release FAIL as written | A runner that frees a cancelled slot sooner (not an Ollama setting; the client is already at its floor) |
+| HUD: sustained native 60 FPS | All five active stages, normal power | Only Low Power Mode periods were available (WebKit delivers 30 Hz callbacks there) | UNVERIFIED | `tests/check_native_hud_cadence.py` (with and without `--live-pack`) while on AC power |
+
+The six-subsystem rubric gives equal weight to six checks per subsystem; the repository has no numbered
+36-row list, so the tally above uses the subsystem counts recorded with the December 3 release verification (inference 6/6,
+GraphRAG 6/6, macOS bridge 6/6, swarm 6/6, voice 4/6, HUD and daemon 5/6) and re-checks every row this work touched.
+
+#### Phase 32 — explicit room echo calibration
+
+`voice/room_calibration.py` runs a foreground, two-minute calibration only when a person asks for it: from
+**Maximus → Calibrate Room Echo…** in the desktop app (`app/desktop_calibration.py` starts one child process
+with the speaking/listening environment; the window and both LaunchAgents stay silent) or from
+`.venv/bin/python -m voice.room_calibration run --save`. It measures room noise, reads six known sentences
+through the production speech path (three fit the echo model, three are held out), mixes three recorded
+"stop Maximus" replies into the held-out echo at known onsets, and asks for five live interruptions with the
+fitted parameters in place. Every threshold and minimum trial count is fixed in `voice.echo.CRITERIA` before any
+audio is captured. Audio stays in RAM. Only bounded derived numbers (noise floor, echo level and delay, margin)
+are stored, in `data/voice_calibration.json` (mode 0600), only with `--save`, outside Incognito, after every
+criterion passed, and only for the speaker/microphone route that was measured. A failed, cancelled,
+interrupted, clipped, silent or route-changed run changes nothing. It never reads or changes the macOS volume
+or pauses media. `status` reads the stored record without opening a device. App launch, daemon restart, HUD
+opening and the automated tests never record (`tests/test_phase32_room_echo.py`, 56 tests, with a deterministic
+room simulator in `tests/room_simulation.py`). The physical room run has not been performed: it needs the user
+present and was not started by this work.
+
+#### Audit scope and method
+
+Every feature reachable from the desktop app, the HUD, the HTTP API, the Unix socket, the CLI scripts and voice
+mode was traced from its entry point to its implementation, then checked through that caller: unit and
+integration tests, real loopback sockets, the real FastAPI app, isolated daemon/web child processes driven by
+headless Chrome, and the real local model. Stores were temporary (`build/isolated-state/…`, guarded by
+`tests/isolation.py`, which also covers child processes); `osascript` and `open` were mocked; the live
+credibility database was never opened; no message was sent, no real file deleted and no live chat used. A
+pre-audit copy of the tree (Phase 32 code with the audited runtime files restored from `HEAD`) was kept outside
+the repository to show each new regression test failing before its fix.
+
+#### Repaired defects, by user impact
+
+| # | Symptom | Root cause | Fix | Regression check (fails before, passes after) |
+|---|---|---|---|---|
+| 1 | Half of real chat replies said "trouble accessing my core neural link (Ollama)" although Ollama was running: 5 of 10 probe prompts on this Mac | One 15-second wall clock covered model loading, prompt evaluation (~3.6k tokens) and decoding at about 6 tokens/s, and a timeout was reported as an unreachable server | `models/llm.py`: 15 s is now the longest silence once a reply streams; 90 s to the first token; 150 s per generation; one 240 s budget for all generations of a turn (`core/assistant.py`); a timeout gets its own reply (`GENERATION_TIMEOUT_REPLY`); `utils/network.py` takes a `ceiling` only local generation uses | `GenerationBudgetTests` (slow steady stream completes; silence after the first token is a named stall; a spent turn budget never connects), `TimeoutReplyTests`; real model: 10 of 10 answered |
+| 2 | The same budget cut off every other chat caller: a session chat over IPC, the HUD chat, `scripts/text_mode.py "question"` and a confirmed action that took longer than 15 s reported failure while the daemon kept working | Clients used the 15-second socket budget for a whole turn | `utils/ipc.CHAT_RESPONSE_TIMEOUT` (300 s) for session chats, plain CLI lines and HUD confirmations; the HUD shows "Running the confirmed action…" | `test_a_chat_client_waits_past_the_15_second_io_budget`, `test_the_text_client_waits_for_a_plain_chat_turn`, `test_a_confirmed_action_gets_the_chat_turn_budget` |
+| 3 | A confirmed action with a non-ASCII receipt (for example Cyrillic or emoji text) was reported as an error after it had run, inviting a duplicate; a confirmation request with long emoji text never showed its Confirm panel | Event payloads are capped at 3,072 bytes of ASCII-escaped JSON, but the code cut text by characters (one character can take 12 bytes) and the event error escaped | `core.events.fit_text` trims by escaped bytes; both emits are guarded so the action result or the pending confirmation is always returned | `ConfirmationReceiptTests` (real socket: one execution, one receipt, a second confirm refused), `EventBudgetTests` |
+| 4 | `open_target` (a model tool that needs no confirmation) would launch `.command`, `.tool`, `.terminal`, shell scripts, `.jar`, installers, configuration profiles and bare executables through `open`, so injected text could run code | Files were passed to `open` without regard to whether opening runs them | `utils/mac_automation._runnable_file` refuses runnable files (by suffix, or the executable bit without a suffix) with an explanation; documents and folders open as before | `RunnableFileTests` (eight runnable kinds plus a symlink refused through the dispatcher; documents and folders still open) |
+| 5 | When the daemon was down, Confirm returned HTTP 500; the HUD said "Request the action again" (a possible duplicate) or "Action completed." for an error | No error handling around the confirmation exchange; the panel did not check `response.ok` | `app/web_ui.confirm_action` returns 503 with a "may still finish" message; `ui/static/actions.js` reports failures and tells the user to check before asking again | `ConfirmEndpointTests` |
+| 6 | After one failed graph write (for example a transient SQLite I/O error), watchlist ingestion stayed `ingest_deferred` and swarm evidence was silently dropped until the daemon was restarted | A failed `AsyncGraphWriter` refuses all later work and nothing replaced it | `AsyncGraphWriter.failed`; `MemoryManager.live_writer()` drains and stops the failed writer and starts a new one; used by evidence writes, `core/watchlist._default_writer` and `core/data_envelope` | `GraphWriterRecoveryTests` (three interrupted writes each retried and stored, no thread leaked; the watchlist gets the restarted writer) |
+| 7 | Graph retrieval slowed linearly with the write queue: 146 ms at 2,047 queued nodes and 170–216 ms while a writer flooded the queue, above the 150 ms bound | `GraphMemory.search` re-embedded every queued node on every query | The embedding is cached on the queued record (computed once per queued version); ranking is unchanged | `PendingRetrievalTests` (two embeddings instead of 130 for repeated searches; identical ranking) |
+| 8 | Saved chats can disappear with no trace (the 2/126/1 to 1/0/1 drop is still unexplained) | Neither a user deletion nor the 30-day retention left any record | `utils/memory` logs counts only (no IDs, titles or contents): "A saved chat with N message(s) was deleted on request." and "Session retention removed N saved chat(s) with M message(s)…" | `SavedChatDeletionRecordTests` |
+| 9 | Four test modules (`test_triggers`, `test_memory_bank`, `test_mac_automation`, `test_text_ipc`) never ran under `unittest discover`, so their checks (including the consequential macOS actions) were unverified | Script-style modules with only a `main()` | `tests/script_checks.py` and a `load_tests` hook in each module | They now run in the suite (4 more tests; `utils/mac_automation.py` line coverage 61.4% → 73.0%) |
+
+Two contract tests were updated to the new budgets (`tests/test_stability.py`, `tests/test_phase31_interruption.py`:
+the socket keeps the 90 s first-token limit until the first line, then 15 s), and a test double in
+`tests/test_swarm_replay_and_unified_hud.py` now forwards the `response_timeout` keyword of `utils.ipc.exchange`.
+No assertion was removed or relaxed and no test was skipped.
+
+#### Coverage map
+
+Denominators: 919 automated tests (894 at the start of the audit, +4 previously undiscovered modules, +21
+regression tests in `tests/test_product_audit.py`); 77 first-party runtime files, in-process line coverage
+**86.4%** (14,286 of 16,535 executable lines; 84.6% before the audit). Child processes are not traced, so
+`utils/_sandbox_runner.py` (27%), the daemon entry points in `app/main.py` (59.8%) and the CLI scripts read low
+while being exercised in subprocesses. Evidence labels: *mocked* (subprocess/`osascript`/Cocoa replaced),
+*synthetic* (fixture data, injected ballots, simulated audio), *real model* (local `qwen2.5:14b`), *physical*
+(real room and devices).
+
+| Feature or contract | Implementation and callers | User entry point | Parameters and defaults | Verification | Finding or evidence | Status |
+|---|---|---|---|---|---|---|
+| Native desktop app, single instance, hotkey | `app/desktop.py`, `desktop_hotkey.py`, `desktop_instance.py` | Maximus.app, Cmd+Option+M | `MAXIMUS_PROJECT_ROOT` (installed root) | `test_desktop` 25, `test_desktop_hotkey` 35, `test_desktop_instance` 9; installed `--self-test` | mocked Cocoa; real self-test at deployment | Verified |
+| LaunchAgents and packaging | `app/desktop_services.py`, `scripts/install_desktop_app.sh`, `build_desktop_app.sh` | install script, app start | silent/TTS/duck `1/0/0` | `test_desktop_services` 17, `test_desktop_packaging` 17; real install, signature, kickstart | deployment record below | Verified |
+| Text chat turn | `core/assistant.process_input` → `models/llm.query_ollama` | HUD `/api/chat`, session IPC, `scripts/text_mode.py`, voice | `LLM_MODEL` (`.env`: `qwen2.5:14b`), `num_ctx` 4096, temperature 0.1, budgets 15 / 90 / 150 / 240 / 300 s | `test_stability`, `test_phase31_interruption`, `test_product_audit`; real-model probe | Defects 1–2 | Repaired |
+| Streaming cancellation and barge-in | `app.main.trigger_barge_in`, `llm.request_cancellation`, `utils.tts.Speaker.stop` | speech onset, deep sleep, hard mute | WebRTC 30 ms frame | `test_phase31_interruption` 32, `test_voice_and_hardware_budgets` 15; `tests/check_native_barge_in.py` real model | local 30.4 ms p95 from onset; runner 450 ms | Local verified; runner open |
+| Tool dispatch and confirmation gate | `utils/dispatch_gate`, `utils.tools.execute_tool_call`, `utils/ipc` `confirm_action`, `app/web_ui` | model tool calls, HUD Confirm | consequential: `control_mac_system`, `close_app_or_window`, `install_or_update_app`; single-use session-bound tokens | `test_dispatch_gate`, unified HUD confirmation test, `test_product_audit` | Defects 3, 5 | Repaired |
+| Opening apps, files, URLs | `utils/mac_automation.open_target` | model tool `open_target` | runnable suffix list; Chrome-only browser | `test_mac_automation` (now run), `test_chrome_browser` 17, `test_app_scanner` 19 | Defect 4 | Repaired (mocked) |
+| Media, system controls, close, install | `utils/mac_automation` | model tools behind confirmation | `OSASCRIPT_TIMEOUT` 10 s, `INSTALL_TIMEOUT` 900 s | `test_platform_media` 20, `test_safe_autoplay` 14, `test_mac_automation` | mocked `osascript`; no real action run | Verified (mocked) |
+| Offline-first routing and Ollama revive | `utils.tools.is_online`, `llm._revive_ollama` | any chat | one revive attempt | `test_offline_first` 38 | — | Verified |
+| Creator identity | `core/identity` | "who made you" | Snehith Reddy | `test_identity` 6 | — | Verified |
+| Voice loop, wake and sleep phrases | `voice/*`, `app/main` | `--voice` | `MAXIMUS_WHISPER_REPO`, `MAXIMUS_SILERO_ONNX`, `MAXIMUS_AUDIO_DEVICE`, `MAXIMUS_TTS_VOICE` | `test_voice_loop` 28, `test_voice_realtime` 11, `test_triggers` (now run) | synthetic audio | Verified (synthetic) |
+| Silent services and speech policy | `utils/tts`, `app/main` | LaunchAgents | `MAXIMUS_SILENT=1` wins; `MAXIMUS_TTS` default 1; `MAXIMUS_DUCK` default 0; volume never read or set | `test_volume_lock`, `test_phase32_room_echo`; deployed environment check | — | Verified |
+| Room echo calibration | `voice/room_calibration`, `voice/echo`, `app/desktop_calibration` | menu item, `run --save`, `status` | `voice.echo.CRITERIA`; 240 s session limit | `test_phase32_room_echo` 56 | simulation only | Physical run open |
+| Saved sessions and deletion | `utils/memory`, `app/web_ui` | HUD sidebar | — | `test_sessions`, `test_web_ui`, `test_product_audit` | Defect 8 | Repaired |
+| Retention | `utils.memory.prune_old_sessions`, `core/daemon` | daemon start | `SESSION_RETENTION_DAYS` 30 (0 disables) | `test_retention` 13, `test_product_audit` | Defect 8 | Repaired |
+| Durable facts | `memory/memory_manager` | "remember …" | 2,000-character recall window | `test_memory_bank` (now run), `test_retention` | — | Verified |
+| Incognito | `ui/static/chat.js`, `utils.memory.private_context`, IPC | Incognito toggle | 12,000-character RAM context | `test_incognito` 10, `test_incognito_frontend.js`, Incognito cases across modules | — | Verified |
+| GraphRAG retrieval and async writer | `core/graph_memory`, `core/graph_writer`, `memory/graph_context` | every chat turn, watchlist, swarm | queue 2,048, `top_k` 8, 600-token budget | `test_graph_rag_pipeline` 6, `test_product_audit`, graph probes | Defects 6–7 | Repaired |
+| Unix socket and session events | `utils/ipc`, `core/events` | `/tmp/maximus.sock`, SSE | 16 connections, 0600, 3,072 B events, 3,800 B pages | `test_text_ipc` (now run), `test_deep_stability` 15 | Defect 3 | Repaired |
+| Sandbox | `utils/sandbox`, `_sandbox_runner` | swarm replay | 64 MiB, timeout | `test_sandbox` 3 | child process | Verified |
+| Feature hot reload, logging | `utils/features`, `utils/logging_config` | feature files, logs | rotation limits | `test_features` 17, `test_dev_watch` 8, `test_resilience_logging` 17 | — | Verified |
+| Swarm packs, jobs, determinism | `core/swarm*`, `core/ballots` | chat forecasts, background jobs | explicit seeds, 256 personas | `tests.test_backtest tests.test_swarm` 48, `test_unified_swarm_bridge` 17 | bit-identical replays | Verified |
+| Replay, backtests, evaluation, benchmark | `core/backtest`, `core/evaluation`, `scripts/run_real_benchmark.py` | CLI, HUD drawer | — | `test_backtest` 15, `test_evaluation` 17, `test_real_benchmark` 18 | — | Verified |
+| Watchlists and briefings | `core/watchlist` | HUD watch panel | 16 watches, 256 rows per tick, 30 s interval | `test_watchlist` 64, `test_watchlist_browser.js` | approve → watch → briefing → resolve → next briefing basis | Verified |
+| Credibility evolution | `core/credibility`, `core/outcomes`, `scripts/resolve_outcome.py` | CLI, HUD drawer | two scales, multiplier floor and ceiling | `test_credibility_live` 72 | resolution reaches the next decision only | Verified |
+| Stress comparison and export | `core/stress`, `utils/export` | HUD stress panel, export | 1–4 shocks, three packs | `test_stress` 52, `test_export_packs` 13; isolated end-to-end smoke | two runs, identical Markdown and HTML bytes | Verified (synthetic ballots) |
+| HUD rendering, telemetry, session switching | `ui/static/*` | browser and native window | 60 FPS target | HUD render audit, `test_hud_browser.js`, `check_hud_cadence.js`, `test_incognito_frontend.js` | test browser 56–58 FPS; native normal power not measured | Native 60 FPS open |
+
+Not covered by an automated check: real macOS actions (by rule), the physical microphone and speaker pair,
+WebKit cadence on normal power, and the Ollama runner's internal slot release (measured, not controllable).
+
+#### Matched performance, before and after
+
+| Measurement (conditions) | Before | After |
+|---|---|---|
+| Real-model chat, 10 prompts (2 rounds of 5) through `MaximusAssistant`, isolated stores, `qwen2.5:14b` Q4_K_M digest `7cdf5a01…`, battery, Low Power Mode, cold start | 5 of 10 answered; the 5 failures at 15.0 s | 10 of 10 answered |
+| Cold first answer (model load 7.9 s + 3,574-token prompt evaluation 32.4 s) | failed at 15 s | 41.6 s end to end, first token at 40.3 s |
+| Warm answers: end-to-end p50 / p95; first token p50; decode | 4.84 / 13.81 s (answered only); 2.16 s; 6.09 tok/s | 16.2 / 41.6 s (all, incl. cold); 3.31 s; 6.08 tok/s |
+| Longest reply ("900-word essay", 852 tokens) | not possible | 142.1 s, finished (`stop`) |
+| Graph retrieval idle, 2,000 nodes + 1,999 edges on disk, 300 queries p50 / p95 | 1.66 / 1.70 ms | 1.65 / 1.68 ms |
+| Graph retrieval while a writer floods the 2,048-slot queue (13,0xx writes), p50 / p95 / max | 170.2–171.5 / 182.3–185.2 / 195.7–216.2 ms | 72.0 / 85.2 / 161.0 ms |
+| Retrieval with 2,047 queued nodes (worker held), p50 | 146.2 ms | 46.8 ms |
+| Barge-in, owned Ollama 0.35.0 on 11435, 8 trials, battery + Low Power Mode, ms after the trigger p50 / p95 (Phase 31 → audit): socket shutdown; admission release; playback flush; generation end; HTTP handler exit; runner release; follow-up first token | 0.10/0.15; 0.12/0.18; 0.21/0.27; 0.98/2.88; 1.13/2.80; 447.2/504.0; 446.9/503.5 | 0.10/0.26; 0.12/0.28; 0.20/0.36; 1.07/3.80; 1.42/3.85; 439.7/450.4; 439.0/449.4 |
+| Synthetic 50-trial barge-in (suite): socket closure and admission release p95 | 25.30 ms (Phase 32 suite) | 25.32 ms |
+| GraphRAG 2,500 / 5,000 concurrent benchmark (suite) mean / p95 | 1.91 / 2.04 ms | 2.07 / 2.29 ms |
+
+The barge-in rows are within run-to-run variation; no audited change is on that path. The stress smoke (two
+isolated processes, headless Chrome, injected ballots, three packs × baseline and four scenarios, twice, then
+Markdown and HTML export) produced byte-identical reports in both runs, kept `/health` at 1.22–1.24 ms p50 and
+2.55–2.84 ms p95 during the comparisons with no non-200 response, and peaked at 123–124 MiB combined RSS;
+comparison windows were 4.07–5.10 s across three runs (Phase 30 recorded 4.05 s; the stress code did not change).
+Repeated graph sessions without writes plateaued at 87.9 MiB RSS over 60 open/retrieve/close cycles with
+constant file descriptors and threads (no leak).
+
+**Remaining bottlenecks.** The system prompt (≈2,050 tokens) and 12 tool schemas (≈1,520 tokens) use about
+3,600 of the 4,096-token context, so warm turns re-evaluate 3.7–3.9k tokens (0.9–3.5 s) and long replies run past
+the window through Ollama's context shift. A cold first answer on battery takes about 40 s. Decoding runs at about
+6 tokens/s here, so a reply longer than about 850 tokens reaches the 150 s generation limit. The runner's slot
+release (≈0.44–0.5 s) dominates the follow-up wait after an interruption. Graph retrieval is still linear in the
+number of queued writes (production producers stay below about 400).
+
+#### Known limitations and unverified hardware
+
+- The three open acceptance checks above.
+- A long local generation now holds one of the daemon's four shared HTTP workers for up to 150 s (previously 15 s);
+  with four simultaneous long chats a web lookup reports "HTTP workers are busy".
+- A confirmed action that takes longer than 300 s (a large install) still reports "may still finish"; it is never
+  retried.
+- The 2/126/1 to 1/0/1 saved-chat drop (December 4) remains unexplained; from now on deletions and retention leave
+  a count-only log line.
+
+#### Verification and deployment
+
+The complete silent regression run (the exact `AGENTS.md` command, on the final code) passed **919/919 in
+321.8 seconds with 0 skips** (894 at the start of the audit, 4 previously undiscovered modules, 21 regression tests
+in `tests/test_product_audit.py`); the same tree under line tracing passed 919/919 in 325.3 s. Both ran on battery
+with Low Power Mode on (74–77 %), so the durations compare with Phase 31's 315.8 s, not with Phase 30's. `tests.test_backtest
+tests.test_swarm` passed 48/48 in 11.5 s, the HUD render audit passed (18.4 s), every tracked and new Python file
+compiled with `py_compile`, and `git diff --check` was clean.
+
+Deployment (06:50–06:53 IST): `bash scripts/install_desktop_app.sh` rebuilt and installed the signed app (exit 0);
+`codesign --verify --strict --deep` reports it valid and satisfying its designated requirement; the Desktop
+`Maximus.app` link points to `/Applications/Maximus.app`; all 17 files under `ui/` in the bundle are byte-identical
+to the repository; `--self-test` returned `ok` (silent `1`, TTS `0`, echo calibration `records_at_launch: false`);
+`--calibration-preflight` exited 0 after a status-only child (`records_audio: false`; MacBook Air speakers and
+microphone; microphone authorized; no stored calibration; the parent environment stayed `1/0/0`). Both
+LaunchAgents were restarted with `launchctl kickstart -k` in `gui/501` at 06:51:55: running, last exit 0,
+`MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`, `/tmp/maximus.sock` mode 600, `/` 200 (10.7 ms) and
+`/health` 200 (1.8 ms). Resident memory 62 s after the restart, no model loaded: assistant **42.6 MiB**, web
+**62.1 MiB** (Phase 31: 42.83 and 60.25 MiB). The user's Ollama service (PID 8963) was left alone and held no model.
+No test or probe process remained; two temporary directories that interrupted probes had left under
+`build/isolated-state/` were removed.
+
+Saved counts, read through the established read-only audit (`mode=ro`, counts only): **1 session, 0 messages, 1
+fact** at 02:47, 06:36, 06:49, 06:51 and 06:53 IST, the last after deployment. The chat database's last write is
+still 11:50:22 IST on December 4 with a 0-byte write-ahead log. `data/agent_credibility.db`, `data/watchlist.db`,
+`data/live_replay.db`, `data/stress_replay.db` and `data/voice_calibration.json` do not exist (filesystem metadata
+only). The 2/126/1 to 1/0/1 drop remains unexplained; no restore was attempted and no row was created.
+
+Reproduce:
+
+```bash
+MAXIMUS_SILENT=1 MAXIMUS_TTS=0 MAXIMUS_DUCK=0 .venv/bin/python -m unittest discover -s tests -q
+.venv/bin/python -m unittest tests.test_product_audit tests.test_phase32_room_echo -q
+.venv/bin/python -m unittest tests.test_backtest tests.test_swarm -q
+.venv/bin/python tests/check_native_barge_in.py --server owned --trials 8 --warmups 2
+.venv/bin/python -m voice.room_calibration status
+```
+
+The real-model chat probe and the graph-retrieval probes behind the matched rows above were run from scratch
+scripts outside the repository against isolated stores; the regression tests above pin the contracts they found.
 
 ### Phase 31 — Ollama Abort Measurement and Power-Aware Native HUD Telemetry (December 5, 2026)
 
@@ -2786,6 +2973,34 @@ Known caveats:
 
 ## Architecture Changes
 
+### Phase 32 and Whole-Product Audit: room echo calibration and audit repairs (2026-12-05)
+
+- `voice/echo.py`: fixed acceptance `CRITERIA`, bounded calibration parameters bound to the measured speaker and
+  microphone route, `current_route()` and a read-only `load_calibration(route)`; `ReferenceRenderer` applies a stored
+  calibration only while the route still matches. `voice/room_calibration.py` (new) is the foreground
+  `run [--save]` / `status` command; `app/desktop_calibration.py` (new) starts it as one child from the
+  **Calibrate Room Echo…** menu item in `app/desktop.py`. `app/main.start_voice` only reads a stored calibration and
+  passes it to `utils.tts.enable_playback_reference(calibration, route_probe=...)`. The app's Info.plist gains a
+  microphone usage description (asked only when calibration starts).
+- `models/llm.py`: `REQUEST_TIMEOUT` (15 s) is the longest silence once a reply streams, `FIRST_TOKEN_TIMEOUT`
+  (90 s) bounds loading plus prompt evaluation, `GENERATION_TIMEOUT` (150 s) bounds one generation and the
+  `GENERATION_DEADLINE` context variable (set by `core/assistant.py`, `TURN_SECONDS` = 240) bounds all generations
+  of a turn; a timeout raises `GenerationTimeout` and the turn answers `GENERATION_TIMEOUT_REPLY`.
+  `utils/network.open_url` / `run_http` take a `ceiling` (default the 15 s HTTP budget) and raise `BudgetExceeded`.
+- `utils/ipc.CHAT_RESPONSE_TIMEOUT` (300 s) is the reply budget for session chats, plain `scripts/text_mode.py`
+  lines and `app/web_ui` confirmations; other IPC keeps 15 s.
+- `core/events.fit_text` trims text to the escaped-byte event budget; `utils/ipc` and `utils/tools` guard the
+  confirmation emits so an executed action always returns its receipt.
+- `utils/mac_automation`: `RUNNABLE_SUFFIXES` and `_runnable_file`; `open_target` refuses runnable files.
+- `app/web_ui.confirm_action` returns 503 on daemon errors; `ui/static/actions.js` disables Confirm while the action
+  runs and reports failures without inviting a repeat.
+- `core/graph_writer.AsyncGraphWriter.failed`; `memory/graph_context.MemoryManager.live_writer()` replaces a failed
+  writer (used by evidence writes, `core/watchlist`, `core/data_envelope`). `core/graph_memory.GraphMemory.search`
+  caches each queued record's embedding.
+- `utils/memory`: count-only log lines for `delete_session` and `prune_old_sessions` (`maximus.memory` logger).
+- Tests: `tests/script_checks.py` with `load_tests` hooks in four script-style modules; `tests/test_product_audit.py`
+  (21); `tests/test_phase32_room_echo.py` (56) with `tests/room_simulation.py`.
+
 ### Phase 31: Ollama Abort Measurement and Power-Aware Native HUD Telemetry (2026-12-05)
 
 - `models/llm.py`: the stream loop re-checks cancellation after each chunk is parsed and before its text,
@@ -3410,7 +3625,7 @@ Capabilities are imported into isolated module versions in the daemon. Each requ
 
 - `features/text_stats.py` → `text_stats`; scope `local`; Incognito allowed; source SHA-256 `1007d8e3b7b9547219cecfa2bd4bd5089cfde8cb1a82886f48cdaf7e570c5f81`.
 
-Last successful integration: 2026-12-04T20:12:02+00:00
+Last successful integration: 2026-12-05T01:21:56+00:00
 <!-- MAXIMUS_DYNAMIC_FEATURES_END -->
 
 ### Versioned capability imports, context-safe watcher and neutral persona (2026-10-07)
@@ -4287,7 +4502,21 @@ Phase 2 (SQLite memory):
 
 ## Next Immediate Step
 
-**After Phase 31 (December 5): Phase 32 is next** (room acoustic calibration and release tagging belong to it; details
+**After Phase 32 and the whole-product audit (December 5): close the three open checks, then tag v1.0.** The
+release candidate is pushed untagged. (1) Room echo calibration with the user present, in a quiet room on the
+MacBook Air speakers and microphone: **Maximus → Calibrate Room Echo…** or
+`.venv/bin/python -m voice.room_calibration run --save` (about two minutes; it is never started by launch, restart,
+a timer or a test). (2) On AC power, or battery without Low Power Mode: `tests/check_native_hud_cadence.py` with and
+without `--live-pack` (60 FPS in all five active stages), and the matched interruption pair
+`tests/check_native_barge_in.py --server owned --trials 8 --warmups 2`. (3) The 100 ms runner release stays open
+until a runner frees a cancelled slot sooner; the client side is at its floor. Baseline: 919 tests, 321.8 s on
+battery with Low Power Mode; swarm and backtest 48/48; installed assistant 42.6 MiB and web 62.1 MiB RSS 62 s
+after a restart with no model loaded, silent flags 1/0/0, socket mode 600, `/` and `/health` 200; real-model chat
+10/10 answered (cold first answer 41.6 s, warm first token p50 3.31 s, decode 6.08 tokens/s); graph retrieval idle
+1.65 ms p50, under a write flood 85 ms p95; barge-in runner release 439.7 / 450.4 ms (p50 / p95) after the trigger;
+saved counts **1 session, 0 messages, 1 fact** (2/126/1 through Phase 28; cause still unknown).
+
+**Earlier (after Phase 31, December 5): Phase 32 was next** (room acoustic calibration and release tagging belong to it; details
 come with its prompt; v1.0 is not tagged yet). Carry these open hardware items into it: native HUD acceptance on
 normal power (AC, or battery without Low Power Mode) on the Phase 31 code, 60 FPS in all five active stages with
 and without `--live-pack`; the matched interruption pair repeated on AC power; and a sub-100 ms runner release,
@@ -4555,6 +4784,15 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
+- 2026-12-05 — Phase 32 and whole-product audit (v1.0 release candidate, untagged). Explicit, foreground room echo
+  calibration (`voice/room_calibration.py`, `app/desktop_calibration.py`, the **Calibrate Room Echo…** menu item, fixed
+  `voice.echo.CRITERIA`, 56 simulation tests; no physical run yet). Audit repairs: local generation budgets (90 s to the
+  first token, 15 s stall, 150 s per generation, 240 s per turn, 300 s for chat and confirmation clients) with a
+  distinct timeout reply instead of "Ollama unreachable"; byte-accurate event trimming so confirmation receipts and
+  prompts are never lost; `open_target` refuses runnable files; the confirmation endpoint returns 503 and the HUD no
+  longer invites a duplicate; the graph writer restarts after a failed batch; retrieval caches queued-node embeddings
+  (flood p95 185 → 85 ms); count-only log lines for saved-chat deletion and retention; four script-style test modules
+  now run. 919 tests; signed install, self-test, calibration preflight and silent restart verified; saved counts 1/0/1.
 - 2026-12-05 — Phase 31: Ollama abort measurement and power-aware native HUD telemetry. `models/llm.py` drops a
   chunk parsed after its request was cancelled before it reaches `on_text`, the reply or a tool call, turns a chunk cut
   by the cancel's own shutdown into `GenerationCancelled`, never delivers a completion that races a cancel, and bounds

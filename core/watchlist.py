@@ -864,7 +864,7 @@ def _session_exists(session_id):
 
 def _default_writer():
     from memory.graph_context import context_manager
-    return context_manager().writer
+    return context_manager().live_writer()
 
 
 def _foreground_busy():

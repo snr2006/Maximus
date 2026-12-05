@@ -21,13 +21,25 @@ from models.local_config import configured_model
 from models.runtime import ToolCallStream, inspect_ollama_runtime, runtime_snapshot, select_model, uses_hermes_template
 from core.hardware import MEMORY_BUDGET
 from utils.tools import AVAILABLE_TOOLS
-from utils.network import HTTP_TIMEOUT, open_url, run_http, request_expired
+from utils.network import HTTP_TIMEOUT, BudgetExceeded, open_url, run_http, request_expired
 
 
 OLLAMA_URL = "http://127.0.0.1:11434/api/chat"
 MODEL = configured_model()
+# One local generation is bounded three ways. REQUEST_TIMEOUT (15 s) is the longest silence allowed once the reply is
+# streaming; FIRST_TOKEN_TIMEOUT covers loading the model and evaluating a ~3.6k-token prompt before anything
+# streams; GENERATION_TIMEOUT caps the whole call. A fixed 15-second total stopped any reply longer than ~90 tokens
+# on this Mac (about 6 tokens/s on battery) and reported it as an unreachable server.
 REQUEST_TIMEOUT = HTTP_TIMEOUT
+FIRST_TOKEN_TIMEOUT = 90.0
+GENERATION_TIMEOUT = 150.0
 UNLOAD_TIMEOUT = HTTP_TIMEOUT
+# A caller that owns a whole turn (several tool rounds) sets one monotonic deadline for all of its generations.
+GENERATION_DEADLINE = contextvars.ContextVar("maximus_generation_deadline", default=None)
+GENERATION_TIMEOUT_REPLY = (
+    "The local model did not finish this reply within its time limit, so I stopped it. "
+    "Ask for a shorter answer, or try again in a moment."
+)
 # Keep the context allocation consistent across tool routing and the final answer.
 GENERATION_OPTIONS = {"num_ctx": 4096, "temperature": 0.1}
 # Loopback inference must never inherit a changed Wi-Fi/Ethernet proxy setting.
@@ -74,7 +86,7 @@ _revive_retry_at = 0.0
 
 
 def _local_urlopen(request, timeout):
-    return open_url(LOCAL_HTTP_OPENER.open, request, timeout)
+    return open_url(LOCAL_HTTP_OPENER.open, request, timeout, ceiling=GENERATION_TIMEOUT)
 
 
 def _http_error_detail(error) -> str:
@@ -233,6 +245,10 @@ _requests = {}
 
 class OllamaError(RuntimeError):
     pass
+
+
+class GenerationTimeout(OllamaError):
+    """The server was reachable, but the reply did not finish (or went silent) within its time budget."""
 
 
 class GenerationCancelled(RuntimeError):
@@ -433,7 +449,7 @@ def _open_chat(request):
     if generation_cancelled(epoch):
         raise GenerationCancelled("generation cancelled by deactivation")
     try:
-        return _local_urlopen(request, timeout=REQUEST_TIMEOUT)
+        return _local_urlopen(request, timeout=FIRST_TOKEN_TIMEOUT)
     except urllib.error.HTTPError:
         raise  # Model/API errors must not launch another server.
     except (urllib.error.URLError, OSError) as error:
@@ -447,7 +463,7 @@ def _open_chat(request):
     if flag.wait(REVIVE_WAIT_SECONDS) or generation_cancelled(epoch):
         raise GenerationCancelled("generation cancelled during Ollama recovery")
     try:
-        return _local_urlopen(request, timeout=REQUEST_TIMEOUT)
+        return _local_urlopen(request, timeout=FIRST_TOKEN_TIMEOUT)
     except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
         if isinstance(error, urllib.error.HTTPError):
             error.close()
@@ -523,12 +539,19 @@ def query_ollama(
                         return _query_ollama(messages, tools, on_text, state.epoch)
                 except InterruptedError as error:
                     raise GenerationCancelled("generation cancelled while waiting for admission") from error
-            reply = run_http(generate, REQUEST_TIMEOUT if timeout is None else min(REQUEST_TIMEOUT, max(.01, timeout)))
+            limit = GENERATION_TIMEOUT if timeout is None else min(GENERATION_TIMEOUT, max(.01, timeout))
+            if (turn_deadline := GENERATION_DEADLINE.get()) is not None:
+                if turn_deadline - time.monotonic() <= 0:
+                    raise BudgetExceeded("the turn's generation budget is spent")
+                limit = min(limit, turn_deadline - time.monotonic())
+            reply = run_http(generate, limit, ceiling=GENERATION_TIMEOUT)
             # Completion can race a cancel. Once the cancel is visible here, the caller never
             # receives the superseded reply or its tool calls.
             if generation_cancelled(state.epoch):
                 raise GenerationCancelled("generation cancelled before delivery")
             return reply
+    except BudgetExceeded as error:
+        raise GenerationTimeout(str(error)) from error
     except (TimeoutError, MemoryError) as error:
         raise OllamaError(str(error)) from error
 
@@ -600,6 +623,7 @@ def _stream_ollama(messages, tools, on_text, state):
                 _active_chat_response = response
             if generation_cancelled(epoch):
                 raise GenerationCancelled("generation cancelled")
+            streaming = False
             for line in response:
                 if generation_cancelled(epoch) or request_expired():
                     raise GenerationCancelled("generation cancelled by deactivation")
@@ -607,6 +631,13 @@ def _stream_ollama(messages, tools, on_text, state):
                 line = line.strip()
                 if not line:
                     continue
+                if not streaming and connected_socket is not None:
+                    # Prompt evaluation is over: from here a silence longer than REQUEST_TIMEOUT is a stall.
+                    streaming = True
+                    try:
+                        connected_socket.settimeout(REQUEST_TIMEOUT)
+                    except OSError:
+                        pass
 
                 try:
                     chunk = json.loads(line)
@@ -653,6 +684,8 @@ def _stream_ollama(messages, tools, on_text, state):
     except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
         if generation_cancelled(epoch):
             raise GenerationCancelled("generation cancelled") from e
+        if isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError):
+            raise GenerationTimeout(f"the local model went silent ({e})") from e
         raise OllamaError(f"could not reach Ollama at {OLLAMA_URL} ({e})") from e
     finally:
         with _chat_lock:

@@ -104,6 +104,11 @@ class AsyncGraphWriter:
             if stopping:
                 return
 
+    @property
+    def failed(self):
+        """True once a batch has failed. The batch was rolled back whole; this writer then refuses new work."""
+        return self._error is not None
+
     def flush(self, timeout=5.):
         deadline = time.monotonic() + timeout
         with self.queue.all_tasks_done:

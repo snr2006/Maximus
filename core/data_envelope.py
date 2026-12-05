@@ -102,7 +102,7 @@ class MaximusDataEnvelope:
         dataset_id = digest([self.session_id, self.structured_data])
         for index, row in enumerate(self.structured_data):
             identity = 'observation:' + digest([dataset_id, index])[:32]
-            manager.writer.upsert_node(identity, {'scope': 'swarm', **row},
+            manager.live_writer().upsert_node(identity, {'scope': 'swarm', **row},
                 observed_at=row['timestamp'], available_at=max(row['available_at'], self.received_at))
 
     def snapshot(self, budget=2400):

@@ -728,10 +728,14 @@ def execute_tool_call(tool_name: str, arguments: dict[str, Any] | str) -> str:
             return json.dumps(result, allow_nan=False)
         return result
     except ConfirmationRequiredError as error:
-        from core.events import emit
+        from core.events import emit, fit_text
         value = dict(status='pending_confirmation', tool_name=error.tool_name,
                      confirmation_token=error.token, summary=error.summary)
-        emit(DISPATCH_OWNER.get(), 'confirm_action', **value)
+        try:
+            # The panel needs the token; a long non-ASCII summary is shortened to fit the event budget.
+            emit(DISPATCH_OWNER.get(), 'confirm_action', **{**value, 'summary': fit_text(error.summary, 1800)})
+        except ValueError:
+            pass  # The pending action is still reported to the caller and can be confirmed by text.
         return json.dumps(value)
     except (DispatchValidationError, ValueError, RecursionError) as error:
         return json.dumps({'status': 'error', 'error': {'code': 'validation_error', 'message': str(error)}})

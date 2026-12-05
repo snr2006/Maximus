@@ -56,14 +56,27 @@
     cancel.onclick = clear;
     button.onclick = async () => {
       if (id !== session) return;
-      button.disabled = true;
+      button.disabled = true; text.textContent = 'Running the confirmed action…';
       try {
         const response = await fetch(`/api/sessions/${encodeURIComponent(id)}/confirm`, {
           method: 'POST', headers: {'X-Maximus-Token': token, 'Content-Type': 'application/json'},
           body: JSON.stringify({confirmation_token: event.confirmation_token})});
-        const result = await response.json();
-        if (id === session) { text.textContent = String(result.result || result.error || 'Action completed.'); button.remove(); }
-      } catch (_) { if (id === session) text.textContent = 'Unable to confirm. Request the action again.'; }
+        let result = {};
+        try { result = await response.json(); } catch (_) { result = {}; }
+        if (id !== session) return;
+        button.remove();
+        if (!response.ok) {
+          // The daemon may have started the action before the reply was lost, so never invite a blind retry.
+          text.textContent = (typeof result.detail === 'string' ? result.detail : 'Maximus could not confirm the action.')
+            + ' Check whether it happened before asking again.';
+          return;
+        }
+        let receipt = result.result;
+        try { const parsed = JSON.parse(receipt); if (parsed && parsed.status === 'error') receipt = parsed.error?.message || 'The action failed.'; } catch (_) {}
+        text.textContent = String(receipt || result.error || 'Action completed.');
+      } catch (_) {
+        if (id === session) { button.remove(); text.textContent = 'The confirmation may not have reached Maximus. Check whether the action happened before asking again.'; }
+      }
     };
     panel.append(text, button, cancel); document.querySelector('.composer-area')?.prepend(panel);
   }

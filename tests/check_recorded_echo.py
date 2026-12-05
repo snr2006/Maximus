@@ -1,4 +1,7 @@
-"""Silent offline replay of paired ICASSP 2022 reference/microphone WAV recordings."""
+"""Echo checks: silent offline replay of paired ICASSP 2022 reference/microphone WAV
+recordings, a silent native comparison (--native), and the explicit live room
+calibration (--room), which speaks, plays sentences and listens on this Mac's current
+audio route only when that flag is given."""
 from array import array
 import argparse
 import json
@@ -107,10 +110,20 @@ if __name__ == '__main__':
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument('recordings', type=Path, nargs='?')
     source.add_argument('--native', action='store_true', help='Compare two silent native syntheses on this Mac')
+    source.add_argument('--room', action='store_true',
+                        help='Run the explicit live room calibration now (plays sound and records in RAM)')
     parser.add_argument('--limit', type=int, default=8, help='Maximum number of paired recordings per class')
+    parser.add_argument('--save', action='store_true', help='With --room: keep the calibration if it passes')
+    parser.add_argument('--output', type=Path, help='With --room: write the JSON report (no audio) here')
     args = parser.parse_args()
     if args.limit < 1:
         parser.error('--limit must be positive')
+    if (args.save or args.output) and not args.room:
+        parser.error('--save and --output apply only to --room')
+    if args.room:
+        from voice.room_calibration import main as room_main
+        sys.exit(room_main(['run', *(['--save'] if args.save else []),
+                            *(['--output', str(args.output)] if args.output else [])]))
     with tempfile.TemporaryDirectory(dir=ROOT/'build') as tmp:
         rows = [native_reference(Path(tmp))] if args.native else compare(args.recordings, Path(tmp), args.limit)
         for row in rows:

@@ -303,8 +303,15 @@ class LoopbackCancellationTests(unittest.TestCase):
                 with llm._chat_lock:
                     sockets = [value[2] for value in llm._chat_sockets.values() if value[1] == request_id]
                 self.assertEqual(timeouts, [llm.CONNECT_TIMEOUT])
+                # Before anything streams the read may wait for model load and prompt evaluation ...
+                self.assertEqual({item.gettimeout() for item in sockets}, {llm.FIRST_TOKEN_TIMEOUT})
+                conn.sendall(HEADERS + chunk('o'))
+                deadline = time.monotonic() + 2
+                while {item.gettimeout() for item in sockets} != {llm.REQUEST_TIMEOUT} and time.monotonic() < deadline:
+                    time.sleep(.005)
+                # ... and once it streams, a silence longer than the 15-second request timeout is a stall.
                 self.assertEqual({item.gettimeout() for item in sockets}, {llm.REQUEST_TIMEOUT})
-                conn.sendall(HEADERS + chunk('ok', done=True))
+                conn.sendall(chunk('k', done=True))
                 self.assertEqual(future.result(2)['content'], 'ok')
         self.assert_clean(request_id)
 

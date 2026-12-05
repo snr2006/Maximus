@@ -87,6 +87,9 @@ metadata = {
     "CFBundleShortVersionString": "1.2.2",
     "CFBundleVersion": "20261020.1",
     "NSHighResolutionCapable": True,
+    # Asked only when a person starts "Calibrate Room Echo…"; the window never records.
+    "NSMicrophoneUsageDescription": "Maximus uses the microphone only during a room echo calibration "
+                                    "that you start from its menu.",
 }
 source = source.replace(anchor, anchor + f"    info_plist={metadata!r},\n")
 compile(source, str(spec), "exec")

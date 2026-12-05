@@ -15,6 +15,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from app.desktop_calibration import EchoCalibrationLauncher
 from app.desktop_services import DesktopServices
 from app.desktop_hotkey import DesktopController
 from app.desktop_instance import DesktopInstance
@@ -145,10 +146,20 @@ class DesktopServer:
 
 
 class DesktopLinks:
-    """The only native bridge: open explicitly clicked HTTP links in Chrome."""
+    """The only native bridge: explicit links in Chrome and the explicit echo calibration."""
 
     def __init__(self):
         self._controller = None
+        self._calibration = None
+
+    def start_echo_calibration(self, incognito=False) -> bool:
+        """Start only from the person's own menu choice; Incognito never stores a result."""
+        if self._calibration is None or not isinstance(incognito, bool):
+            return False
+        return self._calibration.start(incognito=incognito)
+
+    def cancel_echo_calibration(self) -> bool:
+        return self._calibration is not None and self._calibration.cancel()
 
     def hide_window(self) -> None:
         if self._controller is not None:
@@ -212,6 +223,55 @@ OVERLAY_CHROME = """
 })();
 """
 
+# The calibration banner reads the page's own Incognito switch, so an Incognito
+# window never stores a calibration. Styles use CSSOM (allowed by the page's CSP).
+CALIBRATION_CHROME = """
+(() => {
+  if (window.maximusEchoCalibration) return;
+  let box = null, text = null, action = null, hideTimer = null;
+  const ensure = () => {
+    if (box && document.body.contains(box)) return;
+    box = document.createElement('div');
+    box.id = 'desktop-echo-calibration';
+    box.setAttribute('role', 'status');
+    box.setAttribute('aria-live', 'polite');
+    Object.assign(box.style, {position: 'fixed', left: '50%', bottom: '24px', transform: 'translateX(-50%)',
+      maxWidth: '560px', padding: '12px 16px', borderRadius: '10px', background: 'rgba(8,12,16,0.94)',
+      color: '#d6eeee', border: '1px solid rgba(120,220,220,0.35)', font: '14px system-ui',
+      zIndex: '2147483647', display: 'flex', gap: '12px', alignItems: 'center'});
+    text = document.createElement('span');
+    action = document.createElement('button');
+    action.type = 'button';
+    action.className = 'icon-button';
+    action.addEventListener('click', () => {
+      if (action.dataset.mode === 'close') { box.hidden = true; return; }
+      window.pywebview.api.cancel_echo_calibration();
+    });
+    box.append(text, action);
+    document.body.appendChild(box);
+  };
+  window.maximusEchoCalibration = {
+    request() {
+      const toggle = document.getElementById('incognito-toggle');
+      window.pywebview.api.start_echo_calibration(Boolean(toggle && toggle.checked));
+    },
+    update(state) {
+      if (!state || state.event === 'trial') return;
+      ensure();
+      clearTimeout(hideTimer);
+      box.hidden = false;
+      const count = state.trial && state.of ? ` (${state.trial}/${state.of})` : '';
+      text.textContent = (state.message || '') + count;
+      const done = state.event === 'result';
+      action.dataset.mode = done ? 'close' : 'cancel';
+      action.textContent = done ? 'Close' : 'Cancel';
+      if (done) hideTimer = setTimeout(() => { box.hidden = true; }, 20000);
+    }
+  };
+})();
+"""
+CALIBRATION_REQUEST = "window.maximusEchoCalibration && window.maximusEchoCalibration.request()"
+
 STARTUP_HTML = """<!doctype html><html><body style="background:#080C10;color:#d6eeee;
 font:16px system-ui;padding:32px">Starting Maximus…</body></html>"""
 
@@ -244,8 +304,12 @@ def _run_desktop(port, instance):
     window = None
     ready = threading.Event()
 
+    calibration = None
+
     def cleanup():
         instance.stop()
+        if calibration is not None:
+            calibration.cancel()
         backend.stop(timeout=0)
         if controller is not None:
             controller.quitting = True
@@ -262,6 +326,12 @@ def _run_desktop(port, instance):
         webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = False
         webview.settings["ALLOW_DOWNLOADS"] = False
         links = DesktopLinks()
+        def show_calibration(event):
+            if window is not None and ready.is_set() and not shutdown.stopping:
+                window.run_js("window.maximusEchoCalibration && window.maximusEchoCalibration.update("
+                              + json.dumps(event) + ")")
+        calibration = EchoCalibrationLauncher(root, show_calibration)
+        links._calibration = calibration
         window = webview.create_window("Maximus", html=STARTUP_HTML, width=1000, height=800,
                                        frameless=False, on_top=False, easy_drag=False,
                                        text_select=True, zoomable=False,
@@ -313,13 +383,22 @@ def _run_desktop(port, instance):
                         return
                     window.run_js(CHROME_LINKS)
                     window.run_js(OVERLAY_CHROME)
+                    window.run_js(CALIBRATION_CHROME)
                     controller.focus_if_active()
                 except Exception:
                     LOG.warning("Desktop page changed before native controls were attached")
             threading.Thread(target=inject, name="maximus-desktop-links", daemon=True).start()
         window.events.loaded += loaded
+        def request_calibration(*_):
+            # The page supplies its Incognito state; the child starts only after this click.
+            if ready.is_set() and not shutdown.stopping:
+                controller.show()
+                window.run_js(CALIBRATION_REQUEST)
+
         from webview.menu import Menu, MenuAction
         native_menu = [Menu("__app__", [MenuAction("Show Maximus", controller.show),
+                       MenuAction("Calibrate Room Echo…", request_calibration),
+                       MenuAction("Cancel Echo Calibration", lambda *_: calibration.cancel()),
                        MenuAction("Restart Daemon", controller.restart_daemon),
                        MenuAction("Quit Completely", controller.quit_completely)])]
         if shutdown.stopping:
@@ -365,16 +444,27 @@ def self_test() -> dict:
             "host": HOST, "socket": str(SOCKET_PATH),
             "silent": os.environ["MAXIMUS_SILENT"], "tts": os.environ["MAXIMUS_TTS"],
             "menu_bar": False, "native_controls": True, "hotkey": "Cmd + Option + M",
-            "close_action": "hide", "on_top": False, "single_instance": True}
+            "close_action": "hide", "on_top": False, "single_instance": True,
+            "echo_calibration": {"action": "Calibrate Room Echo…", "records_at_launch": False,
+                                 "interpreter_present": EchoCalibrationLauncher(root, None).python.is_file()}}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="IPv4 loopback UI port (default: 8001)")
     parser.add_argument("--self-test", action="store_true", help="Check dependencies/assets without opening a window")
+    parser.add_argument("--calibration-preflight", action="store_true",
+                        help="Check the room echo calibration action's child without recording")
     args = parser.parse_args()
     if args.self_test:
         print(json.dumps(self_test()))
+    elif args.calibration_preflight:
+        root = configure_runtime()
+        report = EchoCalibrationLauncher(root, None).preflight()
+        report["parent_environment_after"] = {name: os.environ.get(name)
+                                              for name in ("MAXIMUS_SILENT", "MAXIMUS_TTS", "MAXIMUS_DUCK")}
+        print(json.dumps(report))
+        sys.exit(0 if report.get("status") == "ok" else 1)
     else:
         run_desktop(args.port)
 

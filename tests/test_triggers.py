@@ -219,5 +219,11 @@ def main() -> int:
     return 1 if failures else 0
 
 
+def load_tests(loader, tests, pattern):
+    """Also run these script checks under `unittest discover` (see tests/script_checks.py)."""
+    from tests.script_checks import suite
+    return suite(main, __name__)
+
+
 if __name__ == "__main__":
     sys.exit(main())

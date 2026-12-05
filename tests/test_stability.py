@@ -253,15 +253,20 @@ class DeadlineTests(unittest.TestCase):
             return io.BytesIO(b'{"message":{"content":"late"},"done":true}\n')
         fragments = []
         try:
-            with patch.object(llm, 'REQUEST_TIMEOUT', 0.05), patch.object(llm, '_local_urlopen', side_effect=opening):
-                with self.assertRaises(llm.OllamaError):
+            # The whole call is bounded by GENERATION_TIMEOUT (it was REQUEST_TIMEOUT before the December 2026 audit).
+            with patch.object(llm, 'GENERATION_TIMEOUT', 0.05), patch.object(llm, '_local_urlopen', side_effect=opening):
+                started = time.monotonic()
+                with self.assertRaises(llm.GenerationTimeout):
                     llm.query_ollama([], on_text=fragments.append)
+                self.assertLess(time.monotonic() - started, 0.5)
         finally:
             release.set()
             llm._generation_idle.wait(1)
         self.assertEqual(fragments, [])
+        # Silence while streaming stays at 15 s; loading + prompt evaluation and the whole call have their own caps.
         self.assertEqual(llm.REQUEST_TIMEOUT, 15)
         self.assertEqual(llm.UNLOAD_TIMEOUT, 15)
+        self.assertEqual((llm.FIRST_TOKEN_TIMEOUT, llm.GENERATION_TIMEOUT), (90, 150))
 
     def test_busy_http_requests_and_deletions_do_not_wait_or_run_tools(self):
         with web_ui.CHAT_LOCK, patch.object(web_ui, 'send_session_command') as send, \

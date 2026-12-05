@@ -597,7 +597,12 @@ def start_voice() -> None:
     from core.events import emit
     from core.pipeline import ACTIVE as strategic_active
     from utils.memory import ensure_default_session
+    from voice.echo import current_route, load_calibration
     voice_session = ensure_default_session()
+    # Read-only: a room calibration is created only by the explicit calibration action.
+    calibration, calibration_state = load_calibration(current_route())
+    print(f"[voice] Room echo calibration: {calibration_state}"
+          + ("" if calibration else " (defaults in use)"), flush=True)
     _voice_listener = VoiceListener(
         on_activate=on_activate,
         on_deactivate=on_deactivate,
@@ -611,7 +616,7 @@ def start_voice() -> None:
         echo_guard_active=tts.echo_guard_active,
         on_interrupt=interrupt_speech,
         on_barge_in=trigger_barge_in,
-        playback_reference=tts.enable_playback_reference(),
+        playback_reference=tts.enable_playback_reference(calibration, route_probe=current_route),
         is_generating=lambda: is_generating() or strategic_active.is_set(),
         on_activity=lambda state,energy: emit(voice_session, 'voice_energy', stage=state, energy=round(energy,2)),
         on_mute=on_mute,

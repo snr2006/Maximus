@@ -14,7 +14,7 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from utils.ipc import SOCKET_PATH, exchange, send_session_command
-from utils.ipc import select_pack, PACK_TIMEOUT
+from utils.ipc import select_pack, PACK_TIMEOUT, CHAT_RESPONSE_TIMEOUT
 
 
 
@@ -26,7 +26,8 @@ def send(command: str, session_id: str | None = None) -> str:
         raise RuntimeError("Text command is too large.")
     if select_pack(command):
         return exchange(encoded, SOCKET_PATH, response_timeout=PACK_TIMEOUT+60).decode("utf-8", errors="replace")
-    return exchange(encoded, SOCKET_PATH).decode("utf-8", errors="replace")
+    # A plain line is a whole chat turn, so it waits as long as a session turn does (see CHAT_RESPONSE_TIMEOUT).
+    return exchange(encoded, SOCKET_PATH, response_timeout=CHAT_RESPONSE_TIMEOUT).decode("utf-8", errors="replace")
 
 
 def main() -> int:

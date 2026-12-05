@@ -585,10 +585,15 @@ class Speaker:
 _speaker = Speaker()
 
 
-def enable_playback_reference():
+def enable_playback_reference(calibration=None, route_probe=None):
+    """Render each clause's waveform in RAM for echo rejection (explicit voice mode only).
+
+    ``calibration`` is an optional validated room calibration (voice.echo); each clause
+    applies it only while ``route_probe`` still reports the route it was measured on.
+    """
     if os.environ.get('MAXIMUS_SILENT') != '1' and _speaker._reference_renderer is None:
         from voice.echo import ReferenceRenderer
-        _speaker._reference_renderer = ReferenceRenderer()
+        _speaker._reference_renderer = ReferenceRenderer(calibration, route_probe=route_probe)
     return _speaker.playback_reference
 
 

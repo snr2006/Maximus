@@ -296,7 +296,9 @@ class DesktopWindowTests(unittest.TestCase):
         bridge = kwargs["js_api"]
         self.assertFalse(hasattr(bridge, "controller"))
         self.assertEqual({name for name in dir(bridge) if not name.startswith('_')},
-                         {"open_external", "hide_window"})
+                         {"open_external", "hide_window", "start_echo_calibration", "cancel_echo_calibration"})
+        self.assertIsNotNone(bridge._calibration)
+        self.assertFalse(bridge._calibration.running())
         self.assertFalse(fake_webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"])
         self.assertFalse(fake_webview.settings["ALLOW_DOWNLOADS"])
         start_kwargs = fake_webview.start.call_args.kwargs
@@ -304,9 +306,11 @@ class DesktopWindowTests(unittest.TestCase):
         self.assertEqual(start_kwargs["storage_path"], str(root / "data" / "desktop-profile"))
         self.assertEqual(start_kwargs["menu"][0].title, "__app__")
         self.assertEqual([item.title for item in start_kwargs["menu"][0].items],
-                         ["Show Maximus", "Restart Daemon", "Quit Completely"])
+                         ["Show Maximus", "Calibrate Room Echo…", "Cancel Echo Calibration",
+                          "Restart Daemon", "Quit Completely"])
         self.assertEqual(window.run_js.call_args_list, [unittest.mock.call(desktop.CHROME_LINKS),
-                         unittest.mock.call(desktop.OVERLAY_CHROME)])
+                         unittest.mock.call(desktop.OVERLAY_CHROME),
+                         unittest.mock.call(desktop.CALIBRATION_CHROME)])
         window.evaluate_js.assert_not_called()
         self.services_factory.return_value.ensure_running.assert_called_once()
         self.controller_factory.return_value.start.assert_called_once_with()

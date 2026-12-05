@@ -858,9 +858,28 @@ def search_web(query: str) -> str:
     return fetch_web_info("https://www.google.com/search?q=" + quote_plus(query))
 
 
+# Opening one of these runs code or installs something (Terminal runs .command/.tool/.terminal files and bare
+# executables; Installer, Java, System Settings and Automator take the others). An unconfirmed tool call may only
+# display a document, folder or application, so these are refused and left for the user to open in Finder.
+RUNNABLE_SUFFIXES = frozenset({
+    ".command", ".tool", ".terminal", ".sh", ".bash", ".zsh", ".csh", ".tcsh", ".ksh", ".jar",
+    ".pkg", ".mpkg", ".mobileconfig", ".prefpane", ".saver", ".workflow", ".fileloc", ".inetloc",
+})
+
+
+def _runnable_file(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    suffix = path.suffix.lower()
+    return suffix in RUNNABLE_SUFFIXES or (not suffix and os.access(path, os.X_OK))
+
+
 def _open_path(path: Path) -> str:
     """Open an existing file or folder without involving a shell."""
     suffix = path.suffix.lower()
+    if _runnable_file(path):
+        return (f"Error: '{path.name}' is a script, installer or other runnable file. Maximus does not run those; "
+                "open it yourself in Finder if you trust it.")
     if path.is_file() and suffix in (".webloc", ".url"):
         try:
             if suffix == ".webloc":

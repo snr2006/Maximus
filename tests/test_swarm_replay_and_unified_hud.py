@@ -256,7 +256,7 @@ class UnifiedWorkflowTests(unittest.TestCase):
             server.start()
             stack.callback(server.stop)
             exchange = ipc.exchange
-            stack.enter_context(patch.object(ipc, 'exchange', side_effect=lambda request: exchange(request, path)))
+            stack.enter_context(patch.object(ipc, 'exchange', side_effect=lambda request, **options: exchange(request, path, **options)))
             action = Mock(return_value='Mock appearance change completed.')
             stack.enter_context(patch.dict(tools.TOOL_FUNCTIONS, {'control_mac_system': action}))
             session = 'incognito-' + str(uuid4())

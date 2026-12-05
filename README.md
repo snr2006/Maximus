@@ -16,9 +16,14 @@ use a deep male local voice (Tom preferred, with installed-voice fallback) and t
 neutral core persona. New feature scripts load inside the daemon without resetting active LLM
 context; each successful integration immediately updates the project architecture record.
 
-## Current release — Maximus Core v1.0 Feature Complete
+## Current release — Maximus Core v1.0 release candidate (untagged)
 
-**Verified December 5, 2026.** All **837 tests passed**, including the Phase 26 held-out evaluation suite, the Phase 27 benchmark, report-API and reliability-drawer suites, the Phase 28 watchlist, briefing and HUD suites, the Phase 29 credibility-evolution and regime-diagnostics suites, the Phase 30 stress-comparison, report-export and test-isolation suites, and the Phase 31 cancellation-race, probe-attribution and HUD-telemetry suites. The signed native client
+**Verified December 5, 2026.** All **919 tests passed** (321.8 s), including the Phase 32 room-echo calibration
+suite and the whole-product audit's regression tests. v1.0 is not tagged yet: 33 of 36 acceptance checks have
+evidence, and the three open ones need hardware conditions rather than code: a room echo calibration with you
+present, a sustained native 60 FPS run on normal power, and a model runner that frees an interrupted request's slot
+within 100 ms (Ollama 0.35.0 takes about 0.44 s; playback and generation inside Maximus stop within 35 ms of your voice).
+See [Phase 32 and the whole-product audit](#phase-32-and-the-whole-product-audit). The signed native client
 is installed at `/Applications/Maximus.app`. The assistant and web LaunchAgents
 run silently, and local Ollama serves `qwen2.5:14b`. At the December 3 release check the
 browser HUD returned all 12 assets and passed dark and light layout checks at three viewport sizes.
@@ -405,8 +410,11 @@ The native window opens a short startup screen while daemon workers restore serv
 and check the local server. Network/LLM calls, link launches and bridge JavaScript run
 off the Cocoa thread. HTTP calls have a **15-second total budget** (including slow
 headers/bodies; existing shorter checks stay shorter), and IPC request/response reads
-have **15-second total deadlines**, replacing the old 20-minute response wait. A long
-request can time out before its tool finishes; it is never automatically replayed.
+have **15-second total deadlines**, replacing the old 20-minute response wait. Local
+model generation is the exception: it may take 90 seconds to its first token, 15 seconds
+between tokens, 150 seconds per generation and 240 seconds per turn, so a chat turn or a
+confirmed action waits up to **300 seconds** for its reply. A long request can time out
+before its tool finishes; it is never automatically replayed.
 Concurrent chat/deletion attempts report busy instead of queuing behind a lock; the
 IPC server caps accepted clients at 16. Existing Unix JSON/plain-text formats and
 `/tmp/maximus.sock` stay unchanged—no migration to `/tmp/maximus_ipc.sock`. Startup
@@ -705,8 +713,8 @@ of SQLite free pages or historical backups.
 
 The Unix transport retains `/tmp/maximus.sock`; there is no active
 `/tmp/maximus_ipc.sock` transport or new alias. Session and terminal clients share a
-15-second connect/send/read budget, validate replies, and never retry uncertain
-actions. Server reads and sends have bounded timeouts. Failed thread startup releases
+15-second connect/send/read budget (a chat turn or confirmation waits up to 300 seconds
+for its reply), validate replies, and never retry uncertain actions. Server reads and sends have bounded timeouts. Failed thread startup releases
 the socket, connection slot and listener lock. Existing user-only permissions and
 inode-safe cleanup remain in place.
 
@@ -725,7 +733,8 @@ tools have a 60-second outer budget; app installation retains its existing provi
 timeouts within a 2,760-second outer budget. A timed-out Python tool cannot be forcibly
 stopped safely: its execution slot stays reserved until it returns, and further tool
 actions in that turn are suppressed. The reply says the earlier action may still
-complete. The 15-second client transport deadline remains independent.
+complete. The client transport deadline (15 seconds, or 300 seconds for a chat turn)
+remains independent.
 
 Owned child processes have a daemon reaper, and private process groups remain tracked
 when a launcher exits before its helpers. Shutdown signals those groups and reaps
@@ -1294,7 +1303,9 @@ python3 -m tests.test_triggers
 
 ### Interrupting a reply
 
-`query_ollama` retains streaming and its 15-second network deadline. Cancellation now
+`query_ollama` streams with bounded waits: 90 seconds to the first token, at most 15 seconds
+of silence once the reply streams, 150 seconds per generation and 240 seconds per turn; a
+timeout gets its own reply instead of "Ollama is unreachable". Cancellation now
 uses an epoch as well as the flag: clearing the flag for a new turn cannot revive an
 old stream or speech buffer. The barge-in path calls `request_cancellation(wait_seconds=0)`,
 shuts down the active response socket to wake a blocked read, and immediately signals
@@ -1432,7 +1443,8 @@ MAXIMUS_DUCK=1 python3 -m app.main --voice     # opt in to Spotify/Music pause o
 The microphone hears the speakers. `tts.currently_speaking()` exposes the exact string
 `say` is reading, and `is_echo()` matches transcripts against it first (containment,
 window similarity, word overlap) before any trigger check. A pickup of the current line
-is dropped even if it happens to look like "shut down maximus".
+is dropped even if it happens to look like "shut down maximus". To tune echo rejection for
+your room and speakers, run the explicit [room echo calibration](#calibrating-room-echo).
 
 Whisper also hallucinates freely from speaker audio (`GIF stitch strokes Silence` was a
 real field transcript). Those lines share almost no words with the source, so a
@@ -2946,6 +2958,122 @@ verdicts, and `tests/check_hud_cadence.js`, which runs the shipped HUD loop agai
 120 Hz displays. All of them use loopback servers, fake clocks, temporary stores and a fake `pmset` reader; none runs
 `osascript` or touches a real store.
 
+## Phase 32 and the whole-product audit
+
+Phase 32 adds an explicit room echo calibration. The whole-product audit that followed traced every
+feature from the desktop app, HUD, HTTP API, socket, CLI scripts and voice mode to its implementation,
+checked each through its caller, and repaired nine defects. The full audit record (coverage map,
+every repair with its root cause and regression test, matched before/after measurements) is in
+[docs/PROJECT_STATE.md](docs/PROJECT_STATE.md#phase-32-and-whole-product-audit--v10-release-candidate-untagged-december-5-2026).
+
+### Calibrating room echo
+
+Maximus listens while it speaks, so that you can interrupt it. On a laptop the
+microphone also hears Maximus's own voice from the speakers. Room echo calibration
+measures how loud and how late that echo is in your room and on your current
+speakers and microphone, and tunes the echo filter for them. Nothing records until
+you start it, and it runs only while you watch.
+
+**Start it.** In the Maximus desktop app, open the **Maximus** menu and choose
+**Calibrate Room Echo…**. The first time, macOS asks whether Maximus may use the
+microphone; choose **Allow**. From a terminal in the project folder you can run the
+same thing:
+
+```bash
+.venv/bin/python -m voice.room_calibration run --save
+```
+
+It takes about two minutes and talks you through each part:
+
+1. Stay quiet for a few seconds while it measures the room.
+2. Stay quiet while it reads six short sentences.
+3. Each time it says "now", say **"stop Maximus"** (three times).
+4. It reads five longer sentences; interrupt each one by saying **"stop Maximus"**
+   while it is still talking.
+
+**Cancel it** at any time with **Cancel** on the banner in the window, **Cancel Echo
+Calibration** in the menu, or Control-C in the terminal. The microphone is released
+straight away and nothing changes.
+
+**Reading the result.** The banner (or the last line in the terminal) says one of:
+
+- *passed and was saved* — every check passed; the next explicit voice session uses
+  the tuned filter on this exact pair of speakers and microphone.
+- *did not pass* — at least one check failed; your previous setting (or the built-in
+  default) stays in place. The terminal report lists each check with its threshold
+  and what was measured.
+- *could not hear its own voice* — you are on headphones or the speaker is muted.
+  Echo calibration is not needed there; the defaults stay.
+- *delivered only silence* — the microphone is muted or not allowed for this app.
+- *clipping*, *route changed*, *cancelled*, *took too long* — nothing was changed;
+  fix the stated cause and try again.
+
+A calibration applies only to the speakers and microphone it was measured on. If
+you switch to headphones or another device, Maximus uses its defaults until you
+calibrate that route too. To check what is stored without recording anything:
+
+```bash
+.venv/bin/python -m voice.room_calibration status
+```
+
+**Privacy.** Audio stays in memory and is discarded when the calibration ends. No
+recording, speech or transcript is written anywhere. Only a handful of numbers are
+kept (noise floor, echo level and delay, and a safety margin), in
+`data/voice_calibration.json`, readable only by you. In an Incognito chat the
+calibration keeps nothing at all. It never reads or changes the macOS volume and
+never pauses your media, and the background services stay silent throughout.
+
+### What the audit changed
+
+- **Slow answers no longer fail.** On this Mac a 14B model decodes about 6 tokens per second, and half of
+  real chat replies used to stop at a 15-second limit with a message claiming Ollama was unreachable. Local
+  generation now gets 90 seconds to its first token, 15 seconds between tokens, 150 seconds per generation and
+  240 seconds per turn, and a timeout says so. The HUD, the socket session client, plain
+  `scripts/text_mode.py "question"` lines and confirmed actions wait up to 300 seconds for the reply.
+- **Confirmed actions always report what happened.** A receipt or confirmation prompt with emoji or
+  non-Latin text could exceed the event budget and be lost after the action had run. Text is now trimmed by
+  its encoded size. If the daemon is unreachable the HUD says the action may still finish and asks you to
+  check before asking again, instead of suggesting a repeat.
+- **`open_target` no longer runs programs.** Opening a `.command`, `.tool`, `.terminal`, shell script, `.jar`,
+  installer package, configuration profile or bare executable is refused with an explanation; documents,
+  folders, apps and websites open as before.
+- **Background memory recovers by itself.** A failed graph write no longer stops watchlist ingestion and swarm
+  evidence until a restart; the writer is replaced. Retrieval no longer slows down as the write queue fills
+  (85 ms p95 under a write flood, was 185 ms).
+- **Deleted chats leave a trace.** Deleting a saved chat, or the 30-day retention removing one, now writes a
+  count-only line to the daemon log (no titles, IDs or contents).
+
+### Measured on this Mac (battery, Low Power Mode, `qwen2.5:14b`)
+
+| Measurement | Before | After |
+|---|---|---|
+| Real chat prompts answered (10, cold start) | 5 | 10 |
+| Cold first answer (model load and a 3,574-token prompt) | failed at 15 s | 41.6 s |
+| Warm first token, p50 | 2.16 s | 3.31 s (longer history) |
+| Graph retrieval during a write flood, p95 | 185 ms | 85 ms |
+| Graph retrieval idle (2,000 nodes), p50 | 1.66 ms | 1.65 ms |
+| Barge-in: runner slot release after the trigger, p50 / p95 | 447 / 504 ms | 440 / 450 ms (unchanged path) |
+
+### Verification
+
+The full silent suite passed **919 tests in 321.8 seconds** (no skips), the swarm and backtest suites 48/48 and
+the HUD render audit passed. The signed app was rebuilt and installed, passed its strict signature check,
+`--self-test` and `--calibration-preflight`, and both login services restarted silent
+(`MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`) at 42.6 MiB and 62.1 MiB resident memory.
+
+```bash
+MAXIMUS_SILENT=1 MAXIMUS_TTS=0 MAXIMUS_DUCK=0 .venv/bin/python -m unittest discover -s tests -q
+```
+
+```bash
+.venv/bin/python -m unittest tests.test_product_audit tests.test_phase32_room_echo -q
+```
+
+Still open before v1.0 is tagged: the room calibration with you present, the native HUD's 60 FPS on normal
+power (`tests/check_native_hud_cadence.py`, with and without `--live-pack`, on AC power), and a runner release
+under 100 ms. The two saved-chat counts recorded before December 4 (2 sessions, 126 messages) still differ from
+today's (1 session, 0 messages); the cause is unknown and nothing was restored.
+
 ## End-to-end audit and local feed adapters
 
 `tests/test_e2e_full_audit.py` runs through unittest discovery. It needs macOS, the
@@ -2987,8 +3115,8 @@ and Fact Policy), Phase 18.5 (Deep System Stabilization & Error Patching), Phase
 Orchestrator Engine), Phase 21 (User-Space Sandboxed Agent Execution Mesh), Phase 22
 (on-demand feed ingestion and point-in-time local GraphRAG), Phase 23
 (Deterministic Backtesting & Replay Engine), Phase 24 (commercial core packaging), Phase 25 (adaptive resources, context compression
-and cinematic telemetry), Phase 26 (held-out evaluation and confidence calibration), Phase 27 (real-dataset benchmark CLI and HUD reliability drawer), Phase 28 (provenance-aware watchlists and threshold-triggered briefings), Phase 29 (leakage-safe credibility evolution and regime diagnostics), Phase 30 (multi-pack counterfactual stress testing and executive report export), Phase 31 (Ollama abort measurement and power-aware native HUD telemetry), and Phase 12 (log rotation) are implemented, along with network/socket recovery and RAM-only
-Incognito chats. **Maximus Core v1.0 is Feature Complete.** The default login
+and cinematic telemetry), Phase 26 (held-out evaluation and confidence calibration), Phase 27 (real-dataset benchmark CLI and HUD reliability drawer), Phase 28 (provenance-aware watchlists and threshold-triggered briefings), Phase 29 (leakage-safe credibility evolution and regime diagnostics), Phase 30 (multi-pack counterfactual stress testing and executive report export), Phase 31 (Ollama abort measurement and power-aware native HUD telemetry), Phase 32 (explicit room echo calibration) and the whole-product audit, and Phase 12 (log rotation) are implemented, along with network/socket recovery and RAM-only
+Incognito chats. **Maximus Core v1.0 is Feature Complete** (a release candidate, untagged, until the hardware checks below pass). The default login
 services are strictly silent. Phase 14 pacing regressions and the master-volume lock
 remain in place for optional voice runs. Configurable saved-session retention and separate
 durable-fact listing/deletion controls are complete. Remaining acceptance work includes
@@ -3011,7 +3139,8 @@ earn or lose a bounded reliability multiplier from outcomes you resolve explicit
 evidence accepted before the later decision's cutoff. Phase 30 compares the three packs under
 hypothetical shocks and exports the comparison; its runs are labelled hypothetical and are never
 evidence. Phase 31 measures barge-in cancellation event by event and adds native HUD
-cadence telemetry. Phase 32 is next. Running a real dataset
+cadence telemetry. Phase 32 adds an explicit room echo calibration, and the whole-product audit
+repaired nine defects; v1.0 is a release candidate until the three hardware checks pass. Running a real dataset
 needs your own CSV/JSON, and a real feed has not yet been watched.
 Background services remain silent; optional
 voice still requires an explicit voice-mode launch. Native microphone/progress timing

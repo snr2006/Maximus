@@ -151,11 +151,20 @@ class ConfirmationInput(BaseModel):
 
 @app.post('/api/sessions/{session_id}/confirm')
 def confirm_action(session_id: str, payload: ConfirmationInput):
-    from utils.ipc import exchange
+    from utils.ipc import CHAT_RESPONSE_TIMEOUT, exchange
+    if not 1 <= len(session_id) <= 128:
+        raise HTTPException(422, 'Invalid session')
     with chat_slot():
-        response = exchange(json.dumps({'operation': 'confirm_action', 'session_id': session_id,
-                                       'confirmation_token': payload.confirmation_token}).encode() + b'\n')
-        return json.loads(response)
+        try:
+            response = json.loads(exchange(json.dumps({'operation': 'confirm_action', 'session_id': session_id,
+                                                       'confirmation_token': payload.confirmation_token}).encode() + b'\n',
+                                         response_timeout=CHAT_RESPONSE_TIMEOUT))   # a confirmed install can take minutes
+        except (OSError, RuntimeError, ValueError) as error:
+            # Never retried: the daemon may already be running the confirmed action.
+            raise HTTPException(503, str(error) or 'Maximus is unavailable.') from error
+        if not isinstance(response, dict):
+            raise HTTPException(503, 'Maximus returned an invalid confirmation reply.')
+        return response
 
 
 @app.get('/api/sessions/{session_id}/events')
