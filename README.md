@@ -18,14 +18,25 @@ context; each successful integration immediately updates the project architectur
 
 ## Current release — Maximus Core v1.0 release candidate (untagged)
 
-**Verified December 5, 2026.** All **933 tests passed** (353.4 s), including the Phase 32 room-echo calibration
-suite and the whole-product audit's regression tests. v1.0 is not tagged yet: 33 of 36 acceptance checks have
-evidence. Of the three open ones, the room check has now run on this Mac: Maximus no longer interrupts itself, but
-it accepted "stop Maximus" over its own loud echo only 127 / 547 ms (p50 / p95) after you started speaking, against a
-97 ms limit. The detector has since been changed (see below) and passes in the simulator; one more room run with you
-will show whether it holds in this room. The other two need hardware: a sustained native 60 FPS run on normal
-power, and a model runner that frees an interrupted request's slot within 100 ms (Ollama 0.35.0 takes about 0.44 s;
-playback and generation inside Maximus stop within 35 ms of your voice).
+**Verified December 7, 2026.** All **944 tests passed** (235.5 s). The installed app at `/Applications/Maximus.app`
+was rebuilt, checked and used: questions are answered in the window and in the browser interface, the window hides
+and comes back from the Dock and the menu, **Quit Completely** stops the app and its background services, and
+reopening restores them. A defect found in the installed app is fixed: the window's own hide button, links in
+answers, **Calibrate Room Echo…** and the calibration banner's **Cancel** did nothing, because the page's security
+policy blocked the bridge they used. On normal power the native HUD now holds 60 FPS in all five active stages,
+with and without a live local model run.
+
+v1.0 is **not tagged**: two acceptance checks still fail as written. (1) Room echo: in the third room run Maximus's
+own echo never interrupted it in the echo-only sentences and it heard "stop Maximus" over its voice within 58 ms
+(p95), but in the live part it stopped reading twice before the person spoke; the calibration therefore saved nothing and voice
+mode keeps its default echo filter. The calibration now records which detector rule made each live decision, so
+the next run can name the cause. (2) Interruption: Maximus stops playback and generation within 32 ms of your voice,
+but Ollama 0.35.0 frees the interrupted request's slot 0.21 s later on AC power (0.44 s on battery with Low Power
+Mode), against a 100 ms requirement; closing that needs either a different local runner or a change to the
+requirement. **Cmd + Option + M** works only after you allow Maximus under System Settings → Privacy & Security →
+Accessibility and Input Monitoring; the Dock icon, the **Maximus** menu and the Desktop shortcut work without it.
+Voice mode is a separate Terminal session: choose **Maximus → Quit Completely** first (see [Run](#run)).
+Details: [v1.0 finish in docs/PROJECT_STATE.md](docs/PROJECT_STATE.md#v10-finish--installed-app-verification-desktop-bridge-repair-room-run-3-december-7-2026).
 See [Phase 32 and the whole-product audit](#phase-32-and-the-whole-product-audit). The signed native client
 is installed at `/Applications/Maximus.app`. The assistant and web LaunchAgents
 run silently, and local Ollama serves `qwen2.5:14b`. At the December 3 release check the
@@ -350,6 +361,12 @@ python3 -m app.main              # text mode (standard library only)
 .venv/bin/python -m app.main --voice   # voice mode
 ```
 
+Voice mode and the installed app's silent background service cannot run at the same time
+(both own the same daemon lock). With the app installed, choose **Maximus → Quit Completely**
+first, then start voice mode; otherwise it prints "Maximus daemon is already running." and
+exits. Press Control-C to end voice mode, then reopen Maximus from Applications or the Desktop
+shortcut to bring the app and its services back.
+
 Or start the silent daemon and web UI automatically at login — see
 [Auto-start (background daemon) mode](#auto-start-background-daemon-mode).
 
@@ -388,7 +405,7 @@ existing saved DB and Unix IPC; an already verified server can be reused.
 
 The red close control and header hide button **hide** the window. The WebKit page,
 active requests and private RAM context remain alive. Yellow minimizes; green uses
-the normal native window behavior. The window remains above other apps when shown.
+the normal native window behavior. It is an ordinary window: other apps can cover it.
 Click its Dock icon or use **Maximus → Show Maximus** to restore a hidden window.
 
 The native application menu contains **Show Maximus**, **Restart Daemon**, and
@@ -1534,6 +1551,8 @@ or the uninstall script to deliberately stop an installed job.
 
 For an explicit manual voice run, use `.venv/bin/python3 -m app.main --voice`; existing
 microphone permission requirements and voice behavior below apply to that optional mode.
+Stop the installed services first (**Maximus → Quit Completely**): voice mode refuses to start
+while the silent daemon holds its lock, and reopening the app afterwards restores the services.
 
 ## Auto-idle RAM optimizer
 

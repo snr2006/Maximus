@@ -120,6 +120,14 @@ UNITS = {
     'live_onset': 'after-the-fact acoustic estimate (voice.echo.near_end_onset), not a cue time: human reaction '
                   'time is never part of a latency; its error on the mixtures is onset_estimate_error_ms',
     'flush_ms': 'decision to the return of Speaker.stop() (say process group killed)',
+    'decision_after_playback_start_ms': 'first live decision of a double-talk trial minus the reference start '
+                                        '(the first spoken word); negative when it fell before the clause was '
+                                        'audible',
+    'replayed_decision_after_playback_start_ms': 'the same calibrated detector replayed after the trial over '
+                                                 'the frames up to that decision with the complete reference; '
+                                                 'equal to the live decision when the calibrated echo rules '
+                                                 'fired, null when only the live path (no anchored or rendered '
+                                                 'reference yet) did',
 }
 
 
@@ -361,7 +369,7 @@ class RoomCalibration:
         """
         from voice.vad import StreamingVAD
         trial = {'frames': [], 'ends': [], 'guards': [], 'reference': None, 'onsets': [], 'flush_ns': [],
-                 'playback_end_ns': None, 'guard_end_ns': None, 'truncated': False}
+                 'onset_anchored': [], 'playback_end_ns': None, 'guard_end_ns': None, 'truncated': False}
         self.trials.append(trial)
         for _ in range(LEAD_FRAMES):
             frame, end_ns = self._read()
@@ -386,6 +394,8 @@ class RoomCalibration:
                 onset = detector.feed(frame, playback=guarded, reference=current, end_ns=end_ns)
                 if onset is not None:
                     trial['onsets'].append((onset, end_ns))
+                    # Diagnostic only: was the echo reference anchored when the detector decided?
+                    trial['onset_anchored'].append(current is not None and current.start_ns is not None)
                     if stop_on_onset and speaking:
                         self.voice.stop()
                         trial['flush_ns'].append(self.clock_ns() - end_ns)
@@ -565,7 +575,8 @@ class RoomCalibration:
                                             post_frames=DOUBLE_TALK_POST_FRAMES)
                 row = {'index': index + 1, **classify_double_talk(trial, estimator, noise_rms),
                        'flush_ms': round(trial['flush_ns'][0] / 1e6, 3) if trial['flush_ns'] else None,
-                       'calibration_applied': bool(trial['reference'] is not None and trial['reference'].calibrated)}
+                       'calibration_applied': bool(trial['reference'] is not None and trial['reference'].calibrated),
+                       **diagnose_decision(trial, calibration, threshold, self.backends)}
                 if trial['reference'] is not None and not trial['reference'].calibrated:
                     row.update(outcome='unusable', reason='calibration_not_applied', latency_ms=None)
                 rows.append(row)
@@ -747,6 +758,34 @@ def classify_double_talk(trial, estimator, noise_rms):
     judged = echo.judge_onsets(onsets, estimate, tolerance_ms=echo.CRITERIA['onset_tolerance_ms'],
                                window_ms=echo.CRITERIA['detection_window_ms'])
     return {**base, **judged}
+
+
+def diagnose_decision(trial, calibration, threshold, backends=None):
+    """Which detector path made a live double-talk decision (numbers only, no audio).
+
+    The calibrated detector is replayed over the frames the live detector had seen up to its
+    first decision, with the trial's complete reference anchored at the first spoken word.
+    A replayed decision on the same frame means the calibrated echo rules themselves fired;
+    none means the live decision came from the path used before the reference was anchored
+    or rendered that far.
+    """
+    result = {'decision_after_playback_start_ms': None, 'reference_anchored_at_decision': None,
+              'replayed_decision_after_playback_start_ms': None}
+    reference, onsets = trial.get('reference'), trial.get('onsets')
+    if not onsets or reference is None or reference.start_ns is None:
+        return result
+    decision = onsets[0][1]
+    anchored = trial.get('onset_anchored') or [None]
+    result['decision_after_playback_start_ms'] = round((decision - reference.start_ns) / 1e6, 1)
+    result['reference_anchored_at_decision'] = anchored[0]
+    seen = [index for index, end in enumerate(trial['ends']) if end <= decision]
+    if seen and calibration is not None:
+        replayed, _ = echo.replay(trial, calibration, threshold=threshold, backends=backends,
+                                  mixed=trial['frames'][:seen[-1] + 1])
+        if replayed:
+            result['replayed_decision_after_playback_start_ms'] = round(
+                (replayed[0][1] - reference.start_ns) / 1e6, 1)
+    return result
 
 
 def summarize_double_talk(rows):

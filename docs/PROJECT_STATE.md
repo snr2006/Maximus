@@ -3,9 +3,171 @@
 > Project save state. Read this first at the start of every session; update it at the end
 > of every completed task (see `AGENTS.md` and `.cursor/rules/context-preservation.mdc`).
 
-**Last updated December 5, 2026 at 15:33:00 IST (UTC+05:30).**
+**Last updated December 7, 2026 at 23:55:00 IST (UTC+05:30).**
 
 ## Current Status
+
+### v1.0 finish — installed-app verification, desktop bridge repair, room run 3 (December 7, 2026)
+
+**Status: release candidate, not tagged.** The candidate is the commit that adds this section, on top of `021e86a`. Of the three acceptance checks that were open on December 5, one now passes with evidence on this candidate (native HUD 60 FPS at normal power, both with and without a live local 14B pack). Two still fail as written, so `v1.0` is not tagged: the physical double-talk part of the room check, and the 100 ms bound for the model runner to free an interrupted request. The installed app is usable; voice interruption is the limited feature.
+
+| Open check | Requirement as written | Evidence on this candidate | Status | What closes it |
+|---|---|---|---|---|
+| Voice: physical acoustic acceptance | Echo of Maximus's own voice never interrupts it; "stop Maximus" over its speech does, on the real microphone and speakers | Room run 3 (below): echo rejection and every mixture pass (9/9, p95 57.65 ms against 97 ms); live double-talk 3 of 5 detected (28–41 ms), **2 false interruptions** | FAIL (double-talk detection 60 % against ≥ 80 %, false interruptions 2 against 0) | Room run 4 with the new per-decision diagnostics; a detector change only if they name the rule that fired |
+| Voice: barge-in aborts generation within 100 ms | Measured from speech onset | AC power, Low Power Mode off, 23:46 IST; `tests/check_native_barge_in.py --server owned --trials 8 --warmups 2` (owned Ollama 0.35.0 on 11435, `qwen2.5:14b` warm, 8 of 8 trials, no errors). p50 / p95 from the voice onset: trigger 30.05 / 30.07 ms, playback flush 30.20 / 30.44, `say` exit 30.79 / 31.95, client socket shutdown 30.13 / 30.32, generation terminated 30.76 / 31.32 (direct); Ollama handler exit 31.43 / 31.90 (log); **runner slot release 205.09 / 220.93 ms** (log, 8 of 8 attributed, none ambiguous); follow-up first token 204.37 / 220.45 (proxy). On battery with Low Power Mode (Phase 31) the release was 439.7 / 450.4 ms | Everything inside Maximus PASS (≤ 32 ms); runner release FAIL as written | A decision by the owner: either a local runner that frees a cancelled slot within 100 ms (a backend migration away from Ollama 0.35.0), or a requirement that measures the abort on Maximus's side and records the runner's release separately. `ollama serve --help` lists no option for cancellation; `OLLAMA_NUM_PARALLEL` only adds another lane, which the requirement excludes |
+| HUD: sustained native 60 FPS | All five active stages, normal power | AC power, Low Power Mode off, built-in 60 Hz display, shipped assets from `/Applications/Maximus.app/Contents/Resources/ui/static`, 23:46–23:47 IST. `tests/check_native_hud_cadence.py`: synthetic workload (5 events/s plus a VAD thread) and `--live-pack` (a local 14B industry pack streaming throughout, first ballot after 6.5 s). In every active stage (listening, thinking, speaking, swarm active, replay active) of both runs: callback 60 FPS, HUD draw 59.99–60 FPS, frame-gap p95 18–19 ms (max 21 ms), JavaScript draw p95 1 ms; idle throttles to 30 FPS by design. No condition changed during sampling; first attempt each | **PASS** (`verified_normal_power_pass`, both runs) | Closed. The Low Power Mode evidence from Phase 31 stays the record for that condition |
+
+The tally is unchanged in kind: the "33 of 36" figure is the historical subsystem tally from the December 3 release
+verification (inference 6/6, GraphRAG 6/6, macOS bridge 6/6, swarm 6/6, voice 4/6, HUD and daemon 5/6), not a list
+of 36 individually evidenced checks; the repository has no numbered 36-row list. The rows above are the three
+individually evidenced checks that were open on December 5. With the HUD row closed, the historical tally reads 34 of
+36 (HUD and daemon 6/6); voice stays at 4/6 because both remaining failures are voice checks.
+
+#### Repair 12 — the desktop window's own controls did nothing in the installed app
+
+| Symptom | Root cause | Fix | Regression check |
+|---|---|---|---|
+| In the installed app the header hide button (−) did nothing, links in answers did not open Chrome, **Maximus → Calibrate Room Echo…** and the calibration banner's **Cancel** did nothing. The red close button, the menu and the Dock still worked (native code) | pywebview 6.2.1 builds `window.pywebview.api` with `new Function`; the HUD's Content-Security-Policy (`script-src 'self'`, deliberately no `'unsafe-eval'`) blocks it, so the api object stayed empty and every injected control that called it failed silently. The mocked tests never ran a real WebKit page under the real policy | `app/desktop_bridge.py`: a WebKit script message handler (`maximusDesktop`) that needs no eval. The injected controls post one small JSON message; only the four existing `DesktopLinks` actions are reachable, each with exactly its fields, only from the main frame of the window's own loopback origin, and the action runs off the Cocoa thread. `app/web_ui.CONTENT_SECURITY_POLICY` is unchanged (now a named constant). `js_api` stays for existing callers | `tests/test_desktop_bridge.py` (10 tests), including a real windowless `WKWebView` under the production policy (`tests/desktop_bridge_probe.py`): new code 4 of 4 actions reach Python and a foreign loopback origin reaches none; the previous scripts reach none. Installed app: a background click on − left the old window on screen and hides the new one |
+
+Commit `021e86a`. Full silent suite on that tree: 943/943 in 369.0 s; swarm 48/48; HUD render audit OK (17.8 s);
+`py_compile` and `git diff --check` clean.
+
+#### Installed-app verification (December 7, 22:48–23:15 IST)
+
+Starting point: HEAD = origin/main = `2a6fddc`, clean tree, no tags; saved counts 1 session / 0 messages / 1 fact;
+on battery (49 %) with Low Power Mode on.
+
+- **Install** (`bash scripts/install_desktop_app.sh`, 23:11): exit 0; `codesign --verify --strict --deep` valid (ad hoc
+  signature); all 17 `ui/` files in the bundle byte-identical to the repository; Desktop `Maximus.app` is a link to
+  `/Applications/Maximus.app`; `--self-test` ok; `--calibration-preflight` ok with `records_audio: false` and no stored
+  calibration.
+- **Services**: both LaunchAgents restarted with `launchctl kickstart -k` in `gui/501` at 23:12:11: running, last exit
+  0, `MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0`, `MAXIMUS_DUCK=0`, `/tmp/maximus.sock` mode 600, `/` 200 (29.7 ms) and `/health`
+  200 (2.4 ms). Resident memory 62 s later, no model loaded: assistant 43.7 MiB, web 60.1 MiB.
+- **Native window, installed build** (opened through Launch Services; physical-device evidence): an Incognito question
+  ("What is the capital of Japan?") was answered in the window; the red close button hides the window with the
+  process alive; **Maximus → Show Maximus** and a Dock click restore it with the Incognito chat intact; the header −
+  hides it (after repair 12); **Maximus → Quit Completely** ends the app, unloads both LaunchAgents and removes the
+  socket; reopening the app restores both services.
+- **Browser interface** (`http://127.0.0.1:8000`): an Incognito question was answered before and after the
+  reinstall (real local model, first answer after a cold model load); a stress comparison was started and cancelled
+  in Incognito.
+- **Global shortcut Cmd + Option + M**: not active. The app logs `permission_required` at every launch: the
+  reinstalled (ad hoc signed) app is not allowed under Privacy & Security → Accessibility and Input Monitoring. That
+  grant is the user's decision; Dock, menu and Desktop-link access work without it.
+- **Voice activation path** (wake phrase, a question, sleep phrase): covered by the automated voice and wake/sleep
+  tests; not confirmed on the microphone in this session. I could not start voice mode myself, and the saved data
+  shows no voice turn (no voice-modality message, no "Terminal & voice" session). With the app running, voice mode
+  exits at once with "Maximus daemon is already running."; the README now says to choose **Quit Completely** first.
+
+#### Room run 3 (December 7, 23:17:32–23:19:58 IST)
+
+`.venv/bin/python -m voice.room_calibration run --save`, started after the user said "Ready"; MacBook Air speakers
+and microphone (microphone authorized, no headphones), on battery (43 %) with Low Power Mode on; the repaired detector
+from `2a6fddc`. Audio stayed in RAM; only the report's numbers were kept, outside the repository. **Nothing was
+saved** (`data/voice_calibration.json` still does not exist), as designed for a run that does not pass.
+
+| Check | Criterion (fixed before capture) | Measured | Result |
+|---|---|---|---|
+| Room noise | > −90 dBFS, clipping ≤ 0.1 % | −45.6 dBFS, 0 % | pass |
+| Acoustic coupling | ≥ 6 dB | 22.3 dB (median of 6) | pass |
+| Echo fit and held-out validation | 3 + 3 usable; 0 false interruptions | 6 of 6 usable; 0 live (default detector) and 0 replayed (calibrated) | pass |
+| Fitted parameters | within bounds | delay 51.25 ms, echo gain 0.730, envelope strict 4.5 dB, safety 1.72 dB | pass |
+| Mixtures | ≥ 4, all detected, p95 ≤ 97 ms, no regression | 9 of 9 detected, 0 false; **p95 57.65 ms** (defaults 524.09 ms; run 2 547 ms) | pass |
+| Onset estimator | 0 false on echo-only; error p95 ≤ 50 ms | 0; 13.6 ms | pass |
+| Live double-talk usable | ≥ 4 | 5 | pass |
+| Live double-talk detection | ≥ 80 % | 3 of 5 (60 %): 28.39, 40.23, 40.87 ms | **fail** |
+| Live false interruptions | 0 | **2** (trials 1 and 5) | **fail** |
+
+Repair 11 fixed the latency it targeted (57.65 ms p95 against 547 ms). The run failed on two live interruptions with no
+person speaking.
+
+**What the trial measurements establish.** In trials 1 and 5 the live detector stopped the reading, and the
+after-the-fact estimator found no near-end speech anywhere in the capture, which runs at least 1.7 s past the stop
+(500 ms echo guard plus 120 frames), where no echo remains. The same estimator found every one of the 9 mixture
+onsets (|error| p95 13.6 ms) and all three live replies (3.85–5.11 s into the sentence), so these are genuine false
+interruptions, not missed estimates: the reading stopped before the person spoke, and they did not speak within the
+capture. Ruled out with measurements, all silent (no microphone, speaker or `say`; `scratchpad/p33/diag`):
+
+- the in-RAM reference falling behind playback on the longer sentences: under the same battery and Low Power Mode
+  state the renderer delivered its first buffer 0.31–0.43 s and the whole double-talk sentence within 0.57 s of being
+  asked (18–22 × real time; a one-time 2 s cold start per process), against `say`'s ~1 s from launch to sound;
+- a speaking-rate mismatch between `say` and the reference: rendered lengths match the played lengths of run 3's six
+  echo sentences within 12–42 ms;
+- the two mechanisms the simulator can model: a reference anchored up to 150 ms after the echo arrives, and a
+  high-pass (laptop-speaker) echo path. Fitted at the measured levels and replayed over twelve 10 s echo-only
+  sentences each, neither produced a false interruption. The simulator's fit is tighter than the room's (safety
+  0.0–0.2 dB, strict 3 dB against the room's 1.72 dB and 4.5 dB), so it does not reproduce whatever made this room's
+  echo less predictable.
+
+The report did not record when a false interruption was decided or which detector rule decided it, so the two
+remaining candidates cannot be separated from run 3's numbers: (a) the calibrated echo-envelope or coherence rule
+firing on Maximus's own echo during a long sentence (the room's fit left at most 1.5 dB between the strict margin that
+fired on the fit trials and the one selected), or (b) the pre-anchor path, which judges frames by playback level alone
+until `say`'s first word highlight arrives, firing on a short non-speech sound.
+
+**Repair 13 — per-decision diagnostics (numbers only).** Each live double-talk trial now also reports
+`decision_after_playback_start_ms` (negative when the decision came before the first spoken word),
+`reference_anchored_at_decision`, and `replayed_decision_after_playback_start_ms`: the same calibrated detector replayed
+over the frames it had seen up to that decision with the complete, anchored reference. Equal values mean the
+calibrated echo rules fired (candidate a); a null replay means only the live, unanchored path did (candidate b). The
+detector, the criteria and the stored format are unchanged; the drawer ignores trial events. Test:
+`test_a_live_decision_is_attributed_to_the_echo_rules_or_the_unanchored_path` plus assertions in the loud-room session
+test (71 tests in `tests/test_phase32_room_echo.py`).
+
+#### Normal-power hardware checks (December 7, 23:46–23:47 IST)
+
+The charger was connected after room run 3 (AC power, Low Power Mode off, battery 48–49 %). Free memory was 77 % before
+the probes; the user's Ollama service held no model. The probes ran one after another on the final code:
+
+- **Interruption pair** (owned server; the user's server was not touched): every endpoint inside Maximus is decided
+  within 32 ms of the voice onset; Ollama's runner frees the cancelled slot 205.09 / 220.93 ms (p50 / p95) after the
+  onset, about 175 ms after its own HTTP handler has already exited. Normal power halves the battery figure but does
+  not reach 100 ms. The client is at its floor (socket shut 30 ms after the onset), the runtime is Ollama 0.35.0, and
+  its documented server options have nothing for cancellation, so no compatible fix exists on this side.
+- **Native HUD cadence**: `verified_normal_power_pass` without and with the live pack (table above). The live pack ran
+  on the user's own Ollama service (the probe's design: the swarm worker's client is bound to 11434); it loaded
+  `qwen2.5:14b` there, and the service released it on its own 5-minute keep-alive. Nothing was unloaded or restarted.
+
+No probe process, owned server, `say` child, panel or temporary directory remained; the repository tree was unchanged.
+
+#### Verification and deployment (final candidate)
+
+Full silent suite on the final code (the exact `AGENTS.md` command): **944/944 in 235.5 s, 0 skips** (943 plus the new
+diagnosis test), with the charger connected; `tests.test_backtest tests.test_swarm` 48/48; the HUD render audit OK
+(11.5 s); every tracked Python file compiles with `py_compile`; `git diff --check` clean. `tests/test_phase32_room_echo.py`
+71/71 (its `SpeakerAnchorTests` need a real pseudo-terminal, so they run outside the command sandbox).
+
+The installed app was built from `021e86a` (repair 12) and needs no rebuild for repair 13: its frozen archive contains
+no `voice` module, and **Calibrate Room Echo…** runs `python -m voice.room_calibration` from the project with the
+project's interpreter. Services at 23:47 IST (after the user's own Quit Completely and reopen at 23:21): both
+LaunchAgents running, flags `1/0/0`, `/tmp/maximus.sock` mode 600, `/` 200 and `/health` 200; the 23:12 deployment
+measurement (assistant 43.7 MiB, web 60.1 MiB, no model loaded) stands; resident sizes after the model probes are not
+comparable because macOS compressed idle memory while the 14B runner was loaded.
+
+#### Saved counts
+
+Read-only (`mode=ro`), counts and timestamps only, never contents: **1 session, 0 messages, 1 fact** from 22:48 through
+23:15 and after room run 3. At 23:21:30 IST a new chat session appeared when the user reopened the app, and at 23:28 and
+23:29 it received two typed exchanges (two text messages from the user, two replies), so the counts became **2 sessions,
+4 messages, 1 fact**. No message has voice modality. These are the user's own chats, not test data (every probe in this
+session used Incognito or temporary stores); nothing was restored or removed. The same 2 / 4 / 1 was read before the final suite (23:41), before the hardware probes (23:46) and after them (23:47).
+`data/agent_credibility.db`, `data/watchlist.db`, `data/live_replay.db`, `data/stress_replay.db` and
+`data/voice_calibration.json` do not exist (filesystem metadata only).
+
+#### First use
+
+1. Open **Finder → Applications → Maximus** (or double-click **Maximus** on the Desktop).
+2. Type in the box at the bottom ("Ask, explore, or make a plan…") and press Return. For a private test, first turn
+   on **Incognito Mode** in the left sidebar: nothing is saved.
+3. The red close button and the header − only hide the window; click the Dock icon or choose **Maximus → Show
+   Maximus** to bring it back. **Maximus → Quit Completely** stops the app and its background services; reopening the
+   app restarts them.
+4. Decision tools are in **MULTIVERSE MONITOR** above the conversation (for example **Stress Test → Load sample → Run
+   comparison**).
+5. Voice: choose **Quit Completely**, then run `.venv/bin/python -m app.main --voice` from the `Maximus` folder, say
+   "Maximus online", ask, and say "Stand down Maximus"; Control-C ends it; reopen the app afterwards.
+6. The optional browser interface is `http://127.0.0.1:8000`.
 
 ### Phase 32 and Whole-Product Audit — v1.0 Release Candidate, untagged (December 5, 2026)
 
@@ -3758,7 +3920,7 @@ Capabilities are imported into isolated module versions in the daemon. Each requ
 
 - `features/text_stats.py` → `text_stats`; scope `local`; Incognito allowed; source SHA-256 `1007d8e3b7b9547219cecfa2bd4bd5089cfde8cb1a82886f48cdaf7e570c5f81`.
 
-Last successful integration: 2026-12-05T10:01:16+00:00
+Last successful integration: 2026-12-07T17:51:00+00:00
 <!-- MAXIMUS_DYNAMIC_FEATURES_END -->
 
 ### Versioned capability imports, context-safe watcher and neutral persona (2026-10-07)

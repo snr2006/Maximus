@@ -256,6 +256,37 @@ class AnalysisTests(TempCase):
         self.assertEqual(rc.classify_double_talk({**spoken, 'reference': None}, model, 40.)['reason'],
                          'reference_unavailable')
 
+    def test_a_live_decision_is_attributed_to_the_echo_rules_or_the_unanchored_path(self):
+        # Room run 3 had two live interruptions with no near-end speech anywhere in the trial;
+        # its report could not say which detector path decided. The diagnosis replays the
+        # calibrated detector over the frames seen up to the live decision (numbers only).
+        calibration, result = rs.fit_room(**rs.LOUD_ROOM)
+        self.assertEqual(result, 'fitted')
+        spoken, onsets, _, threshold, _ = rs.detector_trial(seed=40, reply_at=1., calibration=calibration,
+                                                            **rs.LOUD_ROOM)
+        self.assertTrue(onsets)
+        spoken['onset_anchored'] = [True]
+        diagnosis = rc.diagnose_decision(spoken, calibration, threshold)
+        start = spoken['reference'].start_ns
+        self.assertEqual(diagnosis, {
+            'decision_after_playback_start_ms': round((onsets[0][1] - start) / 1e6, 1),
+            'reference_anchored_at_decision': True,
+            'replayed_decision_after_playback_start_ms': round((onsets[0][1] - start) / 1e6, 1)})
+        quiet, quiet_onsets, _, threshold, _ = rs.detector_trial(seed=41, calibration=calibration, **rs.LOUD_ROOM)
+        self.assertEqual(quiet_onsets, [])
+        decision = quiet['ends'][120]
+        quiet['onsets'], quiet['onset_anchored'] = [(decision - 20_000_000, decision)], [False]
+        diagnosis = rc.diagnose_decision(quiet, calibration, threshold)
+        self.assertEqual(diagnosis['decision_after_playback_start_ms'], round((decision - quiet['reference'].start_ns)
+                                                                              / 1e6, 1))
+        self.assertIs(diagnosis['reference_anchored_at_decision'], False)
+        self.assertIsNone(diagnosis['replayed_decision_after_playback_start_ms'])
+        none = {'decision_after_playback_start_ms': None, 'reference_anchored_at_decision': None,
+                'replayed_decision_after_playback_start_ms': None}
+        self.assertEqual(rc.diagnose_decision({**quiet, 'onsets': []}, calibration, threshold), none)
+        self.assertEqual(rc.diagnose_decision({**quiet, 'reference': None}, calibration, threshold), none)
+        self.assertIsNone(rc.diagnose_decision(quiet, None, threshold)['replayed_decision_after_playback_start_ms'])
+
 
 class SessionOutcomeTests(TempCase):
     def test_quiet_room_passes_and_stores_only_derived_parameters(self):
@@ -566,6 +597,11 @@ class EchoEnvelopeTests(TempCase):
         double = report['double_talk']
         self.assertEqual((double['usable'], double['detected'], double['false_interruptions']), (5, 5, 0))
         self.assertLessEqual(double['latency_p95_ms'], echo.CRITERIA['decision_latency_p95_max_ms'])
+        for row in double['trials']:
+            self.assertIs(row['reference_anchored_at_decision'], True)
+            self.assertGreater(row['decision_after_playback_start_ms'], 0)
+            self.assertEqual(row['replayed_decision_after_playback_start_ms'], row['decision_after_playback_start_ms'])
+        self.assertIn('replayed_decision_after_playback_start_ms', report['units'])
         self.assertIn('envelope_response', json.loads(self.path.read_text()))
 
 
