@@ -26,14 +26,14 @@ answers, **Calibrate Room Echo…** and the calibration banner's **Cancel** did 
 policy blocked the bridge they used. On normal power the native HUD now holds 60 FPS in all five active stages,
 with and without a live local model run.
 
-v1.0 is **not tagged**: two acceptance checks still fail as written. (1) Room echo: in the third room run Maximus's
+v1.0 is **not tagged**: one acceptance check still fails. Room echo: in the third room run Maximus's
 own echo never interrupted it in the echo-only sentences and it heard "stop Maximus" over its voice within 58 ms
 (p95), but in the live part it stopped reading twice before the person spoke; the calibration therefore saved nothing and voice
 mode keeps its default echo filter. The calibration now records which detector rule made each live decision, so
-the next run can name the cause. (2) Interruption: Maximus stops playback and generation within 32 ms of your voice,
-but Ollama 0.35.0 frees the interrupted request's slot 0.21 s later on AC power (0.44 s on battery with Low Power
-Mode), against a 100 ms requirement; closing that needs either a different local runner or a change to the
-requirement. **Cmd + Option + M** works only after you allow Maximus under System Settings → Privacy & Security →
+the next run can name the cause. Interruption passes as the owner redefined it on December 7: Maximus stops playback
+and generation within 34 ms of your voice (p95, on AC and on battery with Low Power Mode). Ollama 0.35.0 still frees
+the interrupted request's slot later (0.22 s p95 on AC, 0.56 s on battery); that is recorded separately and shows up
+as the wait before the next answer, not as a slower interruption. **Cmd + Option + M** works only after you allow Maximus under System Settings → Privacy & Security →
 Accessibility and Input Monitoring; the Dock icon, the **Maximus** menu and the Desktop shortcut work without it.
 Voice mode is a separate Terminal session: choose **Maximus → Quit Completely** first (see [Run](#run)).
 Details: [v1.0 finish in docs/PROJECT_STATE.md](docs/PROJECT_STATE.md#v10-finish--installed-app-verification-desktop-bridge-repair-room-run-3-december-7-2026).
@@ -2945,7 +2945,8 @@ handler has returned by then. The runner keeps the cancelled request's slot for 
 question asked straight after an interruption waits for the runner, not for Maximus. The before/after
 difference in the runner rows is within run-to-run variation over eight trials, and the Phase 31 code
 change does not touch that path. A sub-100 ms runner release is therefore not reachable from the client
-with Ollama 0.35.0 and stays an open acceptance item. These runs were made on battery with Low Power Mode
+with Ollama 0.35.0. On December 7 the owner decided that the 100 ms bound is judged on Maximus's side, with the
+runner's release recorded separately (see [Current release](#current-release--maximus-core-v10-release-candidate-untagged)). These runs were made on battery with Low Power Mode
 on; the earlier historical figure (373.41 ms p95) came from a different probe and different conditions and
 is not a before/after comparison.
 
@@ -3117,8 +3118,10 @@ sentence, within 60 ms in 95 % of cases (100 ms if the echo's loudness drifts by
 never interrupts. The calibration also asks you to wait until you hear
 Maximus reading before you interrupt it.
 
-Still open before v1.0 is tagged: one more room run with you present, to check the faster interruption decision, the native HUD's 60 FPS on normal power (`tests/check_native_hud_cadence.py`, with and without
-`--live-pack`, on AC power), and a runner release under 100 ms. The two saved-chat counts recorded before December 4 (2 sessions, 126 messages) still differ from
+Status on December 7: room run 3 confirmed the faster decision (57.65 ms p95 over the held-out echo) but stopped
+twice by itself in the live part, so one more room run with you present is still open before v1.0 is tagged. The
+native HUD passed 60 FPS on AC power with and without `--live-pack`, and the interruption bound passes as the owner
+redefined it (see [Current release](#current-release--maximus-core-v10-release-candidate-untagged)). The two saved-chat counts recorded before December 4 (2 sessions, 126 messages) still differ from
 today's (1 session, 0 messages); the cause is unknown and nothing was restored.
 
 ## End-to-end audit and local feed adapters
@@ -3166,11 +3169,11 @@ and cinematic telemetry), Phase 26 (held-out evaluation and confidence calibrati
 Incognito chats. **Maximus Core v1.0 is Feature Complete** (a release candidate, untagged, until the hardware checks below pass). The default login
 services are strictly silent. Phase 14 pacing regressions and the master-volume lock
 remain in place for optional voice runs. Configurable saved-session retention and separate
-durable-fact listing/deletion controls are complete. Remaining acceptance work includes
-real-room voice performance, a sub-100 ms model-runner release (Phase 31 showed that
-everything on the client side finishes within 3 ms and the release happens inside
-Ollama's runner), and a sustained native 60 fps measurement under load on normal power
-(Phase 31 could measure only under Low Power Mode, where WebKit delivers 30 Hz).
+durable-fact listing/deletion controls are complete. Remaining acceptance work is
+real-room voice performance (room run 3 on December 7 stopped twice by itself in its live part). The sustained native
+60 fps check passed on normal power on December 7, and the owner redefined the 100 ms interruption bound to
+Maximus's side (everything Maximus controls finishes within 34 ms of the onset; Ollama's runner release is recorded
+separately).
 The November 11 voice upgrade and follow-up review passed all 408 Python tests
 (24 new loop/voice tests),
 rebuilt and installed the signed native app, and restarted the assistant. Eleven frontend

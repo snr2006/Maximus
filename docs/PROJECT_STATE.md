@@ -3,25 +3,42 @@
 > Project save state. Read this first at the start of every session; update it at the end
 > of every completed task (see `AGENTS.md` and `.cursor/rules/context-preservation.mdc`).
 
-**Last updated December 7, 2026 at 23:55:00 IST (UTC+05:30).**
+**Last updated December 7, 2026 at 23:59:38 IST (UTC+05:30).**
 
 ## Current Status
 
 ### v1.0 finish — installed-app verification, desktop bridge repair, room run 3 (December 7, 2026)
 
-**Status: release candidate, not tagged.** The candidate is the commit that adds this section, on top of `021e86a`. Of the three acceptance checks that were open on December 5, one now passes with evidence on this candidate (native HUD 60 FPS at normal power, both with and without a live local 14B pack). Two still fail as written, so `v1.0` is not tagged: the physical double-talk part of the room check, and the 100 ms bound for the model runner to free an interrupted request. The installed app is usable; voice interruption is the limited feature.
+**Status: release candidate, not tagged.** The candidate is the commit that records the owner's decision below, on top of `a5eab55` and `021e86a`. Of the three acceptance checks that were open on December 5, two now pass with evidence on this candidate: native HUD 60 FPS at normal power (with and without a live local 14B pack), and the 100 ms interruption bound as the owner redefined it on December 7 (see [Owner decision](#owner-decision-the-100-ms-interruption-bound-is-measured-on-maximuss-side)). One still fails, so `v1.0` is not tagged: the physical double-talk part of the room check. The installed app is usable; voice interruption in a room is the limited feature.
 
 | Open check | Requirement as written | Evidence on this candidate | Status | What closes it |
 |---|---|---|---|---|
 | Voice: physical acoustic acceptance | Echo of Maximus's own voice never interrupts it; "stop Maximus" over its speech does, on the real microphone and speakers | Room run 3 (below): echo rejection and every mixture pass (9/9, p95 57.65 ms against 97 ms); live double-talk 3 of 5 detected (28–41 ms), **2 false interruptions** | FAIL (double-talk detection 60 % against ≥ 80 %, false interruptions 2 against 0) | Room run 4 with the new per-decision diagnostics; a detector change only if they name the rule that fired |
-| Voice: barge-in aborts generation within 100 ms | Measured from speech onset | AC power, Low Power Mode off, 23:46 IST; `tests/check_native_barge_in.py --server owned --trials 8 --warmups 2` (owned Ollama 0.35.0 on 11435, `qwen2.5:14b` warm, 8 of 8 trials, no errors). p50 / p95 from the voice onset: trigger 30.05 / 30.07 ms, playback flush 30.20 / 30.44, `say` exit 30.79 / 31.95, client socket shutdown 30.13 / 30.32, generation terminated 30.76 / 31.32 (direct); Ollama handler exit 31.43 / 31.90 (log); **runner slot release 205.09 / 220.93 ms** (log, 8 of 8 attributed, none ambiguous); follow-up first token 204.37 / 220.45 (proxy). On battery with Low Power Mode (Phase 31) the release was 439.7 / 450.4 ms | Everything inside Maximus PASS (≤ 32 ms); runner release FAIL as written | A decision by the owner: either a local runner that frees a cancelled slot within 100 ms (a backend migration away from Ollama 0.35.0), or a requirement that measures the abort on Maximus's side and records the runner's release separately. `ollama serve --help` lists no option for cancellation; `OLLAMA_NUM_PARALLEL` only adds another lane, which the requirement excludes |
+| Voice: barge-in aborts generation within 100 ms | As decided by the owner on December 7: every endpoint on Maximus's side within 100 ms (p95) of the speech onset; Ollama's handler exit and runner slot release recorded separately, not judged (originally the runner's slot release was judged too) | `tests/check_native_barge_in.py --server owned --trials 8 --warmups 2`, 8 of 8 trials each, no errors. AC, Low Power Mode off (23:46 IST): Maximus's side ≤ 31.95 ms p95 (trigger 30.07, playback flush 30.44, `say` exit 31.95, client socket shutdown 30.32, admission release 30.36, generation terminated 31.32). Battery, Low Power Mode on, on the committed candidate `a5eab55` (23:58 IST): ≤ 33.76 ms p95 (trigger 30.08, flush 30.35, `say` exit 33.33, socket shutdown 30.24, admission release 30.28, generation terminated 33.76). Recorded separately (Ollama 0.35.0): handler exit 31.90 / 33.70 ms p95; runner slot release 205.09 / 220.93 ms (AC, p50 / p95) and 517.00 / 555.60 ms (battery, Low Power Mode) | **PASS** under the owner's definition; the runner's slot release is still above 100 ms and stays recorded | Closed by the owner's decision. A runner that frees a cancelled slot sooner would shorten the wait before the next answer, not the interruption itself |
 | HUD: sustained native 60 FPS | All five active stages, normal power | AC power, Low Power Mode off, built-in 60 Hz display, shipped assets from `/Applications/Maximus.app/Contents/Resources/ui/static`, 23:46–23:47 IST. `tests/check_native_hud_cadence.py`: synthetic workload (5 events/s plus a VAD thread) and `--live-pack` (a local 14B industry pack streaming throughout, first ballot after 6.5 s). In every active stage (listening, thinking, speaking, swarm active, replay active) of both runs: callback 60 FPS, HUD draw 59.99–60 FPS, frame-gap p95 18–19 ms (max 21 ms), JavaScript draw p95 1 ms; idle throttles to 30 FPS by design. No condition changed during sampling; first attempt each | **PASS** (`verified_normal_power_pass`, both runs) | Closed. The Low Power Mode evidence from Phase 31 stays the record for that condition |
 
 The tally is unchanged in kind: the "33 of 36" figure is the historical subsystem tally from the December 3 release
 verification (inference 6/6, GraphRAG 6/6, macOS bridge 6/6, swarm 6/6, voice 4/6, HUD and daemon 5/6), not a list
 of 36 individually evidenced checks; the repository has no numbered 36-row list. The rows above are the three
-individually evidenced checks that were open on December 5. With the HUD row closed, the historical tally reads 34 of
-36 (HUD and daemon 6/6); voice stays at 4/6 because both remaining failures are voice checks.
+individually evidenced checks that were open on December 5. With the HUD row and the redefined interruption row closed,
+the historical tally reads 35 of 36 (HUD and daemon 6/6, voice 5/6); the remaining failure is the physical room check.
+
+#### Owner decision: the 100 ms interruption bound is measured on Maximus's side
+
+After the AC measurement above, the owner was asked to choose between a backend migration (a local runner that frees
+a cancelled slot within 100 ms) and measuring the abort on Maximus's side with Ollama's slot release recorded
+separately. The answer, on December 7, 2026 (shortly before 23:58 IST), was: "Measure Maximus's side".
+
+From this candidate on, the voice check "barge-in aborts generation within 100 ms" is judged on the endpoints Maximus
+itself controls, each measured from the speech onset (`tests/check_native_barge_in.py`, kind `direct`): the barge-in
+trigger, the playback flush (`Speaker.stop()` returned, `say` process group killed), the `say` exit, the client's socket
+shutdown of the cancelled request, the inference admission release, and the cancelled generation's termination. Each
+must stay within 100 ms at p95. Ollama's HTTP handler exit and its runner's `slot release` are still measured from the
+owned server's log and reported every time, but they are not part of the verdict. This is a change to the requirement
+made by the owner, not a new measurement of the old one: under the original wording the check still fails (runner
+release 220.93 ms p95 on AC, 555.60 ms on battery with Low Power Mode). The visible consequence of the runner's delay
+is the wait before the next answer after an interruption (follow-up first token 204.37 / 220.45 ms on AC, 516.11 /
+554.82 ms on battery, against 91.72 / 144.78 and 105.48 / 177.91 ms on an idle warm runner).
 
 #### Repair 12 — the desktop window's own controls did nothing in the installed app
 
@@ -124,7 +141,10 @@ the probes; the user's Ollama service held no model. The probes ran one after an
   within 32 ms of the voice onset; Ollama's runner frees the cancelled slot 205.09 / 220.93 ms (p50 / p95) after the
   onset, about 175 ms after its own HTTP handler has already exited. Normal power halves the battery figure but does
   not reach 100 ms. The client is at its floor (socket shut 30 ms after the onset), the runtime is Ollama 0.35.0, and
-  its documented server options have nothing for cancellation, so no compatible fix exists on this side.
+  its documented server options have nothing for cancellation, so no compatible fix exists on this side. The owner then
+  chose to judge this check on Maximus's side (above). The same probe on the committed candidate `a5eab55`, on battery
+  with Low Power Mode at 23:58 IST (the charger had been disconnected), gave ≤ 33.76 ms p95 on Maximus's side and a
+  517.00 / 555.60 ms runner release; the shared service held no model before or after, and nothing was left running.
 - **Native HUD cadence**: `verified_normal_power_pass` without and with the live pack (table above). The live pack ran
   on the user's own Ollama service (the probe's design: the swarm worker's client is bound to 11434); it loaded
   `qwen2.5:14b` there, and the service released it on its own 5-minute keep-alive. Nothing was unloaded or restarted.
