@@ -56,6 +56,7 @@ class DesktopController:
         self.stopped = False
         self.shutdown = None
         self.refresh_signals = None
+        self.page_bridge = None
         self.show_requested = None
 
     def start(self):
@@ -86,6 +87,14 @@ class DesktopController:
         if (self.started and not self.quitting and not self.stopped
                 and self.platform.focused() and self.window.events.loaded.is_set()):
             self.platform.focus_input()
+
+    def attach_page_bridge(self):
+        self.platform.dispatch(self._attach_page_bridge)
+
+    def _attach_page_bridge(self):
+        # The WKWebView becomes the content view only after its first navigation.
+        if self.started and not self.quitting and not self.stopped and self.page_bridge is not None:
+            self.platform.attach_bridge(self.page_bridge)
 
     def hide(self, *_):
         self.platform.dispatch(self._hide)
@@ -287,6 +296,7 @@ class CocoaWindow:
         self.quit_item = None
         self.bound_menu = None
         self.signals_refreshed = False
+        self.bridge = None
 
     def dispatch(self, callback):
         from PyObjCTools import AppHelper
@@ -356,6 +366,18 @@ class CocoaWindow:
     def hide(self):
         self.controller.window.native.orderOut_(None)
 
+    def attach_bridge(self, bridge):
+        if self.bridge is not None:
+            return
+        import WebKit
+        view = self.controller.window.native.contentView()
+        if view is None or not view.isKindOfClass_(WebKit.WKWebView):
+            return  # Retried on the next page load.
+        try:
+            self.bridge = bridge.install(view)
+        except Exception as error:
+            LOG.warning("Desktop page bridge unavailable (%s)", type(error).__name__)
+
     def focus_input(self):
         # pywebview.run_js waits on Cocoa, so use the native async API on its thread.
         self.controller.window.native.contentView().evaluateJavaScript_completionHandler_(FOCUS_INPUT, None)
@@ -378,6 +400,9 @@ class CocoaWindow:
             item.setAction_(action)
             self.quit_item = None
         self.hotkey.stop()
+        if self.bridge is not None:
+            self.bridge.remove()
+            self.bridge = None
         if self.app is not None and self.delegate is not None:
             if self.app.delegate() is self.delegate:
                 self.app.setDelegate_(self.original_delegate)

@@ -15,6 +15,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from app.desktop_bridge import PageBridge
 from app.desktop_calibration import EchoCalibrationLauncher
 from app.desktop_services import DesktopServices
 from app.desktop_hotkey import DesktopController
@@ -146,7 +147,11 @@ class DesktopServer:
 
 
 class DesktopLinks:
-    """The only native bridge: explicit links in Chrome and the explicit echo calibration."""
+    """The only native actions: explicit links in Chrome, hiding, and the explicit echo calibration.
+
+    The page reaches them through ``desktop_bridge.PageBridge`` (a WebKit message handler);
+    pywebview's own JS api cannot be built under the page's no-eval CSP.
+    """
 
     def __init__(self):
         self._controller = None
@@ -188,6 +193,10 @@ CHROME_LINKS = """
 (() => {
   if (window.maximusDesktopLinks) return;
   window.maximusDesktopLinks = true;
+  const nativePost = message => {
+    const bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.maximusDesktop;
+    if (bridge) bridge.postMessage(JSON.stringify(message));
+  };
   const openLink = event => {
     if (event.type === 'auxclick' && event.button !== 1) return;
     const link = event.target.closest && event.target.closest('a[href]');
@@ -196,8 +205,8 @@ CHROME_LINKS = """
     if (url.origin === location.origin) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    if ((url.protocol === 'http:' || url.protocol === 'https:') && window.pywebview) {
-      window.pywebview.api.open_external(url.href);
+    if (url.protocol === 'http:' || url.protocol === 'https:') {
+      nativePost({action: 'open_external', url: url.href});
     }
   };
   document.addEventListener('click', openLink, true);
@@ -210,6 +219,10 @@ OVERLAY_CHROME = """
   if (document.getElementById('desktop-hide')) return;
   const header = document.querySelector('.topbar');
   if (!header) return;
+  const nativePost = message => {
+    const bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.maximusDesktop;
+    if (bridge) bridge.postMessage(JSON.stringify(message));
+  };
   const button = document.createElement('button');
   button.id = 'desktop-hide';
   button.className = 'icon-button';
@@ -217,7 +230,7 @@ OVERLAY_CHROME = """
   button.textContent = '−';
   button.title = 'Hide Maximus · Cmd + Option + M';
   button.setAttribute('aria-label', 'Hide Maximus');
-  button.addEventListener('click', () => window.pywebview.api.hide_window());
+  button.addEventListener('click', () => nativePost({action: 'hide_window'}));
   header.appendChild(button);
   document.documentElement.dataset.maximusDesktop = 'true';
 })();
@@ -229,6 +242,10 @@ CALIBRATION_CHROME = """
 (() => {
   if (window.maximusEchoCalibration) return;
   let box = null, text = null, action = null, hideTimer = null;
+  const nativePost = message => {
+    const bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.maximusDesktop;
+    if (bridge) bridge.postMessage(JSON.stringify(message));
+  };
   const ensure = () => {
     if (box && document.body.contains(box)) return;
     box = document.createElement('div');
@@ -245,7 +262,7 @@ CALIBRATION_CHROME = """
     action.className = 'icon-button';
     action.addEventListener('click', () => {
       if (action.dataset.mode === 'close') { box.hidden = true; return; }
-      window.pywebview.api.cancel_echo_calibration();
+      nativePost({action: 'cancel_echo_calibration'});
     });
     box.append(text, action);
     document.body.appendChild(box);
@@ -253,7 +270,7 @@ CALIBRATION_CHROME = """
   window.maximusEchoCalibration = {
     request() {
       const toggle = document.getElementById('incognito-toggle');
-      window.pywebview.api.start_echo_calibration(Boolean(toggle && toggle.checked));
+      nativePost({action: 'start_echo_calibration', incognito: Boolean(toggle && toggle.checked)});
     },
     update(state) {
       if (!state || state.event === 'trial') return;
@@ -339,6 +356,7 @@ def _run_desktop(port, instance):
         controller = DesktopController(window, services)
         controller.shutdown = shutdown.shutdown
         controller.refresh_signals = shutdown.install
+        controller.page_bridge = PageBridge(links, lambda: backend.url)
         controller.show_requested = instance.show_requested
         links._controller = controller
         window.events.closing += controller.on_closing
@@ -381,6 +399,7 @@ def _run_desktop(port, instance):
                 try:
                     if shutdown.stopping:
                         return
+                    controller.attach_page_bridge()
                     window.run_js(CHROME_LINKS)
                     window.run_js(OVERLAY_CHROME)
                     window.run_js(CALIBRATION_CHROME)
