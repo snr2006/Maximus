@@ -3,17 +3,17 @@
 > Project save state. Read this first at the start of every session; update it at the end
 > of every completed task (see `AGENTS.md` and `.cursor/rules/context-preservation.mdc`).
 
-**Last updated December 7, 2026 at 23:59:38 IST (UTC+05:30).**
+**Last updated December 8, 2026 at 00:05:24 IST (UTC+05:30).**
 
 ## Current Status
 
 ### v1.0 finish — installed-app verification, desktop bridge repair, room run 3 (December 7, 2026)
 
-**Status: release candidate, not tagged.** The candidate is the commit that records the owner's decision below, on top of `a5eab55` and `021e86a`. Of the three acceptance checks that were open on December 5, two now pass with evidence on this candidate: native HUD 60 FPS at normal power (with and without a live local 14B pack), and the 100 ms interruption bound as the owner redefined it on December 7 (see [Owner decision](#owner-decision-the-100-ms-interruption-bound-is-measured-on-maximuss-side)). One still fails, so `v1.0` is not tagged: the physical double-talk part of the room check. The installed app is usable; voice interruption in a room is the limited feature.
+**Status: release candidate, not tagged.** The candidate is the commit that records the owner's decision below, on top of `a5eab55` and `021e86a`. Of the three acceptance checks that were open on December 5, two now pass with evidence on this candidate: native HUD 60 FPS at normal power (with and without a live local 14B pack), and the 100 ms interruption bound as the owner redefined it on December 7 (see [Owner decision](#owner-decision-the-100-ms-interruption-bound-is-measured-on-maximuss-side)). One still fails, so `v1.0` is not tagged: the physical room check. Run 3 passed its mixtures but stopped twice by itself in the live part; run 4 (December 8) passed the live part, 5 of 5 with no false interruption, but not its mixtures, whose recorded replies were about as loud as Maximus's echo. The installed app is usable; voice interruption in a room is the limited feature.
 
 | Open check | Requirement as written | Evidence on this candidate | Status | What closes it |
 |---|---|---|---|---|
-| Voice: physical acoustic acceptance | Echo of Maximus's own voice never interrupts it; "stop Maximus" over its speech does, on the real microphone and speakers | Room run 3 (below): echo rejection and every mixture pass (9/9, p95 57.65 ms against 97 ms); live double-talk 3 of 5 detected (28–41 ms), **2 false interruptions** | FAIL (double-talk detection 60 % against ≥ 80 %, false interruptions 2 against 0) | Room run 4 with the new per-decision diagnostics; a detector change only if they name the rule that fired |
+| Voice: physical acoustic acceptance | Echo of Maximus's own voice never interrupts it; "stop Maximus" over its speech does, on the real microphone and speakers | Room run 3 (December 7): echo rejection and all 9 mixtures pass (p95 57.65 ms), live double-talk 3 of 5 with **2 false interruptions**. Room run 4 (December 8, below): echo rejection and live double-talk pass (5 of 5, 0 false, p95 59.97 ms), but the mixtures fail (8 of 9, **p95 552.82 ms**) because the recorded replies were about as loud as the echo (−1 to +2 dB; run 3 +3 to +5 dB) | FAIL: no single run has passed every criterion; nothing saved | One room run in which every fixed criterion passes |
 | Voice: barge-in aborts generation within 100 ms | As decided by the owner on December 7: every endpoint on Maximus's side within 100 ms (p95) of the speech onset; Ollama's handler exit and runner slot release recorded separately, not judged (originally the runner's slot release was judged too) | `tests/check_native_barge_in.py --server owned --trials 8 --warmups 2`, 8 of 8 trials each, no errors. AC, Low Power Mode off (23:46 IST): Maximus's side ≤ 31.95 ms p95 (trigger 30.07, playback flush 30.44, `say` exit 31.95, client socket shutdown 30.32, admission release 30.36, generation terminated 31.32). Battery, Low Power Mode on, on the committed candidate `a5eab55` (23:58 IST): ≤ 33.76 ms p95 (trigger 30.08, flush 30.35, `say` exit 33.33, socket shutdown 30.24, admission release 30.28, generation terminated 33.76). Recorded separately (Ollama 0.35.0): handler exit 31.90 / 33.70 ms p95; runner slot release 205.09 / 220.93 ms (AC, p50 / p95) and 517.00 / 555.60 ms (battery, Low Power Mode) | **PASS** under the owner's definition; the runner's slot release is still above 100 ms and stays recorded | Closed by the owner's decision. A runner that frees a cancelled slot sooner would shorten the wait before the next answer, not the interruption itself |
 | HUD: sustained native 60 FPS | All five active stages, normal power | AC power, Low Power Mode off, built-in 60 Hz display, shipped assets from `/Applications/Maximus.app/Contents/Resources/ui/static`, 23:46–23:47 IST. `tests/check_native_hud_cadence.py`: synthetic workload (5 events/s plus a VAD thread) and `--live-pack` (a local 14B industry pack streaming throughout, first ballot after 6.5 s). In every active stage (listening, thinking, speaking, swarm active, replay active) of both runs: callback 60 FPS, HUD draw 59.99–60 FPS, frame-gap p95 18–19 ms (max 21 ms), JavaScript draw p95 1 ms; idle throttles to 30 FPS by design. No condition changed during sampling; first attempt each | **PASS** (`verified_normal_power_pass`, both runs) | Closed. The Low Power Mode evidence from Phase 31 stays the record for that condition |
 
@@ -131,6 +131,52 @@ calibrated echo rules fired (candidate a); a null replay means only the live, un
 detector, the criteria and the stored format are unchanged; the drawer ignores trial events. Test:
 `test_a_live_decision_is_attributed_to_the_echo_rules_or_the_unanchored_path` plus assertions in the loud-room session
 test (71 tests in `tests/test_phase32_room_echo.py`).
+
+#### Room run 4 (December 8, 00:01:23–00:03:31 IST)
+
+Started after the user said "Ready", on the committed candidate `69ba15e` (repair 13's diagnostics in place), with the
+same command, route (MacBook Air speakers and microphone, microphone authorized, no headphones) and criteria; on AC
+power with Low Power Mode off. Audio stayed in RAM; **nothing was saved** (`data/voice_calibration.json` still does not
+exist).
+
+| Check | Criterion (fixed before capture) | Run 3 | Run 4 | Run 4 result |
+|---|---|---|---|---|
+| Room noise | > −90 dBFS, clipping ≤ 0.1 % | −45.6 dBFS | −60.8 dBFS, 0 % | pass |
+| Acoustic coupling | ≥ 6 dB | 22.3 dB | 30.4 dB | pass |
+| Echo fit and held-out validation | 3 + 3 usable; 0 false interruptions | pass | 6 of 6 usable; 0 live, 0 replayed | pass |
+| Fitted parameters | within bounds | strict 4.5 dB, safety 1.72 dB | delay 52.75 ms, gain 0.322, strict 4.5 dB, safety 2.36 dB | pass |
+| Mixture detection | 100 % of ≥ 4 | 9 of 9 | **8 of 9** (1 missed) | **fail** |
+| Mixture latency | p95 ≤ 97 ms | 57.65 ms | **552.82 ms** (p50 72.34) | **fail** |
+| No regression against the defaults | false ≤ default, detected ≥ default | pass | 0 vs 0 false; 8 vs 6 detected | pass |
+| Onset estimator | 0 false on echo-only; found on every mixture, \|error\| p95 ≤ 50 ms | pass | 0 false; **1 not found, p95 517.94 ms** | **fail** |
+| Live double-talk | ≥ 4 usable; ≥ 80 % detected; 0 false | 3 of 5, **2 false** | **5 of 5 detected, 0 false**, 28.05–59.97 ms (p95 59.97) | pass |
+
+**The live part now passes, and the diagnostics say how.** Every one of the five live decisions was taken with the
+reference anchored, 2.10–5.79 s into the sentence, and the calibrated detector replayed over the same frames decided on
+exactly the same frame. The calibrated echo rules made all five decisions, 28–60 ms after the person's onset, with no
+false interruption. Run 3's two false interruptions did not recur, so their rule is still unidentified; the fields are
+in place for any future occurrence.
+
+**Why the mixtures failed.** The mixtures add the three recorded "stop Maximus" replies to the held-out echo at their
+recorded level. The replies were much quieter relative to Maximus's echo than in run 3:
+
+| | Held-out echo | Recorded replies | Reply minus echo |
+|---|---|---|---|
+| Run 3 | −24.0 to −24.3 dBFS | −19.3 to −20.9 dBFS | **+3.1 to +5.0 dB** |
+| Run 4 | −30.9 to −31.3 dBFS | −29.3 to −31.9 dBFS | **−1.0 to +2.0 dB** |
+
+At about 0 dB the calibrated envelope rule, which needs a slice about 7 dB above the predicted echo (strict 4.5 dB on
+top of the 2.36 dB safety factor), can only decide in a pause of Maximus's own speech. The run shows that signature:
+in held-out sentence 6 all three replies were decided at the same moments (520.88, 552.82 and 552.82 ms), whatever
+the reply; sentence 4 missed the reply at +0.1 dB; sentence 5 happened to pause early (41–72 ms). The after-the-fact
+estimator, which uses the same energy model, lost the same onsets (errors 223–518 ms and the one not found), so the
+replies were genuinely under the echo there, not misjudged by the live detector alone. Run 2 showed the same
+signature at about 4 dB under an older rule.
+
+The criteria and the detector were not changed after this run. The replies are recorded in silence after the cue
+"now"; the live interruptions, spoken over Maximus's reading, were all heard within 60 ms, which suggests the user
+spoke louder when actually interrupting than when answering the cue. Not established: the live speech level is not
+measured.
 
 #### Normal-power hardware checks (December 7, 23:46–23:47 IST)
 

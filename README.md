@@ -26,11 +26,12 @@ answers, **Calibrate Room Echo…** and the calibration banner's **Cancel** did 
 policy blocked the bridge they used. On normal power the native HUD now holds 60 FPS in all five active stages,
 with and without a live local model run.
 
-v1.0 is **not tagged**: one acceptance check still fails. Room echo: in the third room run Maximus's
-own echo never interrupted it in the echo-only sentences and it heard "stop Maximus" over its voice within 58 ms
-(p95), but in the live part it stopped reading twice before the person spoke; the calibration therefore saved nothing and voice
-mode keeps its default echo filter. The calibration now records which detector rule made each live decision, so
-the next run can name the cause. Interruption passes as the owner redefined it on December 7: Maximus stops playback
+v1.0 is **not tagged**: one acceptance check still fails, the room echo check, which needs one run that passes
+every criterion. Run 3 (December 7) heard "stop Maximus" over Maximus's own voice within 58 ms (p95) in the recorded
+mixtures but stopped reading twice by itself in the live part. Run 4 (December 8) passed the live part, 5 of 5
+interruptions heard within 60 ms with no false stop, but the recorded "stop Maximus" replies were about as loud as
+Maximus's echo, and at that level the detector waited for pauses in Maximus's speech (p95 553 ms). Neither run saved a
+calibration, so voice mode keeps its default echo filter. Interruption passes as the owner redefined it on December 7: Maximus stops playback
 and generation within 34 ms of your voice (p95, on AC and on battery with Low Power Mode). Ollama 0.35.0 still frees
 the interrupted request's slot later (0.22 s p95 on AC, 0.56 s on battery); that is recorded separately and shows up
 as the wait before the next answer, not as a slower interruption. **Cmd + Option + M** works only after you allow Maximus under System Settings → Privacy & Security →
@@ -3118,8 +3119,9 @@ sentence, within 60 ms in 95 % of cases (100 ms if the echo's loudness drifts by
 never interrupts. The calibration also asks you to wait until you hear
 Maximus reading before you interrupt it.
 
-Status on December 7: room run 3 confirmed the faster decision (57.65 ms p95 over the held-out echo) but stopped
-twice by itself in the live part, so one more room run with you present is still open before v1.0 is tagged. The
+Status on December 8: room run 3 confirmed the faster decision (57.65 ms p95 over the held-out echo) but stopped
+twice by itself in the live part; room run 4 passed the live part but its recorded replies were too quiet relative to
+the echo for the mixtures, so a room run that passes every check is still open before v1.0 is tagged. The
 native HUD passed 60 FPS on AC power with and without `--live-pack`, and the interruption bound passes as the owner
 redefined it (see [Current release](#current-release--maximus-core-v10-release-candidate-untagged)). The two saved-chat counts recorded before December 4 (2 sessions, 126 messages) still differ from
 today's (1 session, 0 messages); the cause is unknown and nothing was restored.
@@ -3170,7 +3172,8 @@ Incognito chats. **Maximus Core v1.0 is Feature Complete** (a release candidate,
 services are strictly silent. Phase 14 pacing regressions and the master-volume lock
 remain in place for optional voice runs. Configurable saved-session retention and separate
 durable-fact listing/deletion controls are complete. Remaining acceptance work is
-real-room voice performance (room run 3 on December 7 stopped twice by itself in its live part). The sustained native
+real-room voice performance (no room run has yet passed every check: run 3 failed its live part, run 4 its
+mixtures). The sustained native
 60 fps check passed on normal power on December 7, and the owner redefined the 100 ms interruption bound to
 Maximus's side (everything Maximus controls finishes within 34 ms of the onset; Ollama's runner release is recorded
 separately).
