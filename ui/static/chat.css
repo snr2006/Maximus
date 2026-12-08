@@ -413,6 +413,10 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 @media(max-width:650px) { .divergence-chart svg { height: 32px; } .divergence-chart figcaption { font-size: 7px; } }
 /* Calibration & Reliability drawer (Phase 27): collapsed by default, scrolls inside its own bounds. */
 .calibration-drawer { flex-basis: 100%; min-width: 0; border-top: 1px solid var(--line-soft); padding-top: 10px; }
+/* Open drawers never take the conversation's place: past its share of the window the monitor scrolls inside itself,
+   so answers and the composer stay on screen at the installed window's default size. */
+.replay-panel { flex-shrink: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#conversation { min-height: min(140px, 20vh); }   /* below what closed drawers leave it at 1000 x 800 */
 .calibration-drawer > summary { cursor: pointer; color: var(--muted); font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; }
 .calibration-drawer > summary small { margin-left: 8px; color: var(--subtle); font-weight: 400; letter-spacing: 0; text-transform: none; }
 .calibration-drawer > summary:focus-visible, .calibration-body select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -515,6 +519,9 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 .stress-pack { display: inline-flex !important; grid-auto-flow: column; align-items: center; gap: 6px; color: var(--text) !important; font: 11px var(--mono) !important; }
 .stress-shocks { display: grid; gap: 8px; }
 .stress-shock { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px 8px; align-items: end; padding: 6px 8px; border: 1px solid var(--line-soft); border-radius: 6px; }
+/* A text field's intrinsic width (about 156 px) is wider than a 110 px track: size fields to their own column. */
+.stress-shock label { grid-template-columns: minmax(0, 1fr); }
+.stress-shock input, .stress-shock select { width: 100%; min-width: 0; }
 .stress-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .stress-actions button, .stress-remove { padding: 4px 10px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface); color: var(--text); font: 11px var(--mono); cursor: pointer; }
 .stress-actions button:hover:not(:disabled), .stress-remove:hover:not(:disabled) { background: var(--surface-hover); }

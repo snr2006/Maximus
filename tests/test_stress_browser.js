@@ -204,6 +204,44 @@ const unescapeMarkdown = value => value.replace(/\\(.)/g, '$1');
     await phone.screenshot({path: SHOT.replace('MODE', 'mobile'), fullPage: false});
     await phone.close();
 
+    // The installed window's default size (1000 x 800 with a 28 px title bar): with the drawer open, before and after a
+    // run, the conversation and the composer stay on screen and every shock field stays inside its own row.
+    const windowed = await open({width: 1000, height: 772});
+    await windowed.waitForFunction(() => !document.getElementById('stress-controls').disabled);
+    assert.ok(await windowed.evaluate(() => { const panel = document.querySelector('.replay-panel'); return panel.scrollHeight <= panel.clientHeight + 1; }),
+      'with every drawer closed the monitor shows all of its drawers without scrolling');
+    await windowed.focus('#stress-drawer > summary');
+    await windowed.keyboard.press('Enter');
+    await windowed.waitForFunction(() => {
+      const panel = document.querySelector('.replay-panel').getBoundingClientRect();
+      const head = document.querySelector('#stress-drawer > summary').getBoundingClientRect();
+      const body = document.querySelector('.stress-body').getBoundingClientRect();
+      return head.top >= panel.top - 1 && head.bottom <= panel.bottom + 1 && body.top < panel.bottom - 60;
+    }, null, {timeout: 5000});                       // the opened drawer is brought into the panel's view
+    await windowed.click('#stress-sample');
+    const fit = () => windowed.evaluate(() => {
+      const box = node => node.getBoundingClientRect();
+      const rows = [...document.querySelectorAll('#stress-shocks .stress-shock')].map(row => {
+        const edge = box(row), controls = [...row.querySelectorAll('input, select, button')].map(box);
+        const overlaps = controls.some((a, i) => controls.slice(i + 1).some(b =>
+          Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1));
+        return {outside: controls.some(c => c.left < edge.left - 1 || c.right > edge.right + 1), overlaps};
+      });
+      const body = document.querySelector('.stress-body'), main = document.querySelector('main');
+      return {rows, sideways: body.scrollWidth > body.clientWidth + 1, conversation: box(document.getElementById('conversation')).height,
+        composer: box(document.getElementById('composer')).bottom, height: innerHeight, pushed: main.scrollHeight > main.clientHeight + 1};
+    });
+    for (const stage of ['sample', 'result']) {
+      if (stage === 'result') { await windowed.click('#stress-run'); await waitPanel(windowed, 'result'); }
+      const layout = await fit();
+      assert.equal(layout.rows.length, 3, stage);
+      assert.ok(layout.rows.every(row => !row.outside && !row.overlaps), `${stage}: shock fields overflow or overlap ${JSON.stringify(layout.rows)}`);
+      assert.ok(!layout.sideways, `${stage}: the drawer scrolls sideways`);
+      assert.ok(layout.conversation >= 120, `${stage}: the open drawer leaves the conversation ${layout.conversation}px`);
+      assert.ok(layout.composer <= layout.height && !layout.pushed, `${stage}: the composer is pushed off screen (${layout.composer} > ${layout.height})`);
+    }
+    await windowed.close();
+
     // Incognito: the comparison runs in RAM, never offers export, and nothing private is ever sent to /export.
     const exportsBefore = requests.filter(item => item.path.endsWith('/export')).length;
     await setPrivate(page, true);

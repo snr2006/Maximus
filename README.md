@@ -16,34 +16,48 @@ use a deep male local voice (Tom preferred, with installed-voice fallback) and t
 neutral core persona. New feature scripts load inside the daemon without resetting active LLM
 context; each successful integration immediately updates the project architecture record.
 
-## Current release — Maximus Core v1.0 release candidate (untagged)
+## Current release — Maximus Core v1.0 (text-first, voice deferred)
 
-**Verified December 7, 2026.** All **944 tests passed** (235.5 s). The installed app at `/Applications/Maximus.app`
-was rebuilt, checked and used: questions are answered in the window and in the browser interface, the window hides
-and comes back from the Dock and the menu, **Quit Completely** stops the app and its background services, and
-reopening restores them. A defect found in the installed app is fixed: the window's own hide button, links in
-answers, **Calibrate Room Echo…** and the calibration banner's **Cancel** did nothing, because the page's security
-policy blocked the bridge they used. On normal power the native HUD now holds 60 FPS in all five active stages,
-with and without a live local model run.
+**Text-first release, December 8, 2026.** v1.0 ships as a text app: you type in the installed window (or the optional
+browser interface), a local model served by Ollama (`qwen2.5:14b`) answers on this Mac, and the **MULTIVERSE MONITOR**
+tools run locally. On December 8 the owner decided to "ship Maximus as a text-first app for now", so **voice acceptance
+is deferred by the owner's decision, not passed**, and this is not a 36-of-36 release. The voice code is unchanged and
+off by default: both background services run with `MAXIMUS_SILENT=1`, `MAXIMUS_TTS=0` and `MAXIMUS_DUCK=0`, and neither
+the app nor the services open the microphone. Optional voice mode is still a separate Terminal command (see [Run](#run)).
+Its record at the deferral: room runs 1–4 failed and room run 5 (December 8) passed and saved a calibration for the
+MacBook Air speakers and microphone; the 100 ms interruption bound passes only as the owner redefined it on December 7
+(Maximus's side within 34 ms p95); under the original wording it fails, because Ollama frees the interrupted request's
+slot 205 / 221 ms (p50 / p95) after your voice on AC and 517 / 556 ms on battery; and the wake phrase → question →
+sleep phrase path was never confirmed on the microphone.
 
-All three acceptance checks that were still open now pass on this candidate. **Room echo check:** run 5 (December 8,
-MacBook Air speakers and microphone) passed every fixed criterion: Maximus's own voice never stopped it (no false
-stop in 6 echo-only sentences, nor before your reply in the 5 live ones), recorded "stop Maximus" over its speech was
-heard 6 of 6 times within 54 ms (p95) and live 5 of 5 times within 49 ms. The calibration was saved for that speaker-and-microphone route, and voice mode
-uses it from now on; with headphones or another device it keeps the default echo filter until you calibrate that
-route. Runs 3 and 4 had each failed one part (two false stops; replies too quiet against the echo). **Native HUD:** 60
-FPS in all five active stages on normal power, with and without a live local model run. **Interruption:** passes as
-the owner redefined it on December 7: Maximus stops playback and generation within 34 ms of your voice (p95, on AC
-and on battery with Low Power Mode). Ollama 0.35.0 still frees the interrupted request's slot later (0.22 s p95 on AC,
-0.56 s on battery); that is recorded separately and shows up as the wait before the next answer, not as a slower
-interruption.
+**Checked on the installed app (December 8).** The non-voice subsystems of the historical tally (inference, GraphRAG,
+macOS bridge, swarm, HUD and daemon, six checks each) read **30 of 30**; the six voice checks are deferred, not counted.
+Every check below used Incognito, so nothing was saved:
 
-v1.0 is **not tagged yet**: the documented voice activation path (wake phrase, a question, sleep phrase) still has to
-be confirmed once on the microphone; it is covered by the automated tests only.
+- **Chat:** a normal question was answered in 22.4 s from a cold model ("The capital of Japan is Tokyo."), and in 16–20 s
+  while a Stress Test or a background prediction was running.
+- **Responsive while working:** during an answer the page never froze for more than 100 ms (frame gap p95 18 ms, worst
+  68 ms) and `/health` answered within 5 ms. The message box is locked until the answer arrives, by design.
+- **Multiverse Monitor:** a live **Stress Test** (Supply chain pack, one shock: supplier delay of 10 more days)
+  returned its result in 44 minutes (2,624 s), and in 52 minutes (3,105 s) when a background prediction shared the
+  model; opening a cell's details took 0.9 s, and **Cancel** stopped a full-sample run in 120 ms. The other three
+  drawers showed their private Incognito states correctly.
+- **Background prediction:** acknowledged in under 0.25 s, and chat kept answering (16–18 s) while it ran. The page's
+  handling of a finished result was checked with test job data; a live result reaching a visible page was not
+  observed, because the page was hidden each time a live job finished.
+- **Repair 14:** at the window's default size an opened **Stress Test** drawer pushed the conversation and the message
+  box off the window and its shock fields overlapped; the monitor now scrolls inside itself (regression-tested).
+- **Tests:** the full silent suite passed 944/944 (231.6 s, 0 skips); swarm 48/48; HUD render audit OK.
+
+Limits of this release: the **Stress Test** sample needs about 4 hours of live model time on this Mac (about 20 minutes
+per 256-persona branch), twice the 2-hour limit, so packs that cannot finish live use the labelled deterministic
+reference; a one-pack, one-shock comparison took 44–52 minutes here. Its progress line counts finished branches only. In
+Incognito a background prediction's result is kept in RAM for five minutes after it finishes, so keep the window open
+(not hidden, screen unlocked) until it appears; in a saved chat the result is saved to the chat.
+
 **Cmd + Option + M** works only after you allow Maximus under System Settings → Privacy & Security →
 Accessibility and Input Monitoring; the Dock icon, the **Maximus** menu and the Desktop shortcut work without it.
-Voice mode is a separate Terminal session: choose **Maximus → Quit Completely** first (see [Run](#run)).
-Details: [v1.0 finish in docs/PROJECT_STATE.md](docs/PROJECT_STATE.md#v10-finish--installed-app-verification-desktop-bridge-repair-room-run-3-december-7-2026).
+Details: [v1.0 text-first release in docs/PROJECT_STATE.md](docs/PROJECT_STATE.md#v10-text-first-release--voice-acceptance-deferred-by-the-owner-december-8-2026).
 See [Phase 32 and the whole-product audit](#phase-32-and-the-whole-product-audit). The signed native client
 is installed at `/Applications/Maximus.app`. The assistant and web LaunchAgents
 run silently, and local Ollama serves `qwen2.5:14b`. At the December 3 release check the
@@ -368,7 +382,8 @@ python3 -m app.main              # text mode (standard library only)
 .venv/bin/python -m app.main --voice   # voice mode
 ```
 
-Voice mode and the installed app's silent background service cannot run at the same time
+Voice mode is optional and outside the v1.0 acceptance (voice is deferred by the owner's decision of December 8;
+the app and its services keep voice off). Voice mode and the installed app's silent background service cannot run at the same time
 (both own the same daemon lock). With the app installed, choose **Maximus → Quit Completely**
 first, then start voice mode; otherwise it prints "Maximus daemon is already running." and
 exits. Press Control-C to end voice mode, then reopen Maximus from Applications or the Desktop
@@ -2953,7 +2968,7 @@ question asked straight after an interruption waits for the runner, not for Maxi
 difference in the runner rows is within run-to-run variation over eight trials, and the Phase 31 code
 change does not touch that path. A sub-100 ms runner release is therefore not reachable from the client
 with Ollama 0.35.0. On December 7 the owner decided that the 100 ms bound is judged on Maximus's side, with the
-runner's release recorded separately (see [Current release](#current-release--maximus-core-v10-release-candidate-untagged)). These runs were made on battery with Low Power Mode
+runner's release recorded separately (see [Current release](#current-release--maximus-core-v10-text-first-voice-deferred)). These runs were made on battery with Low Power Mode
 on; the earlier historical figure (373.41 ms p95) came from a different probe and different conditions and
 is not a before/after comparison.
 
@@ -3130,9 +3145,12 @@ twice by itself in the live part; room run 4 passed the live part but its record
 the echo for the mixtures; room run 5 passed every check (mixtures 6 of 6, p95 54.13 ms; live 5 of 5, 0 false, p95
 48.70 ms) and saved the calibration for the built-in speakers and microphone. The
 native HUD passed 60 FPS on AC power with and without `--live-pack`, and the interruption bound passes as the owner
-redefined it (see [Current release](#current-release--maximus-core-v10-release-candidate-untagged)). The two saved-chat counts recorded before December 4 (2 sessions, 126 messages) still differ from
+redefined it (see [Current release](#current-release--maximus-core-v10-text-first-voice-deferred)). The two saved-chat counts recorded before December 4 (2 sessions, 126 messages) still differ from
 the December 4 reading (1 session, 0 messages); the cause is unknown and nothing was restored. Since December 7 the
 counts include the owner's own new chat (2 sessions, 4 messages).
+Later on December 8 the owner decided to ship v1.0 text-first: voice work stopped, voice stays off by default, and
+voice acceptance (including the unconfirmed wake phrase → question → sleep phrase path) is deferred, not passed (see
+[Current release](#current-release--maximus-core-v10-text-first-voice-deferred)).
 
 ## End-to-end audit and local feed adapters
 
@@ -3176,11 +3194,12 @@ Orchestrator Engine), Phase 21 (User-Space Sandboxed Agent Execution Mesh), Phas
 (on-demand feed ingestion and point-in-time local GraphRAG), Phase 23
 (Deterministic Backtesting & Replay Engine), Phase 24 (commercial core packaging), Phase 25 (adaptive resources, context compression
 and cinematic telemetry), Phase 26 (held-out evaluation and confidence calibration), Phase 27 (real-dataset benchmark CLI and HUD reliability drawer), Phase 28 (provenance-aware watchlists and threshold-triggered briefings), Phase 29 (leakage-safe credibility evolution and regime diagnostics), Phase 30 (multi-pack counterfactual stress testing and executive report export), Phase 31 (Ollama abort measurement and power-aware native HUD telemetry), Phase 32 (explicit room echo calibration) and the whole-product audit, and Phase 12 (log rotation) are implemented, along with network/socket recovery and RAM-only
-Incognito chats. **Maximus Core v1.0 is Feature Complete** (a release candidate, untagged until the voice activation path is confirmed on the microphone). The default login
+Incognito chats. **Maximus Core v1.0 is Feature Complete** and ships text-first (December 8): voice acceptance is deferred by the owner's decision, not passed. The default login
 services are strictly silent. Phase 14 pacing regressions and the master-volume lock
 remain in place for optional voice runs. Configurable saved-session retention and separate
-durable-fact listing/deletion controls are complete. Real-room voice performance passed on December 8 (room run 5
-passed every check after run 3 failed its live part and run 4 its mixtures). The sustained native
+durable-fact listing/deletion controls are complete. The physical room echo check passed once on December 8 (room run 5
+passed every check after runs 1–4 failed; run 3 its live part, run 4 its mixtures); with voice deferred it is not
+counted toward v1.0. The sustained native
 60 fps check passed on normal power on December 7, and the owner redefined the 100 ms interruption bound to
 Maximus's side (everything Maximus controls finishes within 34 ms of the onset; Ollama's runner release is recorded
 separately).

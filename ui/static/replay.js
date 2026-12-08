@@ -10,6 +10,13 @@
   const chart = document.getElementById('divergence-chart'), panel = document.querySelector('.replay-panel');
   const line = document.getElementById('divergence-line'), glow = document.getElementById('divergence-glow');
   const samples = []; let series = '', lastPoint = '', lastSequence = -1;
+  // chat.css bounds the panel so the conversation keeps its space; past that the panel scrolls inside itself. Bring an
+  // opened drawer to the top of the panel instead of leaving its body below the panel's edge.
+  panel?.querySelectorAll?.(':scope > details')?.forEach(drawer => drawer.addEventListener('toggle', () => {
+    if (!drawer.open) return;
+    const edge = panel.getBoundingClientRect(), box = drawer.getBoundingClientRect();
+    if (box.bottom > edge.bottom && box.top > edge.top) panel.scrollTop += box.top - edge.top - 8;
+  }));
   function trace(state) {
     const id = state ? `${state.run_id}:${state.timeline}` : '';
     if (series !== id || !state) { samples.length = 0; lastPoint = ''; series = id; lastSequence = -1; }
