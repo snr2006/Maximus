@@ -55,6 +55,9 @@ reference; a one-pack, one-shock comparison took 44–52 minutes here. Its progr
 Incognito a background prediction's result is kept in RAM for five minutes after it finishes, so keep the window open
 (not hidden, screen unlocked) until it appears; in a saved chat the result is saved to the chat.
 
+**New after v1.0: Lead Persona.** In **MULTIVERSE MONITOR → Lead Persona** one persona of a pack drafts a proposal for
+your brief and the other 255 personas of that pack review it; see [Lead Persona simulation](#lead-persona-simulation).
+
 **Cmd + Option + M** works only after you allow Maximus under System Settings → Privacy & Security →
 Accessibility and Input Monitoring; the Dock icon, the **Maximus** menu and the Desktop shortcut work without it.
 Details: [v1.0 text-first release in docs/PROJECT_STATE.md](docs/PROJECT_STATE.md#v10-text-first-release--voice-acceptance-deferred-by-the-owner-december-8-2026).
@@ -3184,6 +3187,78 @@ model context. External local simulations can publish bounded aggregate counters
 the owner-only socket with `swarm_publish`. The existing swarm and replay SSE routes
 display those counters and historical drift.
 
+## Lead Persona simulation
+
+One persona drafts a proposal and the other 255 personas of the same pack review it. Open a chat, then
+**MULTIVERSE MONITOR → Lead Persona**:
+
+1. Choose **Pack** (Finance, Defense or Supply chain). Changing the pack clears the chosen lead.
+2. Click **Lead persona** and type part of an ID, a role or a focus (for example `logistics` or `lead-time`). Use the
+   arrow keys and Enter, or click a match. Each match shows its ID, role and focus.
+3. Write a **Brief**, or click **Use example brief**:
+   *Our supplier's delivery slipped from 5 days to 12 days. Propose a response that keeps the next shipment on schedule.*
+4. Keep **Seed** at 7 (the Stress Test convention) or enter another whole number, then click **Run simulation**.
+
+Progress shows at once: *Queued*, *Drafting the proposal*, then *Reviewing n / 255*. **Cancel** stops the run and
+reports exactly what had finished; a newer run in the same chat replaces an older one, and a late result never
+overwrites a cancelled run. Chat keeps working while it runs: the simulation uses the existing background queue and
+workers, and every model call yields to your chat (the same admission and preemption as the 256-persona packs).
+
+The result lists, in order:
+
+- **The lead's proposal**: a summary, one to four actions and at most two risks, validated before anyone reviews it.
+  If the draft fails or is cancelled, no review is sent.
+- **Reviewer consensus**: weighted support = support weight ÷ (support + oppose weight) over usable votes. Each vote
+  weighs credibility score × live reliability multiplier × the reviewer's confidence, each factor once (the
+  established pack weighting). A consensus needs at least 128 usable votes of the 255; otherwise the panel says
+  *Insufficient evidence*. Exactly equal weights say *Tie*.
+- **The strongest dissenting reasons**: the objections when reviewers support it, the supporting reasons when they
+  oppose it. Identical reasons are merged, ordered by weight, then count, then text.
+- **Participation**: 255 assigned reviewers (the lead is never one of them and never votes), with usable votes,
+  abstentions (uncertain or zero confidence), invalid reviews, unavailable reviewers and reviews not completed, each
+  counted separately. Abstentions and missing reviews are not in the denominator.
+- **Run details**: pack and fingerprint, lead, seed, execution source, model, elapsed time and the replay reference.
+
+Every reviewer gets the same brief and the exact frozen proposal through the established ballot request and validation,
+and never sees another reviewer's answer. The brief and the proposal are data: nothing in a simulation can call a tool
+or take an action. The result is simulated advice, not a decision.
+
+**Replays.** Complete runs are recorded in `data/lead_replay.db` (versioned; created by the first complete run, so it is
+normally absent). The record holds the lead, the pack fingerprint, the seed, the exact proposal, the reviewer list, the
+applied weights and the result; each read re-verifies its checksum, and only the chat that ran it can read it. When a
+rerun with the same inputs, seed and model produces the same proposal and reviews, it gets the same replay reference
+and the panel says *reproduces an earlier run exactly*; if anything differs it says so.
+Simulation judgments never reach live credibility evidence: the outcome resolver reads only `data/live_replay.db`.
+Partial, failed and cancelled runs are shown but not recorded.
+
+**Incognito.** The run, its result and its replay stay in memory and leave with the job (five minutes after it
+finishes, or as soon as you leave Incognito). Credibility is not read; every reviewer weighs the 0.5 prior.
+
+**Measured on this Mac (December 8, `qwen2.5:14b`, one run, the example brief, Supply chain, lead
+`supply_chain-logistics-002`, seed 7).** It completed in **2052.5 s (34.2 min)**: the proposal took 37.0 s (including
+loading the model) and the 255 reviews 2015.4 s at two inference lanes, about 7.9 s per review. All 255 reviewers
+returned a valid vote (0 abstentions, invalid or unavailable); 225 supported and 30 opposed (weighted support 88.8% on
+the 0.5 prior, since no credibility evidence exists yet). All 30 objections came from Climate Risk Analysts and
+said, in five wordings, that the proposal lacks a climate risk assessment. Asking the lead again with the same request and seed returned the
+identical proposal. This run was a separate process against the local model, not the installed daemon, with nothing
+else using the model; expect it to be slower while you chat or run other jobs. One run does not show that every fresh
+generation repeats exactly; the replay record makes a recorded run checkable, not a new one predictable.
+
+**HTTP API** (same origin, `X-Maximus-Token` header, the chat's `session_id` and `incognito` on every call):
+`GET /api/lead/personas?pack=…`, `POST /api/lead/simulations` with
+`{"session_id", "incognito", "request": {"pack", "lead_id", "brief", "seed"}}`, `GET /api/lead/simulations/{id}`,
+`GET /api/lead/simulations/{id}/result`, `DELETE /api/lead/simulations/{id}` and `GET /api/lead/replays/{replay_id}`.
+A persona from another pack is refused with `422`; another chat's run is `404`.
+
+### Verification
+
+`tests/test_lead_persona.py` (31 tests) uses a deterministic injected model stand-in that receives the exact request
+bodies: the proposal request goes only to the chosen lead, the 255 reviewers are distinct and are exactly the rest of
+the pack, every reviewer gets the identical proposal, failed and cancelled drafts dispatch nothing, mid-review
+cancellation, partial results, ties, zero usable votes, deterministic ordering, reproducibility, replay integrity and
+ownership, Incognito and the real daemon socket and HTTP routes. `tests/test_lead_persona_browser.js` drives the HUD in
+headless Chrome, including a phone-width window and ordinary chat during a held run.
+
 ## Roadmap
 
 See [`docs/PROJECT_STATE.md`](docs/PROJECT_STATE.md). Phase 16 (local web chat and
@@ -3193,7 +3268,7 @@ and Fact Policy), Phase 18.5 (Deep System Stabilization & Error Patching), Phase
 Orchestrator Engine), Phase 21 (User-Space Sandboxed Agent Execution Mesh), Phase 22
 (on-demand feed ingestion and point-in-time local GraphRAG), Phase 23
 (Deterministic Backtesting & Replay Engine), Phase 24 (commercial core packaging), Phase 25 (adaptive resources, context compression
-and cinematic telemetry), Phase 26 (held-out evaluation and confidence calibration), Phase 27 (real-dataset benchmark CLI and HUD reliability drawer), Phase 28 (provenance-aware watchlists and threshold-triggered briefings), Phase 29 (leakage-safe credibility evolution and regime diagnostics), Phase 30 (multi-pack counterfactual stress testing and executive report export), Phase 31 (Ollama abort measurement and power-aware native HUD telemetry), Phase 32 (explicit room echo calibration) and the whole-product audit, and Phase 12 (log rotation) are implemented, along with network/socket recovery and RAM-only
+and cinematic telemetry), Phase 26 (held-out evaluation and confidence calibration), Phase 27 (real-dataset benchmark CLI and HUD reliability drawer), Phase 28 (provenance-aware watchlists and threshold-triggered briefings), Phase 29 (leakage-safe credibility evolution and regime diagnostics), Phase 30 (multi-pack counterfactual stress testing and executive report export), Phase 31 (Ollama abort measurement and power-aware native HUD telemetry), Phase 32 (explicit room echo calibration) and the whole-product audit, and Phase 12 (log rotation) are implemented, as is the Lead Persona simulation (after v1.0), along with network/socket recovery and RAM-only
 Incognito chats. **Maximus Core v1.0 is Feature Complete** and ships text-first (December 8): voice acceptance is deferred by the owner's decision, not passed. The default login
 services are strictly silent. Phase 14 pacing regressions and the master-volume lock
 remain in place for optional voice runs. Configurable saved-session retention and separate

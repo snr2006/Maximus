@@ -378,6 +378,65 @@ def export_stress_comparison(payload: StressExport, job_id: str = JOB_ID):
     return _stress_exchange('stress_export', payload.session_id, False, job_id=job_id)
 
 
+# -- Lead persona simulations. Shape and privacy are checked at the request boundary; the daemon owns validation, the
+# pack snapshot, execution, ownership and the replay ledger. No `core` import here.
+
+class LeadRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    pack: Literal['finance', 'defense', 'supply_chain']
+    lead_id: str = Field(min_length=1, max_length=64, pattern=r'^[a-z][a-z0-9_-]{0,63}$')
+    brief: str = Field(min_length=1, max_length=2000)
+    seed: int = Field(default=7, strict=True, ge=0, lt=2**63)
+
+
+class LeadSubmit(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    session_id: str = Field(min_length=1, max_length=128)
+    incognito: StrictBool = False
+    request: LeadRequest
+
+
+def _lead_exchange(operation, session_id, incognito, **fields):
+    if not 1 <= len(session_id) <= 128:
+        raise HTTPException(422, 'Invalid session')
+    private = incognito or memory.is_incognito_session(session_id)
+    if private != incognito:
+        raise HTTPException(422, 'Incognito mode does not match this session')
+    if not private:
+        _require_session(session_id)
+    return _job_exchange(dict(operation=operation, session_id=session_id, incognito=incognito, **fields))
+
+
+@app.get('/api/lead/personas')
+def lead_personas(session_id: str, pack: Literal['finance', 'defense', 'supply_chain'], incognito: bool = False):
+    return _lead_exchange('lead_personas', session_id, incognito, pack=pack)
+
+
+@app.post('/api/lead/simulations', status_code=202)
+def submit_lead_simulation(payload: LeadSubmit):
+    return _lead_exchange('lead_submit', payload.session_id, payload.incognito, request=payload.request.model_dump())
+
+
+@app.get('/api/lead/simulations/{job_id}')
+def lead_simulation_status(session_id: str, job_id: str = JOB_ID, incognito: bool = False):
+    return _lead_exchange('lead_status', session_id, incognito, job_id=job_id)
+
+
+@app.get('/api/lead/simulations/{job_id}/result')
+def lead_simulation_result(session_id: str, job_id: str = JOB_ID, incognito: bool = False):
+    return _lead_exchange('lead_result', session_id, incognito, job_id=job_id)
+
+
+@app.delete('/api/lead/simulations/{job_id}')
+def cancel_lead_simulation(session_id: str, job_id: str = JOB_ID, incognito: bool = False):
+    return _lead_exchange('lead_cancel', session_id, incognito, job_id=job_id)
+
+
+@app.get('/api/lead/replays/{replay_id}')
+def lead_simulation_replay(session_id: str, replay_id: str = PathParam(pattern=r'^[0-9a-f]{64}$'), incognito: bool = False):
+    return _lead_exchange('lead_replay', session_id, incognito, replay_id=replay_id)
+
+
 @app.get("/api/sessions/{session_id}/swarm")
 async def swarm_events(session_id: str, request: Request):
     if not 1 <= len(session_id) <= 128:

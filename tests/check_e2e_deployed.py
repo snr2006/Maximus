@@ -96,7 +96,7 @@ def live_check():
         native_result=json.loads(out)
         assert native.returncode==0 and (native_result['status'],native_result['silent'],native_result['tts'])==('ok','1','0')
         installed=Path(native_result['resources'])
-        for name in ('templates/chat.html','static/hud.js','static/hud-scene.js','static/replay.js','static/watchlist.js','static/reliability.js','static/stress.js',
+        for name in ('templates/chat.html','static/hud.js','static/hud-scene.js','static/replay.js','static/watchlist.js','static/reliability.js','static/stress.js','static/lead.js',
                      'static/swarm.js','static/telemetry.js','static/chat.css'):
             assert (installed/name).read_bytes()==(PROJECT_ROOT/'ui'/name).read_bytes()
         client=request.build_opener(request.ProxyHandler({}))

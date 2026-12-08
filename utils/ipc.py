@@ -274,6 +274,19 @@ class TextIpcServer:
                             answer = {'error': 'Invalid comparison request', 'status': 422}
                         connection.sendall(json.dumps(answer, allow_nan=False).encode())
                         return
+                    if isinstance(payload, dict) and str(payload.get('operation', '')).startswith('lead_'):
+                        from core.lead_persona import LeadError
+                        from core.swarm_jobs import handle_lead
+                        try:
+                            answer = handle_lead(payload)
+                        except LookupError:
+                            answer = {'error': 'Unknown simulation for this session', 'status': 404}
+                        except LeadError as error:
+                            answer = {'error': str(error), 'code': error.code, 'status': 422}
+                        except (ValueError, TypeError, OSError, KeyError, RecursionError):
+                            answer = {'error': 'Invalid simulation request', 'status': 422}
+                        connection.sendall(json.dumps(answer, allow_nan=False).encode())
+                        return
                     if isinstance(payload, dict) and str(payload.get('operation', '')).startswith('watch_'):
                         from core.watchlist import WatchError, handle_watch
                         try:

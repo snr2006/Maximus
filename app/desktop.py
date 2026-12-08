@@ -453,7 +453,7 @@ def self_test() -> dict:
         if importlib.util.find_spec(module) is None:
             raise RuntimeError(f"Missing desktop dependency: {module}")
     for asset in ("templates/chat.html", "static/chat.js", "static/chat.css", "static/theme.js",
-                  "static/hud.js", "static/hud-scene.js", "static/swarm.js", "static/replay.js", "static/watchlist.js", "static/reliability.js", "static/stress.js",
+                  "static/hud.js", "static/hud-scene.js", "static/swarm.js", "static/replay.js", "static/watchlist.js", "static/reliability.js", "static/stress.js", "static/lead.js",
                   "static/actions.js", "static/telemetry.js", "static/vendor/three-r125.min.js",
                   "static/vendor/three-LICENSE.txt", "static/vendor/three-runtime.js"):
         if not (web_ui.ROOT / "ui" / asset).is_file():

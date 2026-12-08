@@ -14,6 +14,8 @@ WORKERS = 2
 RESULT_TTL = 300.
 COMPARISON_TTL = 3600.          # a finished comparison stays readable (and exportable) for an hour
 PRIVATE_COMPARISON_TTL = 300.   # an Incognito comparison lives only in RAM and only briefly
+LEAD_TTL = 3600.                 # a finished lead persona simulation stays readable for an hour
+PRIVATE_LEAD_TTL = 300.          # an Incognito one, with its RAM-only replay ledger, only briefly
 
 
 def validate_session(session_id, incognito):
@@ -27,8 +29,9 @@ def validate_session(session_id, incognito):
 
 
 class SwarmJobs:
-    def __init__(self, factory=None):
+    def __init__(self, factory=None, lead_factory=None):
         self.factory = factory
+        self.lead_factory = lead_factory
         self.lock = threading.RLock()
         self.jobs = OrderedDict()
         self.workers = set()
@@ -37,8 +40,15 @@ class SwarmJobs:
     def _prune(self):
         now = time.monotonic()
         for key, job in list(self.jobs.items()):
-            if job['state'] in ('complete', 'cancelled', 'failed') and now-job['updated'] > job.get('ttl', RESULT_TTL):
-                del self.jobs[key]
+            if job['state'] in ('complete', 'partial', 'cancelled', 'failed') and now-job['updated'] > job.get('ttl', RESULT_TTL):
+                self._drop(key)
+
+    def _drop(self, key):
+        """Remove a finished job; a private lead job's RAM-only replay ledger is closed with it."""
+        job = self.jobs.pop(key, None)
+        if job is not None and job.get('ledger') is not None:
+            job['ledger'].close()
+            job['ledger'] = None
 
     def submit(self, envelope, *, persist=True, on_done=None):
         """persist=False keeps the reply out of saved chat; on_done(state, report) runs once the job ends."""
@@ -130,11 +140,97 @@ class SwarmJobs:
             self.jobs.pop(key, None)
             return {'id': key, 'state': 'discarded', 'session_id': session_id, 'incognito': incognito, 'kind': 'comparison'}
 
+    # -- Lead persona simulations: the same bounded queue, workers and admission as every background job.
+
+    def submit_lead(self, session_id, incognito, request, snapshot):
+        """Queue a validated lead persona simulation on its frozen pack snapshot.
+
+        A newer run in the same chat supersedes an older one that is still queued or running, so a late result can never
+        replace it. Results stay in RAM; an Incognito run's replay ledger is RAM-only and leaves with the job.
+        """
+        validate_session(session_id, incognito)
+        from core.lead_persona import REVIEWERS, LeadReplayLedger
+        with self.lock:
+            self._prune()
+            for job in self.jobs.values():
+                if job.get('kind') == 'lead' and (job['session_id'], job['incognito']) == (session_id, incognito) \
+                        and job['state'] in ('queued', 'running'):
+                    job['stop'].set()
+                    if job['state'] == 'queued':
+                        job.update(state='cancelled', request=None, snapshot=None, updated=time.monotonic())
+            if self.closed or sum(j['state'] in ('queued', 'running') for j in self.jobs.values()) >= MAX_PENDING:
+                raise ValueError('Background queue is full or stopping; try again shortly')
+            while len(self.jobs) >= MAX_JOBS:
+                completed = next((key for key, job in self.jobs.items() if job['state'] not in ('queued', 'running')), None)
+                if completed is None:
+                    raise ValueError('Background queue is full')
+                self._drop(completed)
+            key = uuid.uuid4().hex
+            self.jobs[key] = dict(id=key, kind='lead', state='queued', session_id=session_id, incognito=incognito,
+                envelope=None, request=request, snapshot=snapshot, stop=threading.Event(), updated=time.monotonic(),
+                response=None, report=None, persist=False, on_done=None,
+                progress={'stage': 'queued', 'reviewed': 0, 'returned': 0, 'unavailable': 0, 'assigned': REVIEWERS},
+                ledger=LeadReplayLedger(':memory:') if incognito else None,
+                ttl=PRIVATE_LEAD_TTL if incognito else LEAD_TTL)
+            while len(self.workers) < min(WORKERS, sum(j['state'] in ('queued', 'running') for j in self.jobs.values())):
+                worker = threading.Thread(target=self._work, name='maximus-swarm-job', daemon=True)
+                self.workers.add(worker)
+                try:
+                    worker.start()
+                except RuntimeError:
+                    self.workers.discard(worker)
+                    self._drop(key)
+                    raise ValueError('Background worker unavailable') from None
+            return self._public(self.jobs[key])
+
+    def lead(self, key, session_id, incognito=False):
+        """(public job, report) for a lead simulation this session owns; ownership is the stored session and privacy."""
+        validate_session(session_id, incognito)
+        with self.lock:
+            self._prune()
+            job = self.jobs.get(key)
+            if job is None or job.get('kind') != 'lead' or (job['session_id'], job['incognito']) != (session_id, incognito):
+                raise LookupError('Unknown simulation for this session')
+            return self._public(job), job['report']
+
+    def discard_lead(self, key, session_id, incognito=False):
+        """Cancel a queued or running simulation (it reports what it finished), or release a finished one at once."""
+        validate_session(session_id, incognito)
+        with self.lock:
+            job = self.jobs.get(key)
+            if job is None or job.get('kind') != 'lead' or (job['session_id'], job['incognito']) != (session_id, incognito):
+                raise LookupError('Unknown simulation for this session')
+            if job['state'] in ('queued', 'running'):
+                job['stop'].set()
+                if job['state'] == 'queued':
+                    job.update(state='cancelled', request=None, snapshot=None, updated=time.monotonic())
+                return self._public(job)
+            self._drop(key)
+            return {'id': key, 'state': 'discarded', 'session_id': session_id, 'incognito': incognito, 'kind': 'lead'}
+
+    def lead_replay(self, replay_id, session_id):
+        """A private (Incognito) replay, only from this session's own jobs and their RAM-only ledgers."""
+        validate_session(session_id, True)
+        from core.lead_persona import replay_summary
+        with self.lock:
+            self._prune()
+            for job in self.jobs.values():
+                if (job.get('kind') == 'lead' and (job['session_id'], job['incognito']) == (session_id, True)
+                        and job['ledger'] is not None and (job['report'] or {}).get('replay_id') == replay_id):
+                    try:
+                        return replay_summary(job['ledger'].verify(replay_id, owner=session_id), private=True)
+                    except ValueError:
+                        return {'replay_id': replay_id, 'verified': False, 'reason': 'The recorded trace failed its integrity check.'}
+        raise LookupError('Unknown simulation replay for this session')
+
     @staticmethod
     def _public(job, result=False):
         value = {key: job[key] for key in ('id', 'state', 'session_id', 'incognito')}
         if job.get('kind') == 'comparison':
             value.update(kind='comparison', progress=dict(job['progress']))
+            return value
+        if job.get('kind') == 'lead':
+            value.update(kind='lead', progress=dict(job['progress']))
             return value
         if result and job['state'] in ('complete', 'failed', 'cancelled'):
             value['response'] = job['response']
@@ -169,6 +265,9 @@ class SwarmJobs:
                     job['state'] = 'running'
                 if job.get('kind') == 'comparison':
                     self._work_comparison(job)
+                    continue
+                if job.get('kind') == 'lead':
+                    self._work_lead(job)
                     continue
                 marker = events.JOB_ID.set(job['id'])
                 try:
@@ -245,6 +344,46 @@ class SwarmJobs:
                 job.update(updated=time.monotonic(), request=None)
             events.JOB_ID.reset(marker)
 
+    def _work_lead(self, job):
+        marker = events.JOB_ID.set(job['id'])
+        session_id = job['session_id']
+        try:
+            import asyncio
+            from contextlib import nullcontext
+            from core.lead_persona import LeadSimulator, open_ledger
+            from core.pipeline import strategic_activity
+            from core.swarm import publish
+            simulator = self.lead_factory() if self.lead_factory else LeadSimulator()
+
+            def progress(**values):
+                with self.lock:
+                    if job['state'] == 'running':
+                        job['progress'].update(values)
+            try:
+                events.emit(session_id, 'stage_update', stage='swarm', pack=job['request']['pack'])
+            except ValueError:
+                pass
+            with strategic_activity(), (nullcontext(job['ledger']) if job['incognito'] else open_ledger(simulator.ledger_path)) as ledger:
+                report = asyncio.run(simulator.run(job['request'], job['snapshot'], session_id=session_id,
+                                                   incognito=job['incognito'], cancelled=job['stop'].is_set,
+                                                   progress=progress, ledger=ledger, publish=publish))
+            with self.lock:
+                # A cancellation (or a newer run) always wins over a result that finished at the same moment.
+                state = 'cancelled' if job['stop'].is_set() else report['status']
+                job.update(state=state, report=report, response=None)
+        except Exception:
+            # Neither inputs nor private exception details reach logs or other sessions.
+            with self.lock:
+                job.update(state='cancelled' if job['stop'].is_set() else 'failed', report=None)
+        finally:
+            with self.lock:
+                job.update(updated=time.monotonic(), request=None, snapshot=None)
+            try:
+                events.emit(session_id, 'stage_end', stage='idle')
+            except ValueError:
+                pass
+            events.JOB_ID.reset(marker)
+
     def close(self, timeout=3.):
         with self.lock:
             self.closed = True
@@ -255,7 +394,8 @@ class SwarmJobs:
         for worker in workers:
             worker.join(max(0., deadline-time.monotonic()))
         with self.lock:
-            self.jobs.clear()
+            for key in list(self.jobs):
+                self._drop(key)
         return all(not worker.is_alive() for worker in workers)
 
 
@@ -336,3 +476,41 @@ def handle_stress(payload, *, export_root=None):
 
 def stress_title():
     return 'Multi-Pack Counterfactual Stress Test'
+
+
+LEAD_OPERATIONS = ('lead_personas', 'lead_submit', 'lead_status', 'lead_result', 'lead_cancel', 'lead_replay')
+
+
+def handle_lead(payload, *, ledger_path=None):
+    """The daemon side of every lead persona operation, with the same ownership and privacy rules on IPC and HTTP.
+
+    Raises LookupError (404), LeadError (422 with a safe message) or ValueError (422).
+    """
+    from core import lead_persona
+    operation = payload.get('operation')
+    if operation not in LEAD_OPERATIONS:
+        raise ValueError('Unknown simulation operation')
+    sid, private = payload.get('session_id'), payload.get('incognito', False)
+    validate_session(sid, private)
+    if operation == 'lead_personas':
+        return lead_persona.catalog(payload.get('pack'))
+    if operation == 'lead_submit':
+        request = lead_persona.normalize_request(payload.get('request'))
+        # One pack snapshot for the whole run, loaded here, and the lead must belong to it.
+        return JOBS.submit_lead(sid, private, request, lead_persona.snapshot(request))
+    if operation == 'lead_replay':
+        replay_id = payload.get('replay_id')
+        if not isinstance(replay_id, str) or not lead_persona.REPLAY_ID.fullmatch(replay_id):
+            raise LookupError('Unknown simulation replay for this session')
+        if private:
+            return JOBS.lead_replay(replay_id, sid)
+        return lead_persona.replay(replay_id, owner=sid, path=ledger_path or lead_persona.LEDGER_PATH)
+    job_id = payload.get('job_id')
+    if not isinstance(job_id, str) or not 1 <= len(job_id) <= 64:
+        raise LookupError('Unknown simulation for this session')
+    if operation == 'lead_cancel':
+        return JOBS.discard_lead(job_id, sid, private)
+    public, report = JOBS.lead(job_id, sid, private)
+    if operation == 'lead_status' or public['state'] in ('queued', 'running'):
+        return public
+    return dict(public, simulation=json.loads(json.dumps(lead_persona.document(report, public), allow_nan=False)))

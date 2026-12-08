@@ -142,6 +142,36 @@
           </div>
         </div>
       </details>
+      <details id="lead-drawer" class="calibration-drawer lead-drawer" data-panel="ready">
+        <summary>Lead Persona <small>One persona proposes, the other 255 review</small></summary>
+        <div class="lead-body">
+          <p id="lead-state" role="status" aria-live="polite"></p>
+          <form id="lead-form" class="lead-form" autocomplete="off" novalidate>
+            <fieldset id="lead-controls" class="lead-controls">
+              <legend>Pack, lead and brief</legend>
+              <label for="lead-pack">Pack<select id="lead-pack"><option value="finance">Finance</option><option value="defense">Defense</option><option value="supply_chain">Supply chain</option></select></label>
+              <label for="lead-seed">Seed (whole number)<input id="lead-seed" type="text" inputmode="numeric" spellcheck="false" maxlength="19" value="7"></label>
+              <div class="lead-picker wide">
+                <label for="lead-search" id="lead-search-label">Lead persona (search by ID, role or focus)</label>
+                <input id="lead-search" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="lead-options" aria-describedby="lead-picker-hint" spellcheck="false" maxlength="80" placeholder="logistics, lead-time, quant…">
+                <p id="lead-picker-hint" class="lead-hint">Arrow keys move through the matches, Enter chooses, Escape closes the list.</p>
+                <ul id="lead-options" class="lead-options" role="listbox" aria-labelledby="lead-search-label" hidden></ul>
+                <p id="lead-selected" class="lead-selected" aria-live="polite">No lead selected.</p>
+              </div>
+              <label for="lead-brief" class="wide">Brief (treated as data by every persona; up to 2000 characters)<textarea id="lead-brief" rows="4" maxlength="2000" placeholder="Describe the situation and what the lead should propose."></textarea></label>
+              <div class="lead-actions wide"><button id="lead-example" type="button">Use example brief</button></div>
+            </fieldset>
+            <div class="lead-actions"><button id="lead-run" type="submit">Run simulation</button><button id="lead-cancel" type="button" hidden>Cancel</button><span id="lead-progress" role="status" aria-live="polite"></span></div>
+          </form>
+          <div id="lead-result" class="lead-result" hidden>
+            <section id="lead-proposal" class="lead-section" aria-label="Lead proposal"></section>
+            <section id="lead-consensus" class="lead-section" aria-label="Reviewer consensus"></section>
+            <section id="lead-dissent" class="lead-section" aria-label="Strongest dissenting reasons"></section>
+            <section id="lead-participation" class="lead-section" aria-label="Participation"></section>
+            <section id="lead-details" class="lead-section" aria-label="Run details"></section>
+          </div>
+        </div>
+      </details>
     </section>
     <div id="error" role="alert" hidden></div>
     <section id="conversation" aria-label="Conversation" aria-live="polite">
@@ -176,6 +206,7 @@
 <script src="/assets/watchlist.js" defer></script>
 <script src="/assets/reliability.js" defer></script>
 <script src="/assets/stress.js" defer></script>
+<script src="/assets/lead.js" defer></script>
 <script src="/assets/actions.js" defer></script>
 </body>
 </html>

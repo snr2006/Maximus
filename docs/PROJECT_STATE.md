@@ -7,6 +7,60 @@
 
 ## Current Status
 
+### Lead Persona simulation — one persona proposes, the other 255 review (December 8, 2026, after v1.0)
+
+**Status: implemented, tested and installed after the `v1.0` tag (not part of the v1.0 acceptance).** In
+**MULTIVERSE MONITOR → Lead Persona** the user chooses a pack and one of its 256 personas as the lead, writes a brief
+and runs a background simulation. The lead drafts a bounded proposal; the other 255 personas of the same pack review
+that exact proposal independently. The panel shows the proposal, the weighted reviewer consensus, the strongest
+dissenting reasons and how many reviewers returned usable results. The lead counts toward the 256 and has no vote.
+
+| Part | What it does |
+|---|---|
+| Request (`core/lead_persona.normalize_request`, `app/web_ui.LeadRequest`) | pack ∈ finance / defense / supply_chain, persona ID pattern, brief 1–2000 characters without control characters (CRLF normalized), seed a whole number in [0, 2^63), default 7 (the Stress Test convention); session and Incognito must match on HTTP and in the daemon |
+| Snapshot | one `load_pack` snapshot per run, loaded at submission; the lead must belong to it (`lead_not_in_pack`, 422); pack fingerprint, reviewer membership digest and the frozen weights are recorded |
+| Proposal | only the lead is asked (`PROPOSAL_SCHEMA`: summary ≤ 400, 1–4 actions, ≤ 2 risks, temperature 0, seed `persona_seed(seed, 'lead-persona', 0, lead)`), validated locally, one repair attempt. A failed, invalid or cancelled draft dispatches **zero** reviews; cancellation interrupts the in-flight call within one 20 ms check |
+| Review | the 255 other personas, sorted by ID, each with the same brief and the exact frozen proposal through `core.ballots.request` / `validate` / `REPAIR` and `SwarmOrchestrator` (bounded concurrency, `local_reason` admission and foreground preemption); no reviewer sees another's answer; workers return only validated ballots, so no sandbox or tool request can be dispatched |
+| Aggregate | vote weight = credibility score × live reliability multiplier × confidence, each once (read-only, never in Incognito, regime `unknown`); usable vote = support/oppose with confidence > 0; abstention = uncertain or confidence 0; invalid / unavailable / not completed / not dispatched counted separately; weighted support = support ÷ (support + oppose) over usable votes; consensus needs ≥ 128 usable votes (else *insufficient evidence*); exactly equal weights are a *tie*; reasons merged case-insensitively, ordered by weight, count, text, first persona |
+| Jobs | `SwarmJobs.submit_lead` on the existing queue and two workers (no second pool); a newer run in the same chat supersedes an older one; a cancel always wins over a late result; finished results stay 1 h (Incognito 5 min, with their RAM ledger) |
+| Replay | `data/lead_replay.db` (normally absent; created by the first complete run; `:memory:` in Incognito), schema version 1: the lead, pack fingerprint, seed, exact proposal, reviewer membership, applied weights, per-reviewer results and consensus; replay ID = digest of request key, model, proposal, results and consensus; checksum re-verified on every read; owner rows (digest of the session) gate reads; only complete runs are recorded. The outcome resolver reads only `data/live_replay.db`, so simulation judgments never become credibility evidence. Existing replay formats and IDs are unchanged |
+| Routes | `GET /api/lead/personas`, `POST /api/lead/simulations` (202), `GET /api/lead/simulations/{id}`, `GET …/{id}/result`, `DELETE …/{id}`, `GET /api/lead/replays/{replay_id}`; token and same-origin checks; the web process still imports no `core` module; daemon operations `lead_*` map refusals to 404 / 422 without internal detail |
+| HUD (`ui/static/lead.js`) | keyboard combobox picker (ID, role, focus; ≤ 40 matches shown; arrows, Enter, Escape), pack switch clears the lead, progress at once (queued / drafting / reviewing *n* / 255), Cancel, result in order: proposal → consensus → strongest dissent → participation → run details (pack fingerprint, lead, seed, source, model, elapsed, replay reference); text only, no browser storage; a session or mode change discards the run |
+
+**Verification (worktree, then merged).** `tests/test_lead_persona.py`, 31 tests with a deterministic injected model
+stand-in (`injected_worker`) that receives the exact request bodies: two selections route the proposal request to
+their own persona IDs; a persona of another pack is refused; exactly one lead and 255 distinct reviewers, the rest of
+the pack; every reviewer receives the identical proposal and the lead never votes; failed, invalid and cancelled drafts
+dispatch no review; mid-review cancellation (exactly 40 returned, 215 not completed), partial results (29
+unavailable), a 127 / 127 tie, zero usable votes and a missing quorum; weights applied once; deterministic objection
+order; the same fixture and seed reproduce the replay ID and a different seed does not; replay tamper detection,
+ownership and non-creating reads; the credibility store is byte-identical afterwards and the resolver refuses the lead
+ledger; Incognito reads no credibility store and creates no ledger; a hostile brief and tool-shaped answers stay data.
+Boundary tests run the real Unix-socket daemon, job manager and FastAPI app (validation, other-session 404, token 403,
+cancel while drafting and while reviewing, supersede, Incognito discard, expiry, chat answered while a run is held).
+`tests/test_lead_persona_browser.js` drives the HUD in headless Chrome (keyboard picker, pack switch, "Reviewing 60 /
+255" on a held run, chat during it, cancel, a late response after a mode change, the full result in order, a 390 × 844
+window with no overflow, an Incognito run, the token on every request, no console errors).
+Suites: before the rebase (machine idle, 11:05 IST) the full silent suite passed 975/975 (374.2 s, 0 skips), swarm
+48/48 and the HUD render audit. On the code rebased onto `v1.0` (14:39–14:50 IST, on battery, the screen locked and a
+leftover background prediction using the model) 974/975 passed (582.3 s); the one failure is the HUD render audit's
+reduced-motion check (`tests/test_hud_browser.js:167`, one extra frame after `prefers-reduced-motion` turns on), and
+the tagged `v1.0` code without this feature failed it identically under the same conditions (A/B: `v1.0` 2 of 2 runs, this tree 5 of 5).
+Swarm 48/48, `py_compile` and `git diff --check` clean. The check was not relaxed.
+
+**Real-model run (December 8, 11:05 IST, measured, not a fixture).** `qwen2.5:14b`, Supply chain, lead
+`supply_chain-logistics-002`, the example brief, seed 7, a separate process against the local Ollama (not the
+installed daemon), in-memory replay ledger, no credibility store read: **complete in 2052.5 s** (proposal 37.0 s
+including the model load; 255 reviews 2015.4 s at two lanes, about 7.9 s each); **255 of 255 reviewers returned a
+usable vote** (0 abstentions, invalid or unavailable); 225 support / 30 oppose, weighted support 88.8 % on the 0.5
+prior; all 30 objections came from Climate Risk Analysts (no climate risk assessment in the proposal, five wordings).
+Asking the lead again with the same request and seed returned the identical proposal (25.6 s). One run: it does not
+show that every fresh generation repeats exactly.
+
+**Limits.** A live run takes about 34 minutes on this Mac with nothing else using the model, longer while you chat or
+run a Stress Test. The consensus is simulated advice from personas, not a decision, and nothing is executed. With no
+credibility evidence yet, every reviewer weighs the 0.5 prior.
+
 ### v1.0 text-first release — voice acceptance deferred by the owner (December 8, 2026)
 
 **Status: released, tag `v1.0` (text-first).** Maximus v1.0 ships as a text-first app. This is not a 36-of-36 release: the six voice checks are

@@ -40,6 +40,22 @@ def foreground_busy():
 
 
 @contextmanager
+def strategic_activity():
+    """Mark a background simulation as strategically active (as run and compare do) for its whole duration."""
+    global _active_count
+    with _active_lock:
+        _active_count += 1
+        ACTIVE.set()
+    try:
+        yield
+    finally:
+        with _active_lock:
+            _active_count -= 1
+            if not _active_count:
+                ACTIVE.clear()
+
+
+@contextmanager
 def _ledger(path):
     try:
         ledger = LiveReplayLedger(path, timeout=.1)
