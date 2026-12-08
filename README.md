@@ -3244,6 +3244,14 @@ identical proposal. This run was a separate process against the local model, not
 else using the model; expect it to be slower while you chat or run other jobs. One run does not show that every fresh
 generation repeats exactly; the replay record makes a recorded run checkable, not a new one predictable.
 
+**In the installed services (December 8, same brief, lead and seed, Incognito, the web interface at
+`http://127.0.0.1:8000` and the installed daemon).** It
+completed in **1839.9 s (30.7 min)** with 255 of 255 usable votes: 230 support, 25 oppose, weighted support 90.6%;
+the strongest objections again came from Climate Risk Analysts. A chat question asked during the run was answered
+within a minute. The two runs differ (225 / 30 and 230 / 25): fresh generations can vary, which is why each run
+carries its own replay reference. After updating Maximus, use **Maximus → Quit Completely** and reopen it once; a
+window left open from before the update does not have the Lead Persona panel's server routes.
+
 **HTTP API** (same origin, `X-Maximus-Token` header, the chat's `session_id` and `incognito` on every call):
 `GET /api/lead/personas?pack=…`, `POST /api/lead/simulations` with
 `{"session_id", "incognito", "request": {"pack", "lead_id", "brief", "seed"}}`, `GET /api/lead/simulations/{id}`,

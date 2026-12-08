@@ -3,7 +3,7 @@
 > Project save state. Read this first at the start of every session; update it at the end
 > of every completed task (see `AGENTS.md` and `.cursor/rules/context-preservation.mdc`).
 
-**Last updated December 8, 2026 at 14:40:00 IST (UTC+05:30).**
+**Last updated December 8, 2026 at 15:36:00 IST (UTC+05:30).**
 
 ## Current Status
 
@@ -46,7 +46,25 @@ Suites: before the rebase (machine idle, 11:05 IST) the full silent suite passed
 leftover background prediction using the model) 974/975 passed (582.3 s); the one failure is the HUD render audit's
 reduced-motion check (`tests/test_hud_browser.js:167`, one extra frame after `prefers-reduced-motion` turns on), and
 the tagged `v1.0` code without this feature failed it identically under the same conditions (A/B: `v1.0` 2 of 2 runs, this tree 5 of 5).
-Swarm 48/48, `py_compile` and `git diff --check` clean. The check was not relaxed.
+Swarm 48/48, `py_compile` and `git diff --check` clean. The check was not relaxed. On the pushed commit `5069379`
+with the machine idle again (after the services restart, 14:55–15:01 IST) the full silent suite passed **975/975**
+(369.2 s, 0 skips) and the HUD render audit passed 2 of 2 runs.
+
+**Installed verification (December 8, 14:53–15:33 IST).** `scripts/install_desktop_app.sh` rebuilt and installed
+`/Applications/Maximus.app` (codesign verified, the 18 bundled UI files identical to `ui/static`, `--self-test` ok);
+both LaunchAgents were restarted at 14:54 and run the new code (silent flags 1/0/0). Saved counts 2 sessions / 4
+messages / 1 fact before the install, before the run and after it. In the installed web interface
+(`http://127.0.0.1:8000`, the agents' server) in Incognito: Supply chain, lead `supply_chain-logistics-002` chosen
+with the picker, the example brief, seed 7, started 15:02:02. Progress showed "Reviewing 1 / 255" (15:02:45),
+93 / 255 (15:13:48) and 178 / 255 (15:23:55); a chat question asked during the run ("What is the capital of Japan?")
+was answered 24–49 s after sending. **Complete at 15:33 in 1839.9 s**: 255 of 255 usable votes (0 abstentions,
+invalid, unavailable, not completed or not dispatched), 230 support / 25 oppose, weighted support 90.6 %
+(109.250 / 11.350), "Reviewers support the proposal"; all five strongest objections came from Climate Risk Analysts
+(no climate risk assessment in the proposal); sections in order proposal → consensus → dissent → participation →
+details; replay `66592ab8…` "(temporary, this session only) · verified"; no file written (Incognito). Live model
+`qwen2.5:14b`; the screen was locked and the Mac on battery throughout. **Not verified:** the open native window
+(pid started 10:44, before the install) still runs the previous frozen code and does not serve `/api/lead/*` until
+**Maximus → Quit Completely** and reopen; the screen was locked, so that native interaction was left to the owner.
 
 **Real-model run (December 8, 11:05 IST, measured, not a fixture).** `qwen2.5:14b`, Supply chain, lead
 `supply_chain-logistics-002`, the example brief, seed 7, a separate process against the local Ollama (not the
@@ -4179,7 +4197,7 @@ Capabilities are imported into isolated module versions in the daemon. Each requ
 
 - `features/text_stats.py` → `text_stats`; scope `local`; Incognito allowed; source SHA-256 `1007d8e3b7b9547219cecfa2bd4bd5089cfde8cb1a82886f48cdaf7e570c5f81`.
 
-Last successful integration: 2026-12-07T17:51:00+00:00
+Last successful integration: 2026-12-08T09:24:28+00:00
 <!-- MAXIMUS_DYNAMIC_FEATURES_END -->
 
 ### Versioned capability imports, context-safe watcher and neutral persona (2026-10-07)
