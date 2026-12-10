@@ -660,6 +660,15 @@ class AssetTests(unittest.TestCase):
         end = self.html.index('</details>', drawer)
         self.assertEqual(self.html[end:].split('\n', 2)[1].strip(), '</section>', 'the drawer closes the Multiverse Monitor panel')
 
+    def test_the_panel_warns_that_leaving_the_chat_cancels_a_run(self):
+        import re
+        note = re.search(r'<p id="lead-lifetime"[^>]*>(.*?)</p>', self.html, re.S)
+        self.assertIsNotNone(note, 'the run-lifetime note exists')
+        form = self.html[self.html.index('id="lead-form"'):self.html.index('id="lead-result"')]
+        self.assertIn('id="lead-lifetime"', form, 'the note sits with the Run button')
+        for phrase in ('30 minutes', 'another chat', 'Incognito', 'closing or reloading'):
+            self.assertIn(phrase, note.group(1))
+
     def test_the_script_renders_text_only_stores_nothing_and_uses_only_its_routes(self):
         import re
         for forbidden in ('innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'eval(', 'new Function', 'localStorage',
