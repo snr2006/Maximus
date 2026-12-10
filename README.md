@@ -3203,6 +3203,9 @@ Progress shows at once: *Queued*, *Drafting the proposal*, then *Reviewing n / 2
 reports exactly what had finished; a newer run in the same chat replaces an older one, and a late result never
 overwrites a cancelled run. Chat keeps working while it runs: the simulation uses the existing background queue and
 workers, and every model call yields to your chat (the same admission and preemption as the 256-persona packs).
+A run belongs to the chat that started it: opening another chat, switching Incognito on or off, or closing or
+reloading the window cancels it and frees the model (the panel does not bring it back). Stay in the chat until it
+finishes; a run takes about 30 minutes.
 
 The result lists, in order:
 

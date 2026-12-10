@@ -3,7 +3,7 @@
 > Project save state. Read this first at the start of every session; update it at the end
 > of every completed task (see `AGENTS.md` and `.cursor/rules/context-preservation.mdc`).
 
-**Last updated December 8, 2026 at 15:36:00 IST (UTC+05:30).**
+**Last updated December 10, 2026 at 18:50:00 IST (UTC+05:30).**
 
 ## Current Status
 
@@ -50,6 +50,16 @@ Swarm 48/48, `py_compile` and `git diff --check` clean. The check was not relaxe
 with the machine idle again (after the services restart, 14:55–15:01 IST) the full silent suite passed **975/975**
 (369.2 s, 0 skips) and the HUD render audit passed 2 of 2 runs.
 
+**HUD audit hardening (December 10).** The reduced-motion check failed under load because Chrome delivers the
+media-query change with its next rendering update, which a busy browser can postpone past the test's fixed 100 ms sleep:
+the HUD's single still-image redraw (`sync()`) then landed after the baseline read. `tests/test_hud_browser.js` now
+waits for that change event (the assertion that no frame follows is unchanged), waits for the viewport resize to reach
+the page, and names the covered control when the blocked-controls check fails. With 2 × CPU-count busy loops the old
+test failed 2 of 3 runs (line 167, and "Blocked controls at 390" on another); the new one passed both points in 5 of 5
+runs, but under that load headless Chrome closes the page at about 33 s (the known environmental page closure), so no
+full pass under load is claimed. Idle: the new test passed 2 of 2 (the old one 1 of 1). The cause of the one
+"Blocked controls at 390" failure was not captured; the new message will name the covering element if it recurs.
+
 **Installed verification (December 8, 14:53–15:33 IST).** `scripts/install_desktop_app.sh` rebuilt and installed
 `/Applications/Maximus.app` (codesign verified, the 18 bundled UI files identical to `ui/static`, `--self-test` ok);
 both LaunchAgents were restarted at 14:54 and run the new code (silent flags 1/0/0). Saved counts 2 sessions / 4
@@ -76,7 +86,8 @@ Asking the lead again with the same request and seed returned the identical prop
 show that every fresh generation repeats exactly.
 
 **Limits.** A live run takes about 34 minutes on this Mac with nothing else using the model, longer while you chat or
-run a Stress Test. The consensus is simulated advice from personas, not a decision, and nothing is executed. With no
+run a Stress Test. A run is tied to its chat: switching chats or Incognito, or closing or reloading the window
+(`pagehide`), cancels it and it is not resumed (`ui/static/lead.js`, `reset()` → `discard()`). The consensus is simulated advice from personas, not a decision, and nothing is executed. With no
 credibility evidence yet, every reviewer weighs the 0.5 prior.
 
 ### v1.0 text-first release — voice acceptance deferred by the owner (December 8, 2026)

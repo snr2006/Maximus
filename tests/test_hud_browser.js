@@ -162,19 +162,31 @@ async function chatChecks({page, posts}) {
         await page.waitForFunction(() => document.getElementById('replay-status').textContent.includes('2.000'));
       }
     }
-    await page.emulateMedia({reducedMotion: 'reduce'}); await page.waitForTimeout(100);
+    // The media-query change event is delivered with the next rendering update, which a busy or
+    // occluded browser can postpone past any fixed sleep. Wait for the event itself (our listener
+    // runs after the HUD's, so its sync() has finished), then keep the original assertion unchanged.
+    const switched = page.evaluate(() => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('reduced-motion change event never arrived')), 15000);
+      matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', () => { clearTimeout(timer); resolve(); }, {once: true});
+    }));
+    await page.emulateMedia({reducedMotion: 'reduce'}); await switched; await page.waitForTimeout(100);
     const reduced = await page.evaluate(() => coreStats.frames);
     await page.waitForTimeout(150); assert.equal(await page.evaluate(() => coreStats.frames), reduced);
     await page.emulateMedia({reducedMotion: 'no-preference'});
     for (const width of [1000, 768, 650, 390, 320, 1440]) {
       const height = width === 1440 ? 900 : width === 390 ? 844 : 800;
       await page.setViewportSize({width, height}); await page.waitForTimeout(250);
+      await page.waitForFunction(width => innerWidth === width, width); // the resize must have reached the page
       const bounds = await page.evaluate(() => {
         const rect = id => {const r = document.getElementById(id).getBoundingClientRect(); return {x: r.x, y: r.y, right: r.right, bottom: r.bottom};};
+        const blocked = ['chat-input', 'send-btn', 'mode-badge', 'background-swarm'].map(id => {
+          const el = document.getElementById(id), r = el.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          return el.contains(top) ? '' : `${id} at (${Math.round(r.x + r.width / 2)}, ${Math.round(r.y + r.height / 2)}) of ${innerWidth}x${innerHeight} is covered by ${top ? `${top.tagName}#${top.id}.${top.className}` : 'nothing'}`;
+        }).filter(Boolean);
         return {orb: rect('hud-core'), badge: rect('mode-badge'), send: rect('send-btn'), input: rect('chat-input'), conversation: rect('conversation'), width: document.documentElement.scrollWidth,
-          hit: ['chat-input', 'send-btn', 'mode-badge', 'background-swarm'].every(id => {const el = document.getElementById(id), r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));})};
+          blocked, hit: blocked.length === 0};
       });
-      assert(bounds.hit, `Blocked controls at ${width}`); assert(bounds.width <= width);
+      assert(bounds.hit, `Blocked controls at ${width}: ${bounds.blocked.join('; ')}`); assert(bounds.width <= width);
       assert(bounds.send.right <= width && bounds.send.bottom <= height);
       assert(bounds.orb.right > bounds.orb.x && bounds.orb.right <= bounds.badge.x && bounds.orb.bottom <= bounds.conversation.y);
       for (const theme of ['dark','light']) {
