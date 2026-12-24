@@ -105,7 +105,7 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     assert.equal(await field('seed').inputValue(), '7');
     assert.match(await text(page, '#pack-card'), /At the current settings the seed does not change votes\./);
     assert.match(await text(page, '#pack-check'), /What unit is "price" in\?/);
-    assert.match(await text(page, '#pack-check'), /Not yet checked for accuracy/);
+    assert.match(await text(page, '#pack-check'), /Low accuracy in a small test \(59%\)\. Do not rely on votes\./);
     assert.equal(await field('metrics.0.unit').getAttribute('aria-invalid'), 'true');
     assert.equal(await page.locator('.pack-text').count(), 0, 'no final text while something is missing');
     await field('metrics.0.unit').fill('USD');
@@ -190,6 +190,8 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.locator('#pack-result').waitFor();
     const result = await text(page, '#pack-result');
     assert.match(result, /256 of 256/);
+    const facts = result.indexOf('Calculated facts (done in code, not by the model)');
+    assert.ok(facts > 0 && facts < result.indexOf('Weighted scores') && facts < result.indexOf('The personas '), 'the calculated facts come above the votes');
     assert.match(result, /no action was taken\. All personas use one local model\. Votes can change with wording\./);
     assert.match(result, /Random seed7\. At the current settings the seed does not change votes\./);
     assert.match(result, /Even with the same random seed, the local model can give a slightly different result/);
@@ -214,6 +216,7 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.locator('#pack-saved-list button').first().click();
     await page.waitForFunction(() => /No persona was run again/.test(document.getElementById('pack-result').textContent));
     assert.equal(await text(page, '#pack-result dl'), votes);
+    assert.ok(!/Calculated facts \(done in code/.test(await text(page, '#pack-result')), 'an older run has none to show');
     // Run again only reopens the review card, without reading the data a second time.
     const reads = requests.filter(item => item.path === '/api/packs/read').length;
     await page.getByRole('button', {name: 'Run again'}).click();
@@ -224,8 +227,17 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
 
     // Leaving the chat cancels a run. An Incognito result is shown in that chat and never saved.
     fs.unlinkSync(GATE);
+    let send, warned = '';
+    const held = new Promise(done => { send = done; });
+    await page.route('**/api/packs/runs', async route => { await held; await route.continue(); });
     await page.click('#pack-start');
-    await page.locator('#pack-run').waitFor();       // the run exists (the progress text of the last one is still there)
+    page.once('dialog', dialog => { warned = dialog.message(); dialog.dismiss(); });
+    await page.click('#new-chat');
+    assert.match(warned, /A run is still going/, 'a run that is still starting is warned about too');
+    assert.equal(await page.locator('#pack-run').isHidden(), true, 'it had not started yet');
+    send();
+    await page.locator('#pack-run').waitFor();
+    await page.unroute('**/api/packs/runs');       // the run exists (the progress text of the last one is still there)
     await counting(page);
     const deletes = () => requests.filter(item => item.method === 'DELETE').length;
     const cancelled = deletes(), asked = [];
@@ -262,7 +274,7 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.locator('[data-field="metrics.0.unit"]').fill('USD');
     await page.getByText('the rows are about different things', {exact: false}).waitFor();
     await page.locator('#pack-card select').first().selectOption('supply_chain');
-    await page.waitForFunction(() => !/Not yet checked for accuracy/.test(document.getElementById('pack-check').textContent));
+    await page.waitForFunction(() => /Experimental\. Votes can be wrong, so check the calculated facts first\./.test(document.getElementById('pack-check').textContent));
     await page.getByRole('button', {name: 'Back', exact: true}).click();
 
     // Plain text: one reading however often Review is pressed, and the calculator runs on what was read.
@@ -297,6 +309,16 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.waitForFunction(() => /The saved result was deleted/.test(document.getElementById('pack-state').textContent));
     await page.waitForFunction(count => document.querySelectorAll('#pack-saved-list button').length === count, stored - 1);
     assert.equal(await page.locator('#pack-result').isHidden(), true);
+
+    // Deleting a chat says its saved pack results go too, and a failure is shown.
+    const kept = 'The chat was not deleted: its saved pack results could not be removed.';
+    await page.route('**/api/sessions/*', route => route.request().method() === 'DELETE' ? route.fulfill({status: 500, json: {detail: kept}}) : route.continue());
+    let asks = '';
+    page.once('dialog', dialog => { asks = dialog.message(); dialog.accept(); });
+    await page.locator('.session-delete').first().click();
+    await page.waitForFunction(wanted => document.getElementById('error').textContent === wanted, kept);
+    assert.match(asks, /Its saved pack results are deleted too\./);
+    await page.unroute('**/api/sessions/*');
 
     const phone = await open({width: 390, height: 844});
     assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scrolling on a phone width');

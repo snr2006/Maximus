@@ -12,8 +12,8 @@ import uuid
 
 from core.ingestion import PROJECT_ROOT, canonical, project_path
 from core.live_replay import digest
+from utils import pack_ledger
 
-LEDGER_PATH = PROJECT_ROOT / 'data' / 'pack_replay.db'
 POSITIONS = ('support', 'oppose', 'uncertain')
 MAX_LISTED = 50
 
@@ -51,12 +51,20 @@ def document(report, prepared):
 
 
 def chat_summary(doc):
-    """The only thing Chat receives: pack, metrics, values, vote counts and scores. No quote, brief, question or paste."""
+    """The only thing Chat receives: pack, calculated facts, metrics, values, vote counts and scores.
+
+    No quote, brief, question or pasted text."""
     metrics, votes, scores = doc['data']['metrics'], doc['votes'], doc['scores']
     dated = any(row['timestamp'] for row in doc['data']['rows'])
     head = ['timestamp'] * dated + [f'{metric["name"]} ({metric["unit"]})' for metric in metrics]
-    lines = [f'**Pack run: {doc["pack"]["name"]}** (simulated votes from {doc["personas"]} personas)', '',
-             '| Vote | Personas | Weighted score |', '|---|---|---|']
+    lines = [f'**Pack run: {doc["pack"]["name"]}** (simulated votes from {doc["personas"]} personas)', '']
+    if doc.get('facts'):
+        lines += ['Calculated facts (worked out in code, so they are correct. Use these numbers; do not redo the maths, '
+                  'and do not take a persona vote as proof of anything):', '']
+        lines += [f'- {fact["text"]} Working: {fact["formula"]}.' + (f' Assumes {fact["assumption"]}.' if fact['assumption'] else '')
+                  for fact in doc['facts']]
+        lines += ['']
+    lines += ['| Vote | Personas | Weighted score |', '|---|---|---|']
     lines += [f'| {position} | {votes[position]} | {scores[position]} |' for position in POSITIONS]
     if doc['invalid']:
         lines += ['', f'{doc["invalid"]} personas gave no usable answer.']
@@ -67,29 +75,25 @@ def chat_summary(doc):
 
 # ---- the local file. Incognito never reaches these functions.
 
-def _owner(session_id):
-    return digest(['pack-owner', session_id])
-
-
 def save(doc, session_id, path=None):
     """Store a complete result; returns it with its run ID."""
     if doc['status'] != 'complete':
         raise ValueError('Only a run in which every persona was reached can be saved')
     doc = dict(doc, run_id=uuid.uuid4().hex)
-    with closing(sqlite3.connect(project_path(path or LEDGER_PATH), timeout=5)) as connection, connection:
+    with closing(sqlite3.connect(project_path(path or pack_ledger.path()), timeout=5)) as connection, connection:
         connection.execute('''CREATE TABLE IF NOT EXISTS pack_runs (run_id TEXT PRIMARY KEY, owner TEXT NOT NULL,
             created TEXT NOT NULL, checksum TEXT NOT NULL, document TEXT NOT NULL)''')
         connection.execute('INSERT INTO pack_runs VALUES(?,?,?,?,?)',
-                           (doc['run_id'], _owner(session_id), doc['created'], digest(doc), canonical(doc)))
+                           (doc['run_id'], pack_ledger.owner(session_id), doc['created'], digest(doc), canonical(doc)))
     return doc
 
 
 def _select(session_id, path, clause='', *values):
-    path = project_path(path or LEDGER_PATH)
+    path = project_path(path or pack_ledger.path())
     if not path.is_file():
         return []
     with closing(sqlite3.connect(path.as_uri() + '?mode=ro', uri=True, timeout=5)) as connection:
-        return connection.execute('SELECT checksum, document FROM pack_runs WHERE owner=? ' + clause, (_owner(session_id), *values)).fetchall()
+        return connection.execute('SELECT checksum, document FROM pack_runs WHERE owner=? ' + clause, (pack_ledger.owner(session_id), *values)).fetchall()
 
 
 def _verified(row):
@@ -108,11 +112,11 @@ def saved(session_id, path=None):
 
 def delete(run_id, session_id, path=None):
     """Remove one of this chat's saved runs, overwriting its bytes in the file."""
-    path = project_path(path or LEDGER_PATH)
+    path = project_path(path or pack_ledger.path())
     if path.is_file():
         with closing(sqlite3.connect(path, timeout=5)) as connection, connection:
             connection.execute('PRAGMA secure_delete=ON')
-            if connection.execute('DELETE FROM pack_runs WHERE run_id=? AND owner=?', (run_id, _owner(session_id))).rowcount:
+            if connection.execute('DELETE FROM pack_runs WHERE run_id=? AND owner=?', (run_id, pack_ledger.owner(session_id))).rowcount:
                 return {'deleted': run_id}
     raise LookupError('Unknown pack run for this chat')
 

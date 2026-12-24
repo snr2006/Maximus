@@ -7,6 +7,7 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 from memory import db
+from utils import pack_ledger
 
 
 SESSION_RETENTION_DAYS = 30  # Whole days since last activity; 0 disables pruning.
@@ -108,9 +109,13 @@ def prune_old_sessions() -> int:
             "SELECT COUNT(*) FROM messages WHERE session_id IN "
             "(SELECT session_id FROM sessions WHERE julianday(updated_at) < julianday(?))", (cutoff,)
         ).fetchone()[0]
+        expired = [row[0] for row in conn.execute(
+            "SELECT session_id FROM sessions WHERE julianday(updated_at) < julianday(?)", (cutoff,))]
         removed = conn.execute(
             "DELETE FROM sessions WHERE julianday(updated_at) < julianday(?)", (cutoff,)
         ).rowcount
+        for session_id in expired:
+            pack_ledger.forget(session_id)          # a failure rolls the chats back, to be tried again
     if removed:
         LOG.info("Session retention removed %d saved chat(s) with %d message(s), idle for more than %d days.",
                  removed, messages, days)
@@ -220,6 +225,8 @@ def delete_session(session_id: str) -> bool:
     with db.write_connection() as conn:
         messages = conn.execute("SELECT COUNT(*) FROM messages WHERE session_id=?", (session_id,)).fetchone()[0]
         removed = conn.execute("DELETE FROM sessions WHERE session_id=?", (session_id,)).rowcount > 0
+        if removed:
+            pack_ledger.forget(session_id)          # inside the transaction: if it fails, the chat is kept
     if removed:
         LOG.info("A saved chat with %d message(s) was deleted on request.", messages)
     return removed

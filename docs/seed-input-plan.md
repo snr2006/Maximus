@@ -190,6 +190,9 @@ All seven parts of the latest instructions are done on `seed-input` (not merged,
 run (145 support, 111 oppose), honest labels, the Finance and Defense check (59% and 69%), plain text, file drop with
 leave warnings and Delete, the file-format plan (part 6 above) and `docs/persona-vote-findings.md`.
 
+Later the owner approved, and it is done: deleting a chat (by hand or for age) deletes its saved pack runs; the result
+card shows the calculated facts above the votes; Chat receives them; new accuracy labels; the leave warning also covers
+a run that is still starting.
+
 Not done, each needing the owner's word: building the Word, Excel, Markdown and PDF readers; any change to
-`core/ballots.py`; deleting a chat's saved pack runs when the chat is deleted. The web app answers on
-`http://127.0.0.1:8000` only.
+`core/ballots.py`. The web app answers on `http://127.0.0.1:8000` only.

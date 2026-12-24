@@ -238,7 +238,7 @@
   async function start() {
     if (!preview || starting || job) return;
     const approved = preview, sent = fields;
-    starting = true; ready();
+    starting = runBox.dataset.starting = true; ready();       // the chat script warns before this chat is left
     try {
       if (!currentSession()) await newChat();
       const place = here();
@@ -251,7 +251,7 @@
       select.value = ''; progress.textContent = `Starting: 0 of ${item.total} personas`; stateLine.textContent = ''; showMode();
       poll(item);
     } catch (error) { say(error.message, 'error'); }
-    finally { starting = false; ready(); }
+    finally { starting = false; delete runBox.dataset.starting; ready(); }
   }
   async function poll(item) {
     if (job !== item) return;
@@ -311,7 +311,9 @@
     const status = replayed ? `Saved result from ${when(doc.created)}. No persona was run again.`
       : doc.run_id ? 'Saved with this chat.' : doc.status !== 'complete' ? 'Some personas could not be reached, so this result was not saved or sent to Chat.'
         : privateMode() ? 'Incognito: this result is not saved.' : 'This result could not be saved, so it cannot be replayed later.';
-    resultBox.append(node('h4', `Pack result: ${doc.pack.name}`), verdict, facts, node('p', status, 'lead-note'),
+    resultBox.append(node('h4', `Pack result: ${doc.pack.name}`));
+    if (doc.facts?.length) resultBox.append(workedOut(doc.facts));        // first: code did these, the votes are a model's
+    resultBox.append(verdict, facts, node('p', status, 'lead-note'),
       node('p', 'Simulated votes from local personas. This is not a decision, and no action was taken. '
         + 'All personas use one local model. Votes can change with wording.', 'lead-notice'));
     const quotes = node('div', null, 'lead-section pack-quotes');
@@ -322,7 +324,6 @@
       const box = node('div', null, 'pack-scroll'); box.append(list); quotes.append(fold(`${name[0].toUpperCase() + name.slice(1)} (${said.length})`, box));
     }
     resultBox.append(fold('Persona quotes (shown here only, never sent to Chat)', quotes, true), fold('Exactly what the personas received', node('pre', doc.text, 'pack-text')));
-    if (doc.facts?.length) resultBox.append(fold(`Calculated facts given to the personas (${doc.facts.length})`, list(doc.facts.map(fact => `${fact.text} (${reasoned(fact)})`))));
     if (doc.left_out.length) resultBox.append(fold(`Left out (${doc.left_out.length})`, list(doc.left_out.map(item => `${item.item}: ${item.reason}`))));
     const actions = node('div', null, 'lead-actions');
     if (doc.run_id) actions.append(button('Replay', () => replay(doc.run_id)));
@@ -331,6 +332,12 @@
     resultBox.append(actions, node('p', (doc.run_id ? 'Replay always shows this saved result. ' : '') + 'Run again asks all the personas again with the same data. '
       + 'Even with the same random seed, the local model can give a slightly different result.', 'lead-hint'));
     layout(); panel.scrollTop = 0;
+  }
+  function workedOut(facts) {
+    const box = node('div', null, 'lead-section'), items = node('ul', null, 'lead-reasons pack-facts');
+    facts.forEach(fact => { const item = node('li'); item.append(node('span', fact.text), node('small', reasoned(fact))); items.append(item); });
+    box.append(node('h4', 'Calculated facts (done in code, not by the model)'), items);
+    return box;
   }
   async function remove(id) {
     if (!confirm('Delete this saved result? This cannot be undone. The message already in Chat stays.')) return;

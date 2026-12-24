@@ -463,9 +463,13 @@ class SwarmJobs:
             if document['status'] == 'complete' and not job['stop'].is_set():
                 chat = pack_runs.chat_summary(document)
                 if not job['incognito']:
+                    from utils import pack_ledger
                     from utils.memory import add_message, get_session
                     try:
-                        document = pack_runs.save(document, session_id)
+                        if get_session(session_id) is not None:      # a deleted chat keeps no result
+                            document = pack_runs.save(document, session_id)
+                        if get_session(session_id) is None:          # deleted while it was being saved
+                            pack_ledger.forget(session_id)
                     except (OSError, ValueError, sqlite3.Error):
                         pass             # the result is still shown; without a run ID the screen says it was not saved
                     if get_session(session_id) is not None:

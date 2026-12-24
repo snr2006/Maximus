@@ -28,7 +28,9 @@ NAME_COLUMNS = ('symbol', 'ticker', 'asset', 'instrument', 'security', 'product'
 KINDS = (*READERS, 'text')
 MODEL_ROOM = 3000            # bytes of pasted text the local model reads; the rest is listed as not read
 # Below 80% correct in the eight-persona check (docs/persona-vote-findings.md). Remove a pack once it passes.
-UNCHECKED = ('finance', 'defense')
+WARNINGS = {'finance': 'Low accuracy in a small test (59%). Do not rely on votes.',
+            'defense': 'Low accuracy in a small test (69%). Do not rely on votes.',
+            'supply_chain': 'Experimental. Votes can be wrong, so check the calculated facts first.'}
 
 
 def find_pack(pack_id):
@@ -229,7 +231,7 @@ def prepare(fields):
     result = {'fields': fields, 'missing': missing, 'text': None, 'text_sha256': None, 'bytes': None, 'limit': TEXT_LIMIT,
               'used': used, 'left_out': left_out, 'example': None, 'facts': [], 'removed': [], 'skipped': [],
               'pack': {'id': pack.id, 'name': pack.name, 'sha256': pack.sha256, 'personas': len(pack.agents)},
-              'warning': 'Not yet checked for accuracy' if pack.id in UNCHECKED else ''}
+              'warning': WARNINGS.get(pack.id, '')}
     if missing:
         return result
     if all(moment is not None for _, _, moment, _ in rows):

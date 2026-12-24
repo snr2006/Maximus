@@ -25,8 +25,10 @@ function closeMenu() {
   el('sidebar').classList.remove('open'); el('scrim').hidden = true; el('menu').setAttribute('aria-expanded', 'false');
   updateMenuAccess(); if (restoreFocus) el('menu').focus();
 }
-// A pack, lead or stress run ends when its chat is left. Each shows this element only while it runs.
-const runGoing = () => ['pack-run', 'lead-cancel', 'stress-cancel'].some(id => document.getElementById(id)?.hidden === false);
+// A pack, lead or stress run ends when its chat is left. Each shows this element only while it runs; a pack run also
+// marks it while it is still starting.
+const runGoing = () => Boolean(document.getElementById('pack-run')?.dataset.starting)
+  || ['pack-run', 'lead-cancel', 'stress-cancel'].some(id => document.getElementById(id)?.hidden === false);
 const mayLeave = () => !runGoing() || confirm('A run is still going. Leaving cancels it. Leave anyway?');
 window.addEventListener('beforeunload', event => { if (runGoing()) { event.preventDefault(); event.returnValue = ''; } });
 function drawSessions() {
@@ -41,7 +43,7 @@ function drawSessions() {
     remove.setAttribute('aria-label', `Delete ${session.title}`);
     remove.onclick = async () => {
       const warning = session.session_id === activeId && runGoing() ? ' A run is still going in it and will be cancelled.' : '';
-      if (!confirm(`Delete “${session.title}” and its messages?${warning}`)) return;
+      if (!confirm(`Delete “${session.title}” and its messages? Its saved pack results are deleted too.${warning}`)) return;
       const version = viewVersion;
       try {
         await api(`/api/sessions/${encodeURIComponent(session.session_id)}`, {method: 'DELETE'});

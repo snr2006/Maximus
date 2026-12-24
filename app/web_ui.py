@@ -4,6 +4,7 @@ import html
 import asyncio
 import json
 import secrets
+import sqlite3
 import sys
 import threading
 from contextlib import asynccontextmanager, contextmanager
@@ -223,7 +224,11 @@ def messages(session_id: str):
 @app.delete("/api/sessions/{session_id}", status_code=204)
 def remove_session(session_id: str):
     with chat_slot():
-        if not memory.delete_session(session_id):
+        try:
+            removed = memory.delete_session(session_id)
+        except (OSError, sqlite3.Error):
+            raise HTTPException(500, "The chat was not deleted: its saved pack results could not be removed.") from None
+        if not removed:
             raise HTTPException(404, "Chat session does not exist.")
     return Response(status_code=204)
 
