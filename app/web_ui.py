@@ -439,9 +439,32 @@ def lead_simulation_replay(session_id: str, replay_id: str = PathParam(pattern=r
 
 # -- Search-bar packs. The web process relays; the daemon owns the pack list. No `core` import here.
 
+class PackText(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    text: str
+    input_type: Literal['auto', 'csv', 'json'] = 'auto'
+    pack: str = Field(min_length=1, max_length=64)
+    question: str = ''
+
+
+class PackFields(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    fields: dict
+
+
 @app.get('/api/packs')
 def pack_list():
     return _job_exchange({'operation': 'pack_list'})
+
+
+@app.post('/api/packs/read')
+def pack_read(payload: PackText):
+    return _job_exchange(dict(payload.model_dump(), operation='pack_read'))
+
+
+@app.post('/api/packs/preview')
+def pack_preview(payload: PackFields):
+    return _job_exchange({'operation': 'pack_preview', 'fields': payload.fields})
 
 
 @app.get("/api/sessions/{session_id}/swarm")

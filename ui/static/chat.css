@@ -602,9 +602,29 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 .lead-notice { margin: 0; padding: 8px 10px; border-left: 2px solid var(--accent); background: var(--surface); color: var(--text); }
 @media (max-width: 640px) { .lead-option { grid-template-columns: minmax(0, 1fr); } }
 
-/* Search-bar packs: the Chat/pack dropdown. */
+/* Search-bar packs: the Chat/pack dropdown, the data box and the review card (fields reuse the Lead Persona styles). */
 .pack-control { display: inline-flex; align-items: center; gap: 8px; min-width: 0; margin-right: auto; }
 .pack-control select { max-width: 100%; padding: 5px 8px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface); color: var(--text); font: 11px var(--mono); cursor: pointer; }
 .pack-control select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .pack-note { color: var(--subtle); font: 10px var(--mono); }
 .pack-note:empty { display: none; }
+.pack-panel { display: grid; gap: 10px; max-height: min(520px, 52vh); margin: 0 auto 10px; padding: 12px 14px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); font-size: 12px; }
+.pack-panel[hidden], .pack-panel [hidden] { display: none; }
+.pack-panel > * { min-width: 0; }
+#pack-state { margin: 0; color: var(--subtle); font: 11px var(--mono); overflow-wrap: anywhere; }
+#pack-state:empty { display: none; }
+#pack-state[data-kind="error"] { padding: 6px 8px; border-left: 2px dashed var(--danger-text); color: var(--text); }
+#pack-data { font: 11px var(--mono); }
+.pack-card { display: grid; gap: 12px; }
+.pack-card > * { min-width: 0; }
+.pack-card output { padding: 5px 0; color: var(--text); font: 11px var(--mono); }
+.pack-card summary { cursor: pointer; color: var(--muted); font: 600 10px var(--mono); }
+.pack-card summary:focus-visible, .pack-card input:focus-visible, #pack-data:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pack-card input[aria-invalid="true"], .pack-card textarea[aria-invalid="true"] { border: 1px dashed var(--danger-text); }
+.pack-card input[type="checkbox"] { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); vertical-align: middle; }
+.pack-scroll { overflow: auto; max-height: 220px; }
+.pack-table th, .pack-table td { min-width: 96px; text-align: left; white-space: nowrap; }
+.pack-table th:first-child, .pack-table td:first-child { min-width: 0; }
+.pack-table th input[type="checkbox"] { margin-right: 6px; }
+.pack-table th input[type="text"] { width: calc(100% - 24px); }
+.pack-text { max-height: 220px; margin: 0; padding: 8px 10px; overflow: auto; border-left: 2px solid var(--accent); background: var(--surface); color: var(--text); font: 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }

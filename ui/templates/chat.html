@@ -190,6 +190,16 @@
       <div id="chat-log" class="messages"></div>
     </section>
     <div class="composer-area">
+      <section id="pack-panel" class="pack-panel" aria-label="Pack run" hidden>
+        <p id="pack-state" role="status" aria-live="polite"></p>
+        <fieldset id="pack-entry" class="lead-controls" hidden>
+          <legend>Seed data</legend>
+          <label for="pack-data" class="wide">Paste CSV or JSON: the facts the personas reason about<textarea id="pack-data" rows="5" spellcheck="false" placeholder="timestamp,price,volume"></textarea></label>
+          <label for="pack-type">Input type<select id="pack-type"><option value="auto">Detect automatically</option><option value="csv">CSV</option><option value="json">JSON</option></select></label>
+          <div class="lead-actions wide"><button id="pack-review" type="button">Review</button></div>
+        </fieldset>
+        <section id="pack-card" class="pack-card" aria-label="Review before running" hidden></section>
+      </section>
       <form id="composer">
         <div class="command-line">
           <span class="terminal-prompt" aria-hidden="true">✦</span>

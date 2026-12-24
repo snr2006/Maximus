@@ -1,0 +1,257 @@
+"""Turns pasted seed data into the approved fields and the exact text a pack's personas receive.
+
+Seed data is the real situation the personas reason about; the random seed is a separate whole number. Everything pasted
+is data: it is parsed with ordinary code, never executed, and never sent through the chat command path. Nothing is
+guessed. Whatever is missing is listed so the user can supply it, and whatever is not used is listed with the reason.
+"""
+import math
+import re
+
+from core import ballots
+from core.ingestion import canonical, timestamp
+from core.live_replay import digest
+from core.swarm_packs import available_packs
+from utils.seed_readers import MAX_BYTES, MAX_ROWS, NUMBER, READERS, SeedError, detect
+
+VERSION = 1
+TEXT_LIMIT = 1600            # core.ballots shortens a longer brief without saying so; a test keeps the two in step
+MAX_METRICS = 8
+MAX_QUESTION, MAX_STATEMENT, MAX_BRIEF = 500, 300, 1500
+DEFAULT_SEED = '7'
+METRIC = re.compile(r'[A-Za-z][A-Za-z0-9_]{0,31}')
+UNIT = re.compile(r'[^\W_][\w%°/.^ -]{0,15}|[%°$€£¥₹][\w%°/.^ -]{0,15}')
+TIME_COLUMNS = ('timestamp', 'observed_at', 'datetime', 'time', 'date')
+ANSWER_COLUMNS = ('actual', 'outcome', 'target', 'outcome_timestamp')
+PRIVATE_COLUMNS = ('private', 'personal', 'scope')
+KINDS = tuple(READERS)
+
+
+def find_pack(pack_id):
+    pack = next((pack for pack in available_packs() if pack.id == pack_id), None)
+    if pack is None:
+        raise SeedError('That pack is not available. Choose a pack from the list.')
+    return pack
+
+
+def translate(text, kind, pack_id, question=''):
+    """Pasted text -> editable fields. ``kind`` is 'auto' or a format the user picked."""
+    if not isinstance(text, str) or not isinstance(question, str):
+        raise SeedError('Paste text, CSV or JSON.')
+    raw = text.encode('utf-8', 'surrogatepass')
+    kind = detect(raw) if kind == 'auto' else kind
+    if kind not in READERS:
+        raise SeedError('This looks like plain text, which is not supported yet. Paste CSV or JSON, '
+                        'or choose the input type yourself if this was detected wrongly.')
+    question = ' '.join(question.split())
+    statement = '' if question.endswith('?') else question
+    fields = dict(version=VERSION, pack=pack_id, input_type=kind, question=question if question != statement else '',
+                  statement=statement, brief='', cutoff='', seed=DEFAULT_SEED, **_table(READERS[kind](raw)))
+    return fields
+
+
+def _table(table):
+    """Sort a reader's columns into timestamps, numeric metrics, and columns that are left out with a reason."""
+    columns, rows, left_out = table['columns'], table['rows'], list(table['left_out'])
+    names = [name.casefold() for name in columns]
+    time_name = next((name for name in TIME_COLUMNS if name in names), None)
+    time_at = names.index(time_name) if time_name else None
+    ready_at = names.index('available_at') if 'available_at' in names else None
+    metrics, positions, private = [], [], set()
+    for index, name in enumerate(columns):
+        cells = [row[index] for row in rows]
+        if index in (time_at, ready_at):
+            continue
+        label = f'Column "{name[:40]}"'
+        if names[index] in ANSWER_COLUMNS:
+            left_out.append({'item': label, 'reason': 'it holds the answer, so personas must not see it'})
+        elif names[index] in PRIVATE_COLUMNS:
+            private |= {at for at, cell in enumerate(cells) if (cell or '').casefold() in ('true', '1', 'yes', 'private', 'personal')}
+            left_out.append({'item': label, 'reason': 'it only marks which rows are private'})
+        elif names[index] in TIME_COLUMNS:
+            left_out.append({'item': label, 'reason': f'dates are read from "{columns[time_at]}"'})
+        elif not any(cells):
+            left_out.append({'item': label, 'reason': 'it is empty'})
+        elif not any(cell and NUMBER.fullmatch(cell) for cell in cells):
+            left_out.append({'item': label, 'reason': 'its values are not numbers. Add it to the brief if it matters'})
+        else:
+            positions.append(index)
+            metrics.append({'name': re.sub(r'[\s()/-]+', '_', name).strip('_'), 'unit': table['units'].get(name, ''), 'use': True})
+    if not metrics:
+        raise SeedError('No column contains numbers, so there is nothing to measure.')
+    if len(metrics) > MAX_METRICS:
+        raise SeedError(f'There are {len(metrics)} number columns. The limit is {MAX_METRICS}. Paste only the ones you need.')
+    return {'metrics': metrics, 'left_out': left_out[:MAX_BYTES // 1024],
+            'rows': [{'timestamp': (row[time_at] or '') if time_at is not None else '',
+                      'available_at': (row[ready_at] or '') if ready_at is not None else '',
+                      'values': [row[index] or '' for index in positions], 'use': at not in private} for at, row in enumerate(rows)]}
+
+
+def _shape(fields):
+    """Strict schema for fields coming back from the review card; returns a clean copy."""
+    def text(value, limit, label='A field'):
+        if not isinstance(value, str) or len(value) > limit or any(ord(char) < 32 and char not in '\n\t' for char in value):
+            raise SeedError(f'{label} is longer than {limit} characters or contains characters that cannot be used.')
+        return value.strip()
+
+    def only(value, *keys):
+        if not isinstance(value, dict) or set(value) != set(keys):
+            raise SeedError('The review card is out of date. Review the data again.')
+        return value
+
+    def flag(value):
+        if type(value) is not bool:
+            raise SeedError('The review card is out of date. Review the data again.')
+        return value
+    only(fields, 'version', 'pack', 'input_type', 'question', 'statement', 'brief', 'cutoff', 'seed', 'metrics', 'rows', 'left_out')
+    if (type(fields['version']) is not int or fields['version'] != VERSION or fields['input_type'] not in KINDS
+            or any(not isinstance(fields[key], list) for key in ('metrics', 'rows', 'left_out'))
+            or not 1 <= len(fields['metrics']) <= MAX_METRICS or not 1 <= len(fields['rows']) <= MAX_ROWS or len(fields['left_out']) > 64):
+        raise SeedError('The review card is out of date. Review the data again.')
+    metrics = [{'name': text(only(item, 'name', 'unit', 'use')['name'], 64), 'unit': text(item['unit'], 64), 'use': flag(item['use'])}
+               for item in fields['metrics']]
+    rows = []
+    for row in fields['rows']:
+        only(row, 'timestamp', 'available_at', 'values', 'use')
+        if not isinstance(row['values'], list) or len(row['values']) != len(metrics):
+            raise SeedError('The review card is out of date. Review the data again.')
+        rows.append({'timestamp': text(row['timestamp'], 64), 'available_at': text(row['available_at'], 64),
+                     'values': [text(value, 2048) for value in row['values']], 'use': flag(row['use'])})
+    return {'version': VERSION, 'pack': text(fields['pack'], 64), 'input_type': fields['input_type'],
+            'question': ' '.join(text(fields['question'], MAX_QUESTION, 'The question').split()),
+            'statement': ' '.join(text(fields['statement'], MAX_STATEMENT, 'The statement to vote on').split()), 'brief': text(fields['brief'], MAX_BRIEF, 'The brief'),
+            'cutoff': text(fields['cutoff'], 64), 'seed': text(fields['seed'], 32), 'metrics': metrics, 'rows': rows,
+            'left_out': [{'item': text(only(item, 'item', 'reason')['item'], 200), 'reason': text(item['reason'], 200)}
+                         for item in fields['left_out']]}
+
+
+def _moment(value):
+    try:
+        return timestamp(value)[1]
+    except (ValueError, OverflowError):
+        return None
+
+
+def _numbers(rows):
+    shown = ', '.join(str(number) for number in rows[:8])
+    return ('row ' if len(rows) == 1 else 'rows ') + shown + (f' and {len(rows) - 8} more' if len(rows) > 8 else '')
+
+
+def prepare(fields):
+    """Validate the fields and build the exact text. ``missing`` is empty only when a run may start."""
+    fields = _shape(fields)
+    pack = find_pack(fields['pack'])
+    missing, used, left_out = [], [], list(fields['left_out'])
+
+    def ask(field, message):
+        missing.append({'field': field, 'message': message})
+    if not fields['statement']:
+        ask('statement', 'Write the statement personas will vote on, for example: Switch to the backup supplier now.')
+    elif fields['statement'].endswith('?'):
+        ask('statement', 'Personas can only support or oppose, so write a statement instead of a question.')
+    if not re.fullmatch(r'[0-9]{1,19}', fields['seed']) or int(fields['seed']) >= 2 ** 63:
+        ask('seed', f'The random seed must be a whole number from 0 to {2 ** 63 - 1}.')
+    cutoff = _moment(fields['cutoff']) if fields['cutoff'] else None
+    if fields['cutoff'] and cutoff is None:
+        ask('cutoff', 'The cutoff needs a date, time and time zone, for example 2026-03-01T09:00:00Z.')
+
+    chosen = [index for index, metric in enumerate(fields['metrics']) if metric['use']]
+    names = [fields['metrics'][index]['name'].casefold() for index in chosen]
+    for index, metric in enumerate(fields['metrics']):
+        if not metric['use']:
+            left_out.append({'item': f'Metric "{metric["name"]}"', 'reason': 'you left it out'})
+            continue
+        if not METRIC.fullmatch(metric['name']):
+            ask(f'metrics.{index}.name', f'Rename the metric "{metric["name"][:40]}": use letters, numbers and _, at most 32, starting with a letter.')
+        elif names.count(metric['name'].casefold()) > 1:
+            ask(f'metrics.{index}.name', f'Two metrics are called "{metric["name"]}". Rename one.')
+        if not metric['unit']:
+            ask(f'metrics.{index}.unit', f'What unit is "{metric["name"][:40]}" in? For example USD, days or units.')
+        elif not UNIT.fullmatch(metric['unit']):
+            ask(f'metrics.{index}.unit', f'Shorten the unit for "{metric["name"][:40]}" to 16 characters or fewer, using letters, numbers and symbols such as % or /.')
+    if not chosen:
+        ask('metrics', 'Use at least one metric.')
+
+    rows = []
+    for number, row in enumerate(fields['rows'], 1):
+        if not row['use']:
+            left_out.append({'item': f'Row {number}', 'reason': 'not ticked (you left it out, or it is marked private)'})
+            continue
+        moment = _moment(row['timestamp']) if row['timestamp'] else None
+        ready = _moment(row['available_at']) if row['available_at'] else moment
+        if cutoff is not None and moment is not None and ready is not None and max(moment, ready) > cutoff:
+            left_out.append({'item': f'Row {number} ({row["timestamp"]})', 'reason': 'it is from after the cutoff'})
+            continue
+        rows.append((number, row, moment, ready))
+    if not rows:
+        ask('rows', 'No rows are left to use. Tick a row or change the cutoff.')
+    dated = len(rows) > 1 or bool(fields['cutoff'])
+    without = [number for number, row, _, _ in rows if not row['timestamp']] if dated else []
+    if without:
+        ask(f'rows.{without[0] - 1}.timestamp', f'Add a timestamp to {_numbers(without)}, for example 2026-03-01T09:00:00Z, or untick it.')
+    unclear = [number for number, row, moment, ready in rows if row['timestamp'] and moment is None or row['available_at'] and ready is None]
+    if unclear:
+        ask(f'rows.{unclear[0] - 1}.timestamp', f'The timestamp in {_numbers(unclear)} needs a date, time and time zone, for example 2026-03-01T09:00:00Z.')
+    for index in chosen:
+        name = fields['metrics'][index]['name'][:40]
+        empty = [number for number, row, _, _ in rows if not row['values'][index]]
+        if empty:
+            ask(f'rows.{empty[0] - 1}.values.{index}', f'"{name}" is empty in {_numbers(empty)}. Enter the value or untick it.')
+        wrong = [number for number, row, _, _ in rows if row['values'][index] and not _is_number(row['values'][index])]
+        if wrong:
+            ask(f'rows.{wrong[0] - 1}.values.{index}', f'"{name}" is not a plain number in {_numbers(wrong)}. Write it like 1234.5.')
+
+    result = {'fields': fields, 'missing': missing, 'text': None, 'text_sha256': None, 'bytes': None, 'limit': TEXT_LIMIT,
+              'used': used, 'left_out': left_out, 'example': None,
+              'pack': {'id': pack.id, 'name': pack.name, 'sha256': pack.sha256, 'personas': len(pack.agents)}}
+    if missing:
+        return result
+    if all(moment is not None for _, _, moment, _ in rows):
+        rows.sort(key=lambda item: (item[2], item[0]))
+    kept = len(rows)
+    while kept and _size(_compose(fields, chosen, rows[-kept:], len(rows))) > TEXT_LIMIT:
+        kept -= 1
+    if not kept:
+        over = _size(_compose(fields, chosen, rows[-1:], len(rows))) - TEXT_LIMIT
+        ask('brief', f'The text is {over} bytes over the {TEXT_LIMIT}-byte limit. Shorten the brief or question, or use fewer metrics.')
+        return result
+    for number, row, _, _ in rows[:-kept]:
+        left_out.append({'item': f'Row {number}' + (f' ({row["timestamp"]})' if row['timestamp'] else ''),
+                         'reason': f'no room: the engine reads at most {TEXT_LIMIT} bytes, so the newest rows are kept'})
+    text = _compose(fields, chosen, rows[-kept:], len(rows))
+    used += ['Statement'] + ['Question'] * bool(fields['question']) + ['Brief'] * bool(fields['brief'])
+    used += [f'Row {number}: ' + ', '.join(([row['timestamp']] if row['timestamp'] else [])
+             + [f'{fields["metrics"][index]["name"]} {row["values"][index]} {fields["metrics"][index]["unit"]}' for index in chosen])
+             for number, row, _, _ in rows[-kept:]]
+    first = min(pack.agents, key=lambda agent: agent.id)
+    result.update(text=text, text_sha256=digest(text), bytes=_size(text),
+                  data={'metrics': [dict(name=fields['metrics'][index]['name'], unit=fields['metrics'][index]['unit']) for index in chosen],
+                        'rows': [{'timestamp': row['timestamp'], 'values': [row['values'][index] for index in chosen]}
+                                 for _, row, _, _ in rows[-kept:]]},
+                  example=ballots.INSTRUCTION + '\n\n' + ballots.task(text, first, pack.instructions))
+    return result
+
+
+def _is_number(value):
+    return len(value) <= 32 and NUMBER.fullmatch(value) is not None and math.isfinite(float(value))
+
+
+def _size(text):
+    return len(canonical(text).encode())
+
+
+def _compose(fields, chosen, rows, total):
+    metrics = fields['metrics']
+    lines = ['Statement to vote on: ' + fields['statement']]
+    if fields['question']:
+        lines.append('Question: ' + fields['question'])
+    if fields['brief']:
+        lines += ['Situation:', fields['brief']]
+    if len(rows) == total == 1:
+        _, row, _, _ = rows[0]
+        lines.append(f'Data ({row["timestamp"]}):' if row['timestamp'] else 'Data:')
+        lines += [f'- {metrics[index]["name"]}: {row["values"][index]} {metrics[index]["unit"]}' for index in chosen]
+    else:
+        lines.append(f'Data (oldest first, {"all" if len(rows) == total else "newest"} {len(rows)} of {total} rows):')
+        lines.append(' | '.join(['timestamp'] + [f'{metrics[index]["name"]} ({metrics[index]["unit"]})' for index in chosen]))
+        lines += [' | '.join([row['timestamp']] + [row['values'][index] for index in chosen]) for _, row, _, _ in rows]
+    return '\n'.join(lines)

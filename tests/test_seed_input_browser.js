@@ -3,6 +3,7 @@
 'use strict';
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
+const FINANCE = 'timestamp,price,volume,note\n2026-03-01T09:00:00Z,100,5200,calm\n2026-03-02T09:00:00Z,103,6100,busy\n2026-03-03T09:00:00Z,97,8800,busy\n';
 const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_SESSION;
 
 (async () => {
@@ -53,7 +54,50 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.press('#chat-input', 'Enter');
     await page.click('#send-btn');
     assert.equal(chats().length, 1, 'with a pack selected, nothing goes to Chat');
+    assert.match(await text(page, '#pack-state'), /Paste some CSV or JSON data first/);
     assert.equal(await page.locator('#chat-input').inputValue(), 'This must not reach Chat', 'what was typed is kept');
+
+    // Broken input: a clear message, and nothing typed is lost.
+    await page.selectOption('#pack-select', 'finance');
+    await page.fill('#pack-data', 'a,b\n1');
+    await page.selectOption('#pack-type', 'csv');
+    await page.click('#pack-review');
+    await page.waitForFunction(() => /Line 2 has 1 values/.test(document.getElementById('pack-state').textContent));
+    assert.equal(await page.locator('#pack-data').inputValue(), 'a,b\n1');
+    await page.selectOption('#pack-type', 'auto');
+
+    // The review card asks for what is missing, then shows the exact text and what is used or left out.
+    await page.fill('#chat-input', 'Buy now.');
+    await page.fill('#pack-data', FINANCE);
+    await page.press('#chat-input', 'Enter');
+    await page.locator('#pack-card').waitFor();
+    const field = name => page.locator(`#pack-card [data-field="${name}"]`);
+    assert.equal(await field('statement').inputValue(), 'Buy now.');
+    assert.equal(await field('seed').inputValue(), '7');
+    assert.match(await text(page, '#pack-check'), /What unit is "price" in\?/);
+    assert.equal(await field('metrics.0.unit').getAttribute('aria-invalid'), 'true');
+    assert.equal(await page.locator('.pack-text').count(), 0, 'no final text while something is missing');
+    await field('metrics.0.unit').fill('USD');
+    await field('metrics.1.unit').fill('shares');
+    await page.waitForFunction(() => document.querySelector('.pack-text')?.textContent.includes('price (USD) | volume (shares)'));
+    assert.match(await text(page, '#pack-check'), /Left out \(1\)Column "note": its values are not numbers/);
+    assert.match(await text(page, '#pack-check'), /Row 3: 2026-03-03T09:00:00Z, price 97 USD, volume 8800 shares/);
+    await field('rows.0.values.0').fill('101');
+    await page.waitForFunction(() => document.querySelector('.pack-text')?.textContent.includes('2026-03-01T09:00:00Z | 101 | 5200'));
+    await page.getByLabel('Use row 1', {exact: true}).uncheck();
+    await page.waitForFunction(() => /Row 1: not ticked/.test(document.getElementById('pack-check')?.textContent || ''));
+    for (const input of await page.$$('#pack-card input, #pack-card textarea, #pack-card select'))
+      assert.ok(await input.evaluate(node => node.getAttribute('aria-label') || node.labels?.[0]?.textContent), 'every field has a name');
+    assert.equal(chats().length, 1);
+    assert.deepEqual([...new Set(requests.filter(item => item.path.startsWith('/api/packs')).map(item => item.path))].sort(),
+      ['/api/packs', '/api/packs/preview', '/api/packs/read'], 'reviewing starts no run');
+
+    // Back keeps the pasted data; Incognito starts clean.
+    await page.getByRole('button', {name: 'Back', exact: true}).click();
+    assert.equal(await page.locator('#pack-data').inputValue(), FINANCE);
+    await page.evaluate(() => { const box = document.getElementById('incognito-toggle'); box.checked = true; box.dispatchEvent(new Event('change')); });
+    await page.waitForFunction(() => document.getElementById('pack-data').value === '' && document.getElementById('pack-select').value === '');
+    assert.equal(await page.locator('#pack-panel').isHidden(), true, 'Chat mode shows only the dropdown');
     await page.selectOption('#pack-select', '');
     assert.equal(await page.locator('#chat-input').getAttribute('placeholder'), placeholder);
     assert.equal(await text(page, '#pack-note'), '');

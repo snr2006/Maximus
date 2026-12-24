@@ -289,8 +289,11 @@ class TextIpcServer:
                         return
                     if isinstance(payload, dict) and str(payload.get('operation', '')).startswith('pack_'):
                         from core.swarm_jobs import handle_pack
+                        from utils.seed_readers import SeedError
                         try:
                             answer = handle_pack(payload)
+                        except SeedError as error:
+                            answer = {'error': str(error), 'status': 422}
                         except (ValueError, TypeError, OSError, KeyError, RecursionError):
                             answer = {'error': 'Invalid pack request', 'status': 422}
                         connection.sendall(json.dumps(answer, allow_nan=False).encode())

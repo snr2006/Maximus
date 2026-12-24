@@ -516,13 +516,22 @@ def handle_lead(payload, *, ledger_path=None):
     return dict(public, simulation=json.loads(json.dumps(lead_persona.document(report, public), allow_nan=False)))
 
 
-PACK_OPERATIONS = ('pack_list',)
+PACK_OPERATIONS = ('pack_list', 'pack_read', 'pack_preview')
 
 
 def handle_pack(payload):
-    """The daemon side of the search-bar pack dropdown."""
+    """The daemon side of the search-bar packs. Reading and previewing pasted data starts nothing and saves nothing.
+
+    Raises SeedError (422 with a safe message) or ValueError (422).
+    """
     operation = payload.get('operation')
     if operation not in PACK_OPERATIONS:
         raise ValueError('Unknown pack operation')
-    from core.swarm_packs import catalog
-    return catalog()
+    if operation == 'pack_list':
+        from core.swarm_packs import catalog
+        return catalog()
+    from core import seed_input
+    if operation == 'pack_read':
+        return seed_input.prepare(seed_input.translate(payload.get('text'), payload.get('input_type'),
+                                                       payload.get('pack'), payload.get('question', '')))
+    return seed_input.prepare(payload.get('fields'))
