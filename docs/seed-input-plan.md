@@ -186,11 +186,10 @@ both services so the finished version is live.
 
 ### Where things stand, and what is left
 
-- Committed: parts 1-3 (to `40d5a9c`), display fixes (`b420ce6`, `82f8284`), calculator (`68d1ca4`), plain sentences
-  (`ccc4def`, 1030 tests, 0 failing).
-- Step 4 work is in `git stash` ("Step 4 plain text ..."): `core/translator.py` and edits to seven files. Still to change
-  there: known figures in a fixed order with fixed unit spellings, unknown figures unticked, the pasted wording not sent
-  to the personas and listed as left out.
-- The web app answers on `http://127.0.0.1:8000` only. Restart: `launchctl kickstart -k gui/$(id -u)/com.maximus.assistant`
-  and the same for `com.maximus.web`.
-- Left: full 256 run on scenario A, then parts 2 to 7 of the latest instructions, then the final report.
+All seven parts of the latest instructions are done on `seed-input` (not merged, not pushed): plain sentences, the full
+run (145 support, 111 oppose), honest labels, the Finance and Defense check (59% and 69%), plain text, file drop with
+leave warnings and Delete, the file-format plan (part 6 above) and `docs/persona-vote-findings.md`.
+
+Not done, each needing the owner's word: building the Word, Excel, Markdown and PDF readers; any change to
+`core/ballots.py`; deleting a chat's saved pack runs when the chat is deleted. The web app answers on
+`http://127.0.0.1:8000` only.
