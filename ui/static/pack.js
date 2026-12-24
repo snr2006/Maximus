@@ -10,6 +10,7 @@
   const panel = $('pack-panel'), stateLine = $('pack-state'), entry = $('pack-entry'), dataInput = $('pack-data');
   const typeInput = $('pack-type'), card = $('pack-card'), runBox = $('pack-run'), progress = $('pack-progress'), cancelButton = $('pack-cancel');
   const resultBox = $('pack-result'), savedBox = $('pack-saved'), savedList = $('pack-saved-list'), POLL_MS = 1000;
+  const SEED_NOTE = 'At the current settings the seed does not change votes.';
   const CHAT_PLACEHOLDER = question.placeholder, MAX_BYTES = 64 * 1024, KINDS = {csv: 'CSV', json: 'JSON'};
   const token = () => document.querySelector('meta[name="maximus-token"]')?.content || '';
   let packs = [], fields = null, preview = null, ticket = 0, timer = null, privateNow = false;
@@ -150,7 +151,8 @@
     table.append(head, body);
     const scroller = node('div', null, 'pack-scroll wide'); scroller.append(table);
     const advanced = node('details', null, 'wide'); advanced.append(node('summary', 'Advanced'),
-      labelled('Random seed (makes a run repeatable; it is not your data)', control('seed', fields.seed, value => { fields.seed = value; })));
+      labelled('Random seed (makes a run repeatable; it is not your data)', control('seed', fields.seed, value => { fields.seed = value; })),
+      node('p', SEED_NOTE, 'lead-note'));
     form.append(scroller, advanced);
 
     const check = node('div', null, 'lead-section'); check.id = 'pack-check'; check.setAttribute('aria-live', 'polite');
@@ -280,13 +282,14 @@
     const votes = ['support', 'oppose', 'uncertain'];
     for (const [key, value] of [['Votes', votes.map(name => `${doc.votes[name]} ${name}`).join(' · ')], ['Weighted scores', votes.map(name => `${doc.scores[name]} ${name}`).join(' · ')],
       ['Answered', `${doc.answered} of ${doc.personas}` + (doc.invalid ? `, ${doc.invalid} gave no usable answer` : '') + (doc.unavailable ? `, ${doc.unavailable} could not be reached` : '')],
-      ['Random seed', doc.seed], ['Pack version', doc.pack.sha256.slice(0, 12)], ['Model', doc.model], ['Run time', `${Math.floor(doc.elapsed_seconds / 60)} min ${doc.elapsed_seconds % 60} s`]])
+      ['Random seed', `${doc.seed}. ${SEED_NOTE}`], ['Pack version', doc.pack.sha256.slice(0, 12)], ['Model', doc.model], ['Run time', `${Math.floor(doc.elapsed_seconds / 60)} min ${doc.elapsed_seconds % 60} s`]])
       facts.append(node('dt', key), node('dd', value));
     const status = replayed ? `Saved result from ${when(doc.created)}. No persona was run again.`
       : doc.run_id ? 'Saved with this chat.' : doc.status !== 'complete' ? 'Some personas could not be reached, so this result was not saved or sent to Chat.'
         : privateMode() ? 'Incognito: this result is not saved.' : 'This result could not be saved, so it cannot be replayed later.';
     resultBox.append(node('h4', `Pack result: ${doc.pack.name}`), verdict, facts, node('p', status, 'lead-note'),
-      node('p', 'Simulated votes from local personas. This is not a decision, and no action was taken.', 'lead-notice'));
+      node('p', 'Simulated votes from local personas. This is not a decision, and no action was taken. '
+        + 'All personas use one local model. Votes can change with wording.', 'lead-notice'));
     const quotes = node('div', null, 'lead-section pack-quotes');
     for (const name of votes) {
       const said = doc.quotes.filter(item => item.position === name); if (!said.length) continue;
