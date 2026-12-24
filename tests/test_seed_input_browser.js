@@ -117,6 +117,8 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
       await tab.waitForFunction(() => !document.getElementById('pack-start').disabled);
       await tab.click('#pack-start');
     };
+    const inWindow = async tab => assert.ok(await tab.evaluate(() => document.getElementById('pack-select').getBoundingClientRect().bottom <= document.querySelector('main').getBoundingClientRect().bottom
+      && document.getElementById('pack-panel').clientHeight > 150), 'the dropdown and a usable card both fit in the window');
     const counting = tab => tab.waitForFunction(() => /^\d+ of 256 personas have answered/.test(document.getElementById('pack-progress').textContent));
     const setPrivate = async on => {
       await page.evaluate(value => { const box = document.getElementById('incognito-toggle'); box.checked = value; box.dispatchEvent(new Event('change')); }, on);
@@ -138,6 +140,7 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.getByRole('button', {name: 'Back to review'}).click();
     await page.waitForFunction(() => document.getElementById('pack-start')?.disabled === false);
     assert.equal(await field('statement').inputValue(), 'Buy now.');
+    await inWindow(page);
     await page.click('#pack-start');
     await page.locator('#pack-result').waitFor();
     const result = await text(page, '#pack-result');
@@ -187,6 +190,7 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
 
     await prepare(phone, 'supply_chain', 'Hold.');
     await phone.locator('#pack-result').waitFor();
+    await inWindow(phone);
     assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'the result fits a phone width');
     assert.deepEqual(errors, []);
     console.log('PASS seed input');

@@ -611,6 +611,11 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 .pack-panel { display: grid; gap: 10px; max-height: min(520px, 52vh); margin: 0 auto 10px; padding: 12px 14px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); font-size: 12px; }
 .pack-panel[hidden], .pack-panel [hidden] { display: none; }
 .pack-panel > * { min-width: 0; }
+/* While it is open, the panel gives up height first, so the message box and the dropdown never leave the window. */
+.composer-area:has(> .pack-panel:not([hidden])) { display: flex; flex-direction: column; flex-shrink: 1; min-height: 0; }
+.composer-area:has(> .pack-panel:not([hidden])) > * { flex-shrink: 0; }
+.composer-area > .pack-panel:not([hidden]) { flex: 0 1 auto; width: 100%; min-height: 0; }
+main:has(.pack-panel:not([hidden])) > .replay-panel { flex-shrink: 50; }
 #pack-progress { color: var(--text); font: 11px var(--mono); font-variant-numeric: tabular-nums; }
 #pack-saved-list { margin-top: 8px; }
 #pack-state { margin: 0; color: var(--subtle); font: 11px var(--mono); overflow-wrap: anywhere; }
