@@ -815,13 +815,17 @@ class StatementIsDataTests(RunBoundary):
             self.assertIsNone(self.ask(vague)[1])
             self.assertTrue(assistant._with_truth('Sure.', vague, True).startswith(assistant.NO_ACTION), vague)
         for request, claim in (('Can you create a file called x?', "It exists now."), ('Could you email the team?', 'Email sent.'),
-                               ('Give me a reminder at 7', 'Your alarm is ready.'), ('Can you save this?', 'Saved.')):
+                               ('Give me a reminder at 7', 'Your alarm is ready.'), ('Can you save this?', 'Saved.'),
+                               ('Write the result to a file', 'The result is in result.txt.'), ('Give the numbers to Sam', 'Sam has them.'),
+                               ('Make a table of the result and email it to Sam', 'Emailed to Sam.'),
+                               ('Explain the result and email it to Sam', 'Sam has it now.')):
             self.assertIsNone(self.ask(request)[1], request)
             self.assertTrue(assistant._with_truth(claim, request, True).startswith(assistant.NO_ACTION_HERE), request)
         self.assertTrue(assistant._with_truth('The music has stopped.', 'Stop the music', False).startswith(assistant.NO_ACTION))
         for app in ('Close Microsoft Word', 'Quit Numbers', 'Update Google Chrome'):
             self.assertTrue(self.ask(app)[1], app)
-        for asked in ('Why did they oppose it?', 'Give me the votes as a list', 'Can you explain the result?', 'Summarize the facts'):
+        for asked in ('Why did they oppose it?', 'Give me the votes as a list', 'Make a table of the result', 'Why did they oppose the order?',
+                      'Show the numbers to me', 'Can you explain the result?', 'Summarize the facts'):
             self.assertEqual(assistant._with_truth('Most opposed it.', asked, True), 'Most opposed it.', asked)
         for about in ('Turn the result into a table', 'Turn it into a short summary', 'Stop using jargon and explain the result again',
                       'Stop. Explain the result in simpler words.', 'Resume the explanation', 'Update the explanation with shorter words',
@@ -944,7 +948,8 @@ class CalculatorTests(unittest.TestCase):
                             ('session', ('open', 'close')), ('promo', ('yes', 'no'))):
             table = ready(f'timestamp,{name},price\n2026-03-01T09:00:00Z,{cells[0]},100\n2026-03-02T09:00:00Z,{cells[1]},103', ('USD',))
             self.assertTrue(seed_input.prepare(table)['facts'], name)
-        for name, cells in (('source_store', 'AB'), ('month_product', 'AB'), ('client_code', '12'), ('order_ref', '12'), ('store', ('A', ''))):
+        for name, cells in (('sku', ('100-20', '100-30')), ('product', ('5k', '10k')), ('account', ('1234-56', '1234-57')),
+                            ('item_code', ('12-34', '56-78')), ('source_store', 'AB'), ('month_product', 'AB'), ('client_code', '12'), ('order_ref', '12'), ('store', ('A', ''))):
             table = ready(f'timestamp,{name},price\n2026-03-01T09:00:00Z,{cells[0]},100\n2026-03-02T09:00:00Z,{cells[1]},8300', ('USD',))
             self.assertEqual(([metric['name'] for metric in table['metrics']], seed_input.prepare(table)['facts']), (['price'], []), name)
         described = ready('timestamp,Status note,price\n2026-03-01T09:00:00Z,calm,100\n2026-03-02T09:00:00Z,busy,101', ('USD',))
@@ -1149,10 +1154,12 @@ class TextTests(unittest.TestCase):
                         'We do not have 21 days of stock.', 'We don\u2019t have 21 days.', '21 and a half days.', '21 dozen days.',
                         'Stock lasts up to and including 21 days.', 'We do not, sadly, have 21 days of stock.', 'Max. stock is 21 days.',
                         'The claim that we have 21 days of stock is false.', 'Do we have 21 days of stock?', 'Nowhere near 21 days.', 'We are short of 21 days.',
-                        'Half of 21 days.', 'We used to have 21 days.', 'I think we have 21 days.', '21 days-ish.', '21 days, if sales hold.'):
+                        'Half of 21 days.', 'We used to have 21 days.', 'I think we have 21 days.', '21 days-ish.', '21 days, if sales hold.',
+                        'If the supplier is 21 days late, we lose the contract.', 'We lose the contract if the supplier is 21 days late.',
+                        'If stock falls to 21 days, we reorder.'):
             self.assertEqual(translator._numbers(limited), [], limited)
         for text in ('We have less than 21 days of stock. The backup takes 21 days.', 'Stock lasts up to 21 days. Normal delivery takes 21 days.',
-                     'We have less than 21 days of stock and the backup takes 21 days.', 'We have less than\n21 days of stock.',
+                     'We have less than 21 days of stock and the backup takes 21 days.', 'Max. stock is 21 days.', 'Approx. stock is 21 days.', 'We have less than\n21 days of stock.',
                      'We have 9 people in the warehouse today but at most\n21 days of stock.'):
             fields = story((found('stock_on_hand', '21', 'days', text.split('. ')[0].rstrip('.') + '.' * (text.count('.') > 0)),), text=text)
             self.assertEqual(values(fields)['stock_on_hand'][0], '', 'never filled in from another sentence')

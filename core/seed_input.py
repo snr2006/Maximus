@@ -69,6 +69,7 @@ def translate(text, kind, pack_id, question=''):
 
 def _from_text(text, pack_id, question):
     """The model points at the figures; only they go to the personas, never the pasted wording."""
+    text = translator.unwrapped(text)
     parts = translator.passages(text)
     kept = translator.choose(parts, question, lambda candidate: _size(candidate) <= MODEL_ROOM)
     metrics, values, dropped, used = translator.extract('\n'.join(parts[at] for at in kept), pack_id)
@@ -87,15 +88,17 @@ def _words(name):
 def _identifies(name, numeric, cells):
     """Why a column that is not a measurement is left out, or None. Rows about different things are never calculated together."""
     words, kinds = _words(name), {(cell or '').casefold() for cell in cells}
+    reference = re.search(r'_(?:id|no|code|number|ref|key)$', words)
     if numeric:
         if words in ('id', 'row_id', 'record_id', 'entry_id', 'line_id'):
             return 'it numbers the rows, so it is not a measurement'
-        numbered = re.search(r'_(?:id|no|code|number|ref|key)$', words) or words in {known + 'id' for known in NAME_COLUMNS}
+        numbered = reference or words in {known + 'id' for known in NAME_COLUMNS}
         if numbered or words in NAME_COLUMNS:
             return MIXED if len(kinds) > 1 else 'it identifies something, so it is not a measurement' if numbered else None
         return None
     names = len(kinds) > 1 and kinds != {''} and words.split('_')[-1] not in DESCRIBING
-    return MIXED if names and not all(NOT_A_NAME.fullmatch(kind) for kind in kinds if kind) else None
+    named = reference or words.split('_')[-1] in NAME_COLUMNS          # an SKU such as 100-20 looks like a figure, but is a name
+    return MIXED if names and (named or not all(NOT_A_NAME.fullmatch(kind) for kind in kinds if kind)) else None
 
 
 def _table(table):

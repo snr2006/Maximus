@@ -53,6 +53,7 @@ HEDGED = re.compile(r'\b(?:max(?:imum)?|min(?:imum)?|at\s+(?:the\s+)?(?:very\s+)
                     r'|(?-i:may|might|could)\s+be|unless|(?:we|you|they|i)\s+(?:need|want)|targets?|goal|tops|plus|give\s+or\s+take'
                     r'|or\s+(?:so|more|less|fewer|longer|over|under|thereabouts)|not|no|never|without|neither|nor|none|nobody|cannot|false|untrue)\b'
                     r"|n't\b|\?\s*$", re.I)
+SUPPOSED = re.compile(r'\bif\b[^,;]*', re.I)
 COMPARED = re.compile(r'\b(?:less|fewer|more|greater|higher|lower|longer|shorter|later|earlier)\s+than\b', re.I)       # before the number
 # Beside the number: "about 5", "~5", "c. 5", "21+", "21ish".
 LIMITED = re.compile(r'(?:\b(?:about|around|some|over|under|above|below|within|c\.|ca\.?|est\.|max\.|min\.|approx\.)\s*|[~≈<>≤≥±]=?\s*)(?:an?\s+|the\s+|our\s+)?(?:usual\s+)?[$€£¥₹]?\s*[+-]?\d[\d.,]*'
@@ -84,7 +85,7 @@ SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['metrics
 def passages(text):
     """Sentences and lines, in order; an over-long one is cut between words."""
     found = []
-    for part in re.split(r'(?<=[.!?])\s+|\n+', text):
+    for part in re.split(r'(?<!\bmax\.)(?<!\bmin\.)(?<!\bapprox\.)(?<!\best\.)(?<!\bca\.)(?<=[.!?])\s+|\n+', text, flags=re.I):
         part = part.strip()
         while len(part) > 300:
             cut = part.rfind(' ', 100, 300)
@@ -172,17 +173,20 @@ def _matches(text):
     for end in [match.end() for match in SENTENCE.finditer(text)] + [len(text)]:
         sentence, last = text[start:end], start
         if not HEDGED.search(sentence):
-            condition = max((match.start() for match in re.finditer(r'\bif\b', sentence, re.I)), default=-1) + start
+            # "If the supplier is 10 days late, ..." states no delay, and "21 days, if sales hold" no stock.
+            supposed = [(start + match.start(), start + match.end()) for match in SUPPOSED.finditer(sentence)]
+            condition = max((begin for begin, _ in supposed), default=-1)
             for match in NUMBER.finditer(text, start, end):
                 if not (MAGNITUDE.match(text, match.end()) or any(unclear[match.start():match.end()]) or COMPARED.search(re.split(r'[,;]|\band\b|\bbut\b', text[last:match.start()])[-1])
-                        or condition >= match.end()):
+                        or condition >= match.end()
+                        or any(begin <= match.start() < stop for begin, stop in supposed)):
                     kept.append((match.group().replace(',', '').lstrip('+'), match))
                 last = match.end()
         start = end
     return kept
 
 
-def _unwrapped(text):
+def unwrapped(text):
     """Join a line that was only wrapped to the next: a limit such as "less than" may end one line and its number begin the next."""
     lines = text.split('\n')
     joined = lines[:1]
@@ -246,7 +250,7 @@ def _unit(unit, sentence):
 
 def extract(text, pack_id):
     """(metrics, values, left_out, used passages) from the model's answer, keeping only what the text itself says."""
-    text = _unwrapped(text)
+    text = unwrapped(text)
     try:
         answer = json.loads(ask(text, pack_id))
         found = answer['metrics']

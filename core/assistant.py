@@ -186,6 +186,10 @@ MEMORY_LIST = re.compile(r"(?:list|show|what are) (?:all )?(?:my |the )?(?:saved
 ABOUT_RESULT = re.compile(r"\b(?:results?|votes?|voted|facts?|personas?|pack|table|expla\w+|summar\w+|statement|numbers?|figures?|calculat\w+|answers?|jargon|guess\w*|words?)\b", re.I)
 QUESTION = re.compile(r"(?:what|why|how|which|who|whom|whose|when|where|is|are|was|were|do (?:you|the|they|we|i|these|those|any)|does|did|should|explain|describe|summari[sz]e|compare|"
                       r"rewrite|rephrase|translate|thanks|thank|hello|hi)\b", re.I)
+# "Explain the result and email it to Sam" and "Write the result to a file" ask for more than an answer.
+_HAND_OVER = r"(?:e-?mail|send|save|export|print|order|message|post|upload|share|schedule|remind)"
+AND_ACT = re.compile(rf"\b(?:and|then|now|to) (?:also |please )?{_HAND_OVER}\b", re.I)
+HANDED_ON = re.compile(rf"\b(?:{_HAND_OVER}|file|folder|document|note|calendar)\b|\bto (?!me$|us$)[\w']+$", re.I)
 ASKS_TO = re.compile(r"\s*(?:(?:maximus|hey|hi)[,\s]+)?(?:can|could|would|will) you\b", re.I)
 # Words that can claim an action. Loose on purpose: the reply is kept, and a true line is put before it.
 MAY_CLAIM = re.compile(
@@ -210,8 +214,9 @@ def _with_truth(reply: str, user_input: str, read_only: bool) -> str:
     """In a chat that holds a vote, put a true line before a reply when no tool ran and an action was, or may have been, asked for
     or claimed. A question about the result gets its plain answer."""
     request = _request_text(user_input)
-    asked = (QUESTION.match(request) or "?" in user_input and not ASKS_TO.match(user_input)
-             or re.match(r"(?:tell|show|give|list|turn|rewrite|make|write)\b", request) and ABOUT_RESULT.search(request))
+    asked = not AND_ACT.search(request) and (
+        QUESTION.match(request) or "?" in user_input and not ASKS_TO.match(user_input)
+        or re.match(r"(?:tell|show|give|list|turn|rewrite|make|write)\b", request) and ABOUT_RESULT.search(request) and not HANDED_ON.search(request))
     if reply and (not read_only or not asked or MAY_CLAIM.search(reply.replace("\u2019", "'")) or ACTION_CLAIM.search(reply)):
         return f"{NO_ACTION_HERE if read_only else NO_ACTION}\n\n{reply}"
     return reply
