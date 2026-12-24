@@ -552,6 +552,28 @@ def facts(result):
     return {fact['id']: fact['text'] for fact in result['facts']}
 
 
+class SentenceTests(unittest.TestCase):
+    def test_supply_figures_reach_the_personas_as_the_tested_sentences(self):
+        self.assertIn('Data:\n- Stock on hand will last 21 days.\n- Daily sales are 200 units.\n'
+                      '- The current supplier normally takes 14 days to deliver.\n- The current supplier is 10 days late.\n'
+                      '- The backup supplier takes 5 days to deliver.\n'
+                      '- The backup supplier costs 15 percent more than the current supplier.\nCalculated facts', supply()['text'])
+        self.assertIn('- The current supplier is 1 day late.', supply('21,200,14,1,5,15')['text'])
+
+    def test_anything_else_keeps_the_name_value_unit_line(self):
+        weeks = supply(units=('weeks',) + SUPPLY_UNITS[1:])['text']
+        self.assertIn('- stock_on_hand: 21 weeks', weeks)
+        self.assertIn('- The current supplier is 10 days late.', weeks)
+        self.assertIn('- current_delay: -2 days', supply('21,200,14,-2,5,15')['text'], '"-2 days late" would mislead')
+        self.assertIn('- daily_sales: 200 boxes/day', supply(units=('days', 'boxes/day') + SUPPLY_UNITS[2:])['text'])
+        other = supply('3', ('days',), names=('open_orders',))['text']
+        self.assertIn('- open_orders: 3 days', other)
+        finance = seed_input.prepare(ready('current_delay\n10', ('days',)))['text']
+        self.assertIn('- current_delay: 10 days', finance, 'only the supply chain pack was tested')
+        table = seed_input.prepare(ready('timestamp,stock_on_hand\n2026-03-01T09:00:00Z,30\n2026-03-02T09:00:00Z,21', ('days',)))['text']
+        self.assertIn('stock_on_hand (days)', table)
+
+
 class CalculatorTests(unittest.TestCase):
     def test_the_supply_chain_answers(self):
         result = supply()

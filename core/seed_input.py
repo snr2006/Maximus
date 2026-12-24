@@ -253,6 +253,30 @@ def _size(text):
     return len(canonical(text).encode())
 
 
+# Supply figures are written as the sentences the personas were tested with: field names such as backup_lead_time were
+# misread (docs/persona-vote-findings.md). Change the wording only with a new vote test.
+SENTENCES = {
+    'stock_on_hand': ('days', 'Stock on hand will last {}.'),
+    'daily_sales': ('units/day', 'Daily sales are {} units.'),
+    'normal_lead_time': ('days', 'The current supplier normally takes {} to deliver.'),
+    'current_delay': ('days', 'The current supplier is {} late.'),
+    'backup_lead_time': ('days', 'The backup supplier takes {} to deliver.'),
+    'backup_extra_cost': ('percent', 'The backup supplier costs {} percent more than the current supplier.'),
+}
+
+
+def _line(pack, metric, value):
+    """One figure as a plain sentence for a known supply figure in its expected unit, otherwise "name: value unit"."""
+    kind, sentence = SENTENCES.get(metric['name'].casefold(), (None, None))
+    unit = metric['unit'].casefold()
+    if pack == 'supply_chain' and not value.startswith('-'):
+        if kind == 'days' and unit in ('day', 'days'):
+            return '- ' + sentence.format(f'{value} day{"" if value == "1" else "s"}')
+        if kind == 'units/day' == unit or kind == 'percent' and unit in ('percent', '%'):
+            return '- ' + sentence.format(value)
+    return f'- {metric["name"]}: {value} {metric["unit"]}'
+
+
 def _compose(fields, chosen, rows, total, facts):
     metrics = fields['metrics']
     lines = ['Statement to vote on: ' + fields['statement']]
@@ -263,7 +287,7 @@ def _compose(fields, chosen, rows, total, facts):
     if len(rows) == total == 1:
         _, row, _, _ = rows[0]
         lines.append(f'Data ({row["timestamp"]}):' if row['timestamp'] else 'Data:')
-        lines += [f'- {metrics[index]["name"]}: {row["values"][index]} {metrics[index]["unit"]}' for index in chosen]
+        lines += [_line(fields['pack'], metrics[index], row['values'][index]) for index in chosen]
     else:
         lines.append(f'Data (oldest first, {"all" if len(rows) == total else "newest"} {len(rows)} of {total} rows):')
         lines.append(' | '.join(['timestamp'] + [f'{metrics[index]["name"]} ({metrics[index]["unit"]})' for index in chosen]))
