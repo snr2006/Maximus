@@ -467,6 +467,47 @@ def pack_preview(payload: PackFields):
     return _job_exchange({'operation': 'pack_preview', 'fields': payload.fields})
 
 
+class PackSubmit(PackFields):
+    session_id: str = Field(min_length=1, max_length=128)
+    incognito: StrictBool = False
+    text_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+    pack_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+
+
+@app.post('/api/packs/runs', status_code=202)
+def submit_pack_run(payload: PackSubmit):
+    return _lead_exchange('pack_submit', payload.session_id, payload.incognito, fields=payload.fields,
+                          text_sha256=payload.text_sha256, pack_sha256=payload.pack_sha256)
+
+
+@app.get('/api/packs/runs/{job_id}')
+def pack_run_status(session_id: str, job_id: str = JOB_ID, incognito: bool = False):
+    return _lead_exchange('pack_status', session_id, incognito, job_id=job_id)
+
+
+@app.get('/api/packs/runs/{job_id}/result')
+def pack_run_result(session_id: str, job_id: str = JOB_ID, incognito: bool = False):
+    body = _lead_exchange('pack_result', session_id, incognito, job_id=job_id)
+    if body.get('result') and body['result'].get('chat'):
+        body['rendered_chat'] = MARKDOWN.render(body['result']['chat'])
+    return body
+
+
+@app.delete('/api/packs/runs/{job_id}')
+def cancel_pack_run(session_id: str, job_id: str = JOB_ID, incognito: bool = False):
+    return _lead_exchange('pack_cancel', session_id, incognito, job_id=job_id)
+
+
+@app.get('/api/packs/saved')
+def saved_pack_runs(session_id: str, incognito: bool = False):
+    return _lead_exchange('pack_saved', session_id, incognito)
+
+
+@app.get('/api/packs/saved/{run_id}')
+def replay_pack_run(session_id: str, run_id: str = PathParam(pattern=r'^[0-9a-f]{32}$'), incognito: bool = False):
+    return _lead_exchange('pack_replay', session_id, incognito, run_id=run_id)
+
+
 @app.get("/api/sessions/{session_id}/swarm")
 async def swarm_events(session_id: str, request: Request):
     if not 1 <= len(session_id) <= 128:

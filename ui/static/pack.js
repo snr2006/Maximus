@@ -1,17 +1,19 @@
 /* Search-bar packs: choose Chat (the default) or a pack in the dropdown. In Chat this script does nothing. With a pack
    selected, the search bar never reaches the chat: pasted seed data is read by the daemon, shown on a review card with the
-   exact text the personas would receive, and nothing starts from here on its own. The pack list comes from the daemon, so a
-   new pack appears by itself. Everything is rendered with textContent only and nothing is stored in the browser. */
+   exact text the personas would receive, and nothing runs until Run is pressed. The pack list comes from the daemon, so a
+   new pack appears by itself. Persona quotes are shown here and never sent to Chat. Everything is rendered with textContent only and nothing is stored in the browser. */
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
   const select = $('pack-select'), note = $('pack-note'), question = $('chat-input'), composer = $('composer');
   if (!select || !composer) return;
   const panel = $('pack-panel'), stateLine = $('pack-state'), entry = $('pack-entry'), dataInput = $('pack-data');
-  const typeInput = $('pack-type'), card = $('pack-card');
+  const typeInput = $('pack-type'), card = $('pack-card'), runBox = $('pack-run'), progress = $('pack-progress'), cancelButton = $('pack-cancel');
+  const resultBox = $('pack-result'), savedBox = $('pack-saved'), savedList = $('pack-saved-list'), POLL_MS = 1000;
   const CHAT_PLACEHOLDER = question.placeholder, MAX_BYTES = 64 * 1024, KINDS = {csv: 'CSV', json: 'JSON'};
   const token = () => document.querySelector('meta[name="maximus-token"]')?.content || '';
   let packs = [], fields = null, preview = null, ticket = 0, timer = null, privateNow = false;
+  let job = null, starting = false, savedCount = 0, savedTicket = 0;
 
   function node(tag, text, className) {
     const item = document.createElement(tag);
@@ -36,11 +38,18 @@
     return data;
   }
 
+  // The open chat, read from the chat script. A run belongs to exactly one chat.
+  const privateMode = () => typeof incognito !== 'undefined' && incognito === true;
+  const currentSession = () => (privateMode() ? typeof privateId === 'string' && privateId : typeof activeId === 'string' && activeId) || null;
+  const owner = item => `session_id=${encodeURIComponent(item.session)}&incognito=${item.private}`;
+  const here = () => ({session: currentSession(), private: privateMode()});
+
   // ---- the dropdown
   function layout() {
     const on = Boolean(select.value);
     entry.hidden = !on || Boolean(fields); card.hidden = !on || !fields;
-    panel.hidden = !on && !stateLine.textContent;
+    runBox.hidden = !job; resultBox.hidden = !resultBox.firstChild; savedBox.hidden = !on || Boolean(fields) || !savedCount;
+    panel.hidden = !on && !stateLine.textContent && runBox.hidden && resultBox.hidden;
   }
   function showMode() {
     const pack = packs.find(item => item.id === select.value);
@@ -104,6 +113,7 @@
   }
   function labelled(text, input, wide) { const item = node('label', text); if (wide) item.className = 'wide'; item.append(input); return item; }
   function buildCard() {
+    const run = button('Run', start); run.id = 'pack-start'; run.disabled = true;
     const form = node('fieldset', null, 'lead-controls');
     const packInput = node('select'); packInput.append(...packs.map(pack => new Option(pack.label, pack.id))); packInput.value = fields.pack;
     packInput.addEventListener('change', () => { fields.pack = packInput.value; select.value = packInput.value; showMode(); changed(); });
@@ -145,8 +155,9 @@
 
     const check = node('div', null, 'lead-section'); check.id = 'pack-check'; check.setAttribute('aria-live', 'polite');
     const actions = node('div', null, 'lead-actions'); actions.id = 'pack-actions';
-    actions.append(button('Back', closeCard));
-    card.append(form, check, actions);
+    actions.append(run, button('Back', closeCard));
+    card.append(form, check, actions, node('p', 'A run takes about 30 minutes. Stay in this chat until it finishes: opening another chat, '
+      + 'switching Incognito, or closing or reloading the window cancels it.', 'lead-hint'));
   }
   function list(items) { const box = node('ul', null, 'lead-list'); items.forEach(item => box.append(node('li', item))); return box; }
   function fold(title, content, open) { const box = node('details'); box.open = Boolean(open); box.append(node('summary', title), content); return box; }
@@ -176,10 +187,144 @@
     }
     ready();
   }
-  function ready() {}
+  function ready() { const run = $('pack-start'); if (run) run.disabled = !preview || starting || Boolean(job); }
+
+  // ---- running. Progress is the engine's own count of finished personas.
+  function release(item) {
+    fetch(`/api/packs/runs/${item.id}?${owner(item)}`, {method: 'DELETE', headers: {'X-Maximus-Token': token()}, keepalive: true, credentials: 'same-origin'}).catch(() => {});
+  }
+  async function start() {
+    if (!preview || starting || job) return;
+    const approved = preview, sent = fields;
+    starting = true; ready();
+    try {
+      if (!currentSession()) await newChat();
+      const place = here();
+      if (!place.session) throw new Error('Start a chat first, then press Run again.');
+      const body = await api('POST', '/api/packs/runs', {session_id: place.session, incognito: place.private, fields: sent,
+        text_sha256: approved.text_sha256, pack_sha256: approved.pack.sha256});
+      const item = {...place, id: body.id, fields: sent, total: approved.pack.personas, misses: 0};
+      if (currentSession() !== place.session) { release(item); return; }      // the chat was left while this was starting
+      job = item; fields = preview = null; card.replaceChildren(); resultBox.replaceChildren(); question.value = '';
+      select.value = ''; progress.textContent = `Starting: 0 of ${item.total} personas`; stateLine.textContent = ''; showMode();
+      poll(item);
+    } catch (error) { say(error.message, 'error'); }
+    finally { starting = false; ready(); }
+  }
+  async function poll(item) {
+    if (job !== item) return;
+    try {
+      const body = await api('GET', `/api/packs/runs/${item.id}?${owner(item)}`);
+      if (job !== item) return;
+      item.misses = 0;
+      if (body.state === 'queued') progress.textContent = 'Waiting for a background slot';
+      else if (body.state === 'running') progress.textContent = `${body.progress.completed} of ${body.progress.total} personas have answered` + (body.progress.failed ? `, ${body.progress.failed} could not` : '');
+      else return finish(item, body.state);
+    } catch (error) {
+      if (job !== item) return;
+      // A long run survives a brief hiccup; a run the service no longer knows is over.
+      if (error.status === 404 || ++item.misses > 10) return ended(item, error.status === 404 ? 'The run stopped because the Maximus service restarted.' : error.message);
+    }
+    setTimeout(() => poll(item), POLL_MS);
+  }
+  function ended(item, message) {
+    job = null; stateLine.textContent = message; stateLine.dataset.kind = 'error'; select.value = ''; showMode();
+    resultBox.replaceChildren(); const actions = node('div', null, 'lead-actions');
+    actions.append(button('Back to review', () => reopen(item.fields)), button('Close', closeResult)); resultBox.append(actions); layout();
+  }
+  async function finish(item, state) {
+    if (state === 'cancelled') return ended(item, 'Cancelled. Nothing was saved or sent to Chat.');
+    if (state === 'failed') return ended(item, 'The run failed: no persona gave an answer. Check that Ollama is running, then try again.');
+    let body;
+    try { body = await api('GET', `/api/packs/runs/${item.id}/result?${owner(item)}`); }
+    catch (error) { if (job === item) ended(item, error.message); return; }
+    if (job !== item) return;
+    job = null; dataInput.value = ''; select.value = ''; stateLine.textContent = ''; showMode(); showResult(body.result, false);
+    if (!body.result.chat) return;
+    if (item.private) {
+      const message = {role: 'assistant', content: body.result.chat, rendered_content: body.rendered_chat};
+      privateMessages.push(message); appendMessage(message); $('welcome').hidden = true;
+    } else if (!busy) await selectSession(activeId, true).catch(showError);
+  }
+  async function cancel() {
+    const item = job; if (!item) return;
+    cancelButton.disabled = true; progress.textContent += ' · cancelling…';
+    try { await api('DELETE', `/api/packs/runs/${item.id}?${owner(item)}`); } catch (_) { /* polling reports how it ended */ }
+    cancelButton.disabled = false;
+  }
+
+  // ---- results, replay and running again
+  const RESULTS = {support: 'The personas support this', oppose: 'The personas oppose this', uncertain: 'The personas are uncertain', tie: 'Tie', none: 'No usable votes'};
+  const when = text => new Date(text).toLocaleString();
+  function closeResult() { resultBox.replaceChildren(); stateLine.textContent = ''; layout(); question.focus(); }
+  function showResult(doc, replayed) {
+    resultBox.replaceChildren();
+    const verdict = node('p', `${RESULTS[doc.result]}: “${doc.fields.statement}”`, 'lead-verdict'); verdict.dataset.position = doc.result;
+    const facts = node('dl', null, 'calibration-facts');
+    const votes = ['support', 'oppose', 'uncertain'];
+    for (const [key, value] of [['Votes', votes.map(name => `${doc.votes[name]} ${name}`).join(' · ')], ['Weighted scores', votes.map(name => `${doc.scores[name]} ${name}`).join(' · ')],
+      ['Answered', `${doc.answered} of ${doc.personas}` + (doc.invalid ? `, ${doc.invalid} gave no usable answer` : '') + (doc.unavailable ? `, ${doc.unavailable} could not be reached` : '')],
+      ['Random seed', doc.seed], ['Pack version', doc.pack.sha256.slice(0, 12)], ['Model', doc.model], ['Run time', `${Math.floor(doc.elapsed_seconds / 60)} min ${doc.elapsed_seconds % 60} s`]])
+      facts.append(node('dt', key), node('dd', value));
+    const status = replayed ? `Saved result from ${when(doc.created)}. No persona was run again.`
+      : doc.run_id ? 'Saved with this chat.' : doc.status !== 'complete' ? 'Some personas could not be reached, so this result was not saved or sent to Chat.'
+        : privateMode() ? 'Incognito: this result is not saved.' : 'This result could not be saved, so it cannot be replayed later.';
+    resultBox.append(node('h4', `Pack result: ${doc.pack.name}`), verdict, facts, node('p', status, 'lead-note'),
+      node('p', 'Simulated votes from local personas. This is not a decision, and no action was taken.', 'lead-notice'));
+    const quotes = node('div', null, 'lead-section');
+    for (const name of votes) {
+      const said = doc.quotes.filter(item => item.position === name); if (!said.length) continue;
+      const list = node('ul', null, 'lead-reasons');
+      said.forEach(item => { const line = node('li'); line.append(node('span', item.text), node('small', `${item.role} · ${item.focus} · confidence ${item.confidence}`)); list.append(line); });
+      const box = node('div', null, 'pack-scroll'); box.append(list); quotes.append(fold(`${name[0].toUpperCase() + name.slice(1)} (${said.length})`, box));
+    }
+    resultBox.append(fold('Persona quotes (shown here only, never sent to Chat)', quotes, true), fold('Exactly what the personas received', node('pre', doc.text, 'pack-text')));
+    if (doc.left_out.length) resultBox.append(fold(`Left out (${doc.left_out.length})`, list(doc.left_out.map(item => `${item.item}: ${item.reason}`))));
+    const actions = node('div', null, 'lead-actions');
+    if (doc.run_id) actions.append(button('Replay', () => replay(doc.run_id)));
+    actions.append(button('Run again', () => reopen(doc.fields, doc.pack.sha256)), button('Close', closeResult));
+    resultBox.append(actions, node('p', (doc.run_id ? 'Replay always shows this saved result. ' : '') + 'Run again asks all the personas again with the same data. '
+      + 'Even with the same random seed, the local model can give a slightly different result.', 'lead-hint'));
+    layout(); panel.scrollTop = 0;
+  }
+  async function replay(id) {
+    const place = here();
+    try { const doc = await api('GET', `/api/packs/saved/${id}?${owner(place)}`); if (currentSession() === place.session) { stateLine.textContent = ''; select.value = ''; showMode(); showResult(doc, true); } }
+    catch (error) { say(error.message, 'error'); }
+  }
+  async function reopen(saved, version) {
+    // The saved fields go straight back to the review card: nothing is translated again and nothing runs yet.
+    const mine = ++ticket;
+    try {
+      const body = await api('POST', '/api/packs/preview', {fields: saved});
+      if (mine !== ticket) return;
+      resultBox.replaceChildren(); select.value = body.fields.pack; stateLine.textContent = ''; showMode(); openCard(body);
+      if (version && version !== body.pack.sha256) say('This pack has changed since that run, so the result can differ.', 'error');
+    } catch (error) { if (mine === ticket) say(error.message, 'error'); }
+  }
+  async function loadSaved() {
+    const place = here(), mine = ++savedTicket;
+    savedCount = 0; savedList.replaceChildren();
+    if (!select.value || !place.session || place.private) return layout();
+    try {
+      const runs = (await api('GET', `/api/packs/saved?${owner(place)}`)).runs;
+      if (mine !== savedTicket) return;
+      runs.forEach(run => savedList.append(button(`${run.pack} · ${when(run.created)} · ${run.result} · ${run.statement}`, () => replay(run.run_id))));
+      savedCount = runs.length;
+    } catch (_) { /* the list is optional; packs still work */ }
+    layout();
+  }
+  function sync() {
+    // Leaving the chat ends its run, and its result leaves the screen.
+    if (job && job.session !== currentSession()) { release(job); job = null; stateLine.textContent = ''; }
+    if (shownIn !== currentSession()) { shownIn = currentSession(); if (!job) resultBox.replaceChildren(); loadSaved(); }
+    layout();
+  }
+  let shownIn = null;
 
   // ---- wiring
-  select.addEventListener('change', showMode);
+  select.addEventListener('change', () => { showMode(); loadSaved(); });
+  cancelButton.addEventListener('click', cancel);
   select.addEventListener('focus', () => { if (!packs.length) loadPacks(); });
   $('pack-review').addEventListener('click', review);
   // Captured before the chat's own handler: with a pack selected, nothing typed here is ever sent to Chat.
@@ -195,5 +340,8 @@
     privateNow = next; ticket += 1; clearTimeout(timer); fields = preview = null; card.replaceChildren(); dataInput.value = ''; select.value = '';
     stateLine.textContent = ''; showMode();
   });
+  for (const name of ['maximus-mode', 'maximus-session']) window.addEventListener(name, () => setTimeout(sync, 0));
+  window.addEventListener('pagehide', () => { if (job) { release(job); job = null; } });
+  sync();          // the chat may have opened before this script loaded
   loadPacks();
 })();

@@ -199,6 +199,9 @@
           <div class="lead-actions wide"><button id="pack-review" type="button">Review</button></div>
         </fieldset>
         <section id="pack-card" class="pack-card" aria-label="Review before running" hidden></section>
+        <div id="pack-run" class="lead-actions" hidden><span id="pack-progress" role="status" aria-live="polite"></span><button id="pack-cancel" type="button">Cancel</button></div>
+        <section id="pack-result" class="pack-card" aria-label="Pack result" hidden></section>
+        <details id="pack-saved" class="pack-card" hidden><summary>Saved runs in this chat</summary><div id="pack-saved-list" class="lead-actions"></div></details>
       </section>
       <form id="composer">
         <div class="command-line">

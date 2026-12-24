@@ -611,6 +611,8 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 .pack-panel { display: grid; gap: 10px; max-height: min(520px, 52vh); margin: 0 auto 10px; padding: 12px 14px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); font-size: 12px; }
 .pack-panel[hidden], .pack-panel [hidden] { display: none; }
 .pack-panel > * { min-width: 0; }
+#pack-progress { color: var(--text); font: 11px var(--mono); font-variant-numeric: tabular-nums; }
+#pack-saved-list { margin-top: 8px; }
 #pack-state { margin: 0; color: var(--subtle); font: 11px var(--mono); overflow-wrap: anywhere; }
 #pack-state:empty { display: none; }
 #pack-state[data-kind="error"] { padding: 6px 8px; border-left: 2px dashed var(--danger-text); color: var(--text); }
