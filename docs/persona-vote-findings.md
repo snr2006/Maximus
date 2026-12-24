@@ -81,6 +81,18 @@ again "Switch to the backup supplier now." The expected answer is **oppose**, be
 Together the two runs were right 358 times out of 512 (70%). The second score flatters the personas: they lean towards
 "oppose" and here that was the right answer. The calculated facts were right both times.
 
+## Third full run: wrong again
+
+The example in the README, through the real page on an empty store, all 256 personas (2026-12-25): stock for 30 days, sales of 150
+units a day, normal delivery 20 days, supplier 14 days late, backup supplier 8 days and 12% dearer. The statement was again
+"Switch to the backup supplier now." The expected answer is **support**: stock runs out 4 days before the current
+delivery, and the backup arrives with 22 days of stock left.
+
+- **Votes: 17 support, 239 oppose, 0 uncertain** (7% right), in 29 min 34 s. The reasons were not judged.
+
+Over the three runs the personas were right 375 times out of 768 (49%), which is no better than tossing a coin. The calculated facts were
+right all three times.
+
 ## Finance and Defense
 
 8 personas, two scenarios per pack, one clearly true and one clearly false statement per scenario, using the product's own
@@ -97,7 +109,7 @@ and "Supplies will run out before the disruption ends" with 10 days of supply ag
 fact said "Supply runs out 20 days before the disruption ends." No fix was tried. The review card now says
 "Low accuracy in a small test (59%). Do not rely on votes." for Finance, the same with 69% for Defense, and
 "Mixed accuracy in two full runs (57% and 83%). Do not rely on votes. Check the calculated facts first." for Supply chain (145 and
-213 of 256 in the two full runs above). The result card puts the
+213 of 256 in the first two of the three full runs above). The result card puts the
 calculated facts above the votes, and the summary sent to Chat includes them, the statement that was voted on and the accuracy warning. The statement is
 data: in a chat that holds a result, a question gets no tools and a request for an action gets no chat history. For an
 Incognito chat the page tells the service so with every message, because a restarted service has forgotten it.
