@@ -20,7 +20,7 @@ CSV, JSON, Excel (.xlsx), Word (.docx) or PDF.
 **2. Check one short list.** Something wrong? Type the correction, such as "The delay is 14 days, not 18". The old value is
 crossed out and the facts are worked out again. If a correction is unclear, Maximus asks which value you mean. It does not guess.
 
-**3. Press "Yes, run it".** The 256 personas vote in about 30 minutes. Read the calculated facts first and the votes second.
+**3. Press "Yes, run it".** The 256 personas vote in about 30 minutes; stay in that chat until they finish. Read the calculated facts first and the votes second.
 
 ![The result of an example run, with the calculated facts above the votes](docs/images/result.png)
 
@@ -110,7 +110,9 @@ open /Applications/Maximus.app
 ## Tests
 
 1,123 automated tests pass on my Mac (December 25, 2026). They use stand-ins for the model and for Mac actions, so they never take
-over the desktop. The browser tests also need Playwright and a Chrome-type browser.
+over the desktop. The browser tests also need Playwright and Chrome: set
+`NODE_PATH` to the folder that contains Playwright, and `MAXIMUS_TEST_CHROME` if Google Chrome is not in `/Applications`. Without
+them those tests fail.
 
 ```bash
 brew install portaudio node
