@@ -66,6 +66,32 @@ def load_pack(name):
     path = project_path(candidate)
     if path.parent != root or path.name not in filenames:
         raise ValueError('Only the three project-local industry templates are supported')
+    return _read(path, filenames[path.name])
+
+
+def available_packs():
+    """Every valid pack in the packs folder, shipped ones first. A file without 256 valid personas is left out.
+
+    Only the search-bar dropdown uses this. ``load_pack`` and the existing panels keep to the three shipped packs.
+    """
+    root, packs = project_path(PACK_ROOT), []
+    for path in sorted(root.glob('*_pack.json')):
+        pack_id = path.name.removesuffix('_pack.json')
+        if path.is_symlink() or not re.fullmatch('[a-z][a-z0-9_]{0,31}', pack_id):
+            continue
+        try:
+            packs.append(_read(path, pack_id))
+        except (OSError, ValueError):
+            continue
+    return sorted(packs, key=lambda pack: (PACK_NAMES.index(pack.id) if pack.id in PACK_NAMES else len(PACK_NAMES), pack.id))
+
+
+def catalog():
+    return {'packs': [{'id': pack.id, 'label': pack.id.replace('_', ' ').capitalize(), 'name': pack.name,
+                       'personas': len(pack.agents)} for pack in available_packs()]}
+
+
+def _read(path, pack_id):
     with path.open('rb') as stream:
         raw = stream.read(MAX_PACK_BYTES + 1)
     if len(raw) > MAX_PACK_BYTES:
@@ -77,7 +103,7 @@ def load_pack(name):
     if (not isinstance(payload, dict) or set(payload) !=
             {'schema_version', 'id', 'name', 'description', 'instructions', 'roles', 'agents'}
             or type(payload['schema_version']) is not int or payload['schema_version'] != 1
-            or payload['id'] != filenames[path.name]
+            or payload['id'] != pack_id
             or not _text(payload['name'], 80) or not _text(payload['description'], 600)
             or not _text(payload['instructions'], 1200)):
         raise ValueError('Invalid persona template metadata')

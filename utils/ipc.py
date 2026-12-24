@@ -287,6 +287,14 @@ class TextIpcServer:
                             answer = {'error': 'Invalid simulation request', 'status': 422}
                         connection.sendall(json.dumps(answer, allow_nan=False).encode())
                         return
+                    if isinstance(payload, dict) and str(payload.get('operation', '')).startswith('pack_'):
+                        from core.swarm_jobs import handle_pack
+                        try:
+                            answer = handle_pack(payload)
+                        except (ValueError, TypeError, OSError, KeyError, RecursionError):
+                            answer = {'error': 'Invalid pack request', 'status': 422}
+                        connection.sendall(json.dumps(answer, allow_nan=False).encode())
+                        return
                     if isinstance(payload, dict) and str(payload.get('operation', '')).startswith('watch_'):
                         from core.watchlist import WatchError, handle_watch
                         try:

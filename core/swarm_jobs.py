@@ -514,3 +514,15 @@ def handle_lead(payload, *, ledger_path=None):
     if operation == 'lead_status' or public['state'] in ('queued', 'running'):
         return public
     return dict(public, simulation=json.loads(json.dumps(lead_persona.document(report, public), allow_nan=False)))
+
+
+PACK_OPERATIONS = ('pack_list',)
+
+
+def handle_pack(payload):
+    """The daemon side of the search-bar pack dropdown."""
+    operation = payload.get('operation')
+    if operation not in PACK_OPERATIONS:
+        raise ValueError('Unknown pack operation')
+    from core.swarm_packs import catalog
+    return catalog()

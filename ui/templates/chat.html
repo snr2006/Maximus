@@ -197,7 +197,7 @@
           <textarea id="chat-input" placeholder="Ask, explore, or make a plan…" rows="1" maxlength="16000"></textarea>
           <button id="send-btn" type="submit" aria-label="Send message"><span>Send</span> <span aria-hidden="true">↑</span></button>
         </div>
-        <div class="composer-bottom"><span id="compose-status" role="status">Ready when you are</span><label class="prediction-control" for="background-swarm"><input id="background-swarm" type="checkbox" autocomplete="off"> Background prediction</label></div>
+        <div class="composer-bottom"><span id="compose-status" role="status">Ready when you are</span><label class="pack-control" for="pack-select"><span class="sr-only">Send to</span><select id="pack-select" autocomplete="off"><option value="">Chat</option></select><span id="pack-note" class="pack-note" role="status"></span></label><label class="prediction-control" for="background-swarm"><input id="background-swarm" type="checkbox" autocomplete="off"> Background prediction</label></div>
       </form>
       <p class="input-note">Enter to send · Shift + Enter for a new line <span>Always local. Always silent.</span></p>
     </div>
@@ -209,5 +209,6 @@
 <script src="/assets/stress.js" defer></script>
 <script src="/assets/lead.js" defer></script>
 <script src="/assets/actions.js" defer></script>
+<script src="/assets/pack.js" defer></script>
 </body>
 </html>

@@ -437,6 +437,13 @@ def lead_simulation_replay(session_id: str, replay_id: str = PathParam(pattern=r
     return _lead_exchange('lead_replay', session_id, incognito, replay_id=replay_id)
 
 
+# -- Search-bar packs. The web process relays; the daemon owns the pack list. No `core` import here.
+
+@app.get('/api/packs')
+def pack_list():
+    return _job_exchange({'operation': 'pack_list'})
+
+
 @app.get("/api/sessions/{session_id}/swarm")
 async def swarm_events(session_id: str, request: Request):
     if not 1 <= len(session_id) <= 128:

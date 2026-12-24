@@ -601,3 +601,10 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 .lead-note { margin: 0; color: var(--subtle); font-size: 11px; overflow-wrap: anywhere; }
 .lead-notice { margin: 0; padding: 8px 10px; border-left: 2px solid var(--accent); background: var(--surface); color: var(--text); }
 @media (max-width: 640px) { .lead-option { grid-template-columns: minmax(0, 1fr); } }
+
+/* Search-bar packs: the Chat/pack dropdown. */
+.pack-control { display: inline-flex; align-items: center; gap: 8px; min-width: 0; margin-right: auto; }
+.pack-control select { max-width: 100%; padding: 5px 8px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface); color: var(--text); font: 11px var(--mono); cursor: pointer; }
+.pack-control select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.pack-note { color: var(--subtle); font: 10px var(--mono); }
+.pack-note:empty { display: none; }
