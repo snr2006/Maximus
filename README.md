@@ -1,84 +1,105 @@
 # Maximus
 
-**A private AI assistant and decision engine that runs entirely on a MacBook Air.**
+**A private AI assistant and decision helper that runs entirely on a MacBook Air.**
 
-Maximus chats through a local LLM served by Ollama, remembers what matters in a SQLite knowledge graph, acts on the Mac through a confirmation-gated tool layer, and runs 256-persona "swarm" simulations to stress-test decisions. No cloud LLM API is called in any core path: inference, memory and retrieval all stay on the device.
+You type or drop in your numbers. Maximus works out the facts in plain code, then asks 256 simulated personas to support or
+oppose one statement. It is also a chat assistant that remembers things and can do simple jobs on the Mac. The
+language model runs on the laptop; no cloud AI service is used.
 
-Built by **Snehith Reddy** (B.Tech CSE, MLRIT Hyderabad) on an M5 MacBook Air with 16 GB of RAM.
+![Maximus showing the review list, with one value corrected by typing](docs/images/correct.png)
 
-<!-- Screenshot: add a picture of the HUD here, e.g. ![Maximus HUD](docs/hud.png) -->
+*All screenshots use made-up example data.*
 
-## At a glance
+## How to use it, in three steps
 
-| | |
-| --- | --- |
-| **Release** | Core v1.0, text-first (December 2026) |
-| **Code** | ~22,800 lines of Python, ~3,300 lines of HUD JavaScript/CSS |
-| **Tests** | 944 automated tests passing at the v1.0 release check, ~24,700 lines of test code |
-| **Model** | `qwen2.5:14b` through Ollama by default; Hermes 4 14B also validated |
-| **Runs on** | Apple Silicon Mac, 16 GB unified memory, fully offline for local tasks |
+**1. Pick a pack and type your data in the search bar.** Finance, Defense or Supply chain. A file works too: text, Markdown,
+CSV, JSON, Excel (.xlsx), Word (.docx) or PDF.
 
-## What it does
+![Plain sentences typed in the search bar](docs/images/type.png)
 
-- **Local assistant with tools.** Answers in a native macOS window (summon with Cmd + Option + M), a browser UI or a terminal. It can inspect the system, run safe terminal commands, control media, open and close apps, windows and tabs, and install or update apps through Homebrew or the App Store. Anything destructive waits for an explicit confirmation that expires after 60 seconds.
-- **Long-term memory with GraphRAG.** Conversations and facts live in SQLite with an entity-relation graph and vector index. Writes are asynchronous, older nodes are compressed automatically, and saved-chat retention is configurable.
-- **Incognito mode.** A strict RAM-only session: nothing is written to disk, including the graph and replay traces built during that chat.
-- **256-persona swarm simulations.** Three versioned industry packs (finance, defense and resilience, supply chain) each run 256 personas that vote on a forecast or scenario. Results come with dissent, provenance and a verifiable replay ID.
-- **Multiverse Monitor.** A HUD panel for **Stress Tests** (what-if shocks compared across packs), **Lead Persona** runs (one persona drafts a proposal and the other 255 review it), watchlists that trigger briefings, and persona reliability tracking.
-- **Deterministic backtesting and replay.** Seeded runs produce bit-identical results. Up to eight hypothetical "Nexus" timelines branch from history, and a point-in-time credibility ledger scores each persona without leaking future data.
-- **Sandboxed code execution.** Swarm workers can run isolated Python calculations in disposable workspaces with macOS filesystem, network and process restrictions, memory limits and timeouts.
-- **Executive reports.** Self-contained Markdown and HTML exports of simulations and comparisons.
-- **3D WebGL HUD.** A Three.js interface that streams live swarm telemetry over a local socket while holding its frame rate.
+**2. Check one short list.** Something wrong? Type the correction, such as "The delay is 14 days, not 18". The old value is
+crossed out and the facts are worked out again. If a correction is unclear, Maximus asks which value you mean. It does not guess.
 
-## Engineering highlights
+**3. Press "Yes, run it".** The 256 personas vote in about 30 minutes; stay in that chat until they finish. Read the calculated facts first and the votes second.
 
-- **Fits in 16 GB.** The 14B model takes about 9 GB, so every other subsystem shares a strict memory budget. Adaptive admission scales live inference between one and four requests from on-demand memory, CPU and thermal probes, and the model is unloaded when idle to hand RAM back.
-- **Stays responsive under load.** A background prediction can run for an hour while chat keeps answering; foreground requests take priority over swarm inference, and a Stress Test can be cancelled in about 120 ms.
-- **Fails safely.** If the model is offline, busy or past its deadline, Maximus returns a clearly labelled deterministic baseline instead of hanging, and auto-revives Ollama once.
-- **Safe process lifecycle.** Graceful shutdown on SIGINT, SIGTERM and SIGHUP, bounded IPC deadlines, serialized SQLite writes, and tracked child-process cleanup that never touches unrelated processes.
-- **Measured, not assumed.** Release checks record latency, frame pacing and memory numbers on real hardware; see [docs/PROJECT_STATE.md](docs/PROJECT_STATE.md).
+![The result of an example run, with the calculated facts above the votes](docs/images/result.png)
 
-## Tech stack
+This real run shows why the facts come first. **The personas got it wrong.** Stock runs out 4 days before the current delivery
+and the backup arrives in time, yet only 17 of 256 supported switching.
 
-**Python 3.11+** · **Ollama** (Qwen 2.5 14B, Hermes 4 14B) · **SQLite** + GraphRAG · **FastAPI**, Uvicorn, Jinja2, server-sent events · **pywebview** (Cocoa/WebKit) and **PyInstaller** for the signed native app · **Three.js / WebGL** · AppleScript and macOS automation · asyncio · unittest and Node test runner · optional voice with mlx-whisper and WebRTC/Silero VAD
+## How good are the votes?
 
-## Architecture
+Not good enough to rely on. The app says so on the review list, before you run a pack. This is what I measured:
+
+| Pack | Votes that were right | How it was measured |
+|---|---|---|
+| Supply chain | 57%, 83% and 7% | three full runs of 256 personas, one scenario each. An earlier run, before I changed the wording, got 0% |
+| Finance | 59% | small test: 8 personas, 4 statements |
+| Defense | 69% | small test: 8 personas, 4 statements |
+
+- The personas lean towards "oppose". In Finance and Defense they opposed every false statement, but
+  cast only 9 of 32 votes for the true ones.
+- Many reasons contradict the numbers they were given, even when the vote is right.
+- They are 256 roles played by one model, not 256 independent opinions.
+- The calculated facts come from code, not from the model. They were right in all three of these runs.
+
+The full record, failures included, is in [persona-vote-findings.md](docs/persona-vote-findings.md).
+
+## What else it does
+
+- **Chat with memory.** Conversations stay in a SQLite database on the Mac. Incognito chats are kept in memory only.
+- **Mac actions.** It can report on the system, control media, and open or close apps. Risky actions, such as closing an app
+  or installing one, wait for you to confirm, and the request expires after 60 seconds.
+- **Lead Persona.** One persona drafts a proposal and the other 255 review it.
+- **Stress Test.** A scenario is run with and without a "what if" shock, such as a longer delay.
+- **Replay.** A pack run in a saved chat is stored with a fingerprint and can be opened again unchanged.
+
+## How it works
 
 ```
-app/       entry points: terminal and silent daemon, FastAPI web UI, native desktop window
-core/      assistant loop, swarm orchestrator, industry packs, backtesting, credibility, hardware admission
-memory/    SQLite storage and the durable fact bank
-models/    Ollama client and system prompt
-utils/     tool dispatch and confirmation gate, macOS automation, sandbox, IPC, report export
-ui/        HUD templates, JavaScript panels and the WebGL scene
-voice/     optional speech-to-text and wake-word pipeline (off by default)
-features/  hot-reloaded feature scripts
-tests/     54 test modules
+search bar  ->  read the format  ->  find the figures  ->  calculate facts  ->  you check  ->  256 votes  ->  result
+                (plain code)         (code; the model      (plain code)         the list      (local model)
+                                      for free text)
 ```
 
-## Getting started
+- **Model:** `qwen2.5:14b`, served by [Ollama](https://ollama.com) on the same Mac. Hermes 4 14B is supported as an
+  alternative, but it is not what runs now.
+- **Code does the arithmetic.** In a pack run, the model only finds figures in free text and writes the votes.
+- **Your data is only data.** Text in a file or a correction cannot start a tool or a run.
+- **Built for 16 GB.** The model takes about 9 GB, so at most a few requests run at a time and the model is unloaded after about 20 idle minutes at the latest.
+- **Two local services.** An assistant process and a FastAPI page on `127.0.0.1`, with a native window around the same page.
 
-Requirements: macOS on Apple Silicon (16 GB RAM recommended), Python 3.11+, [Ollama](https://ollama.com).
+| Folder | What is in it |
+|---|---|
+| `app/` | terminal, web page and native window |
+| `core/` | packs, calculator, votes, replay, backtests |
+| `memory/`, `models/` | SQLite storage, Ollama client |
+| `utils/` | file readers, confirmation gate, Mac actions, sandbox |
+| `ui/` | the page, in plain JavaScript, CSS and Three.js |
+| `voice/` | optional speech input, off by default |
+| `tests/`, `scripts/` | automated tests, install and start scripts |
+
+## Install
+
+You need a Mac with Apple Silicon, 16 GB of memory and [Homebrew](https://brew.sh). The model is a 9 GB download. Python must be 3.11
+or newer, so the first line installs a current one.
 
 ```bash
-brew install ollama
+brew install python ollama
 brew services start ollama
 ollama pull qwen2.5:14b
 
-git clone https://github.com/snr2006/Maximus.git
-cd Maximus
+git clone https://github.com/snr2006/Maximus.git /Applications/MAXIMUS/Maximus
+cd /Applications/MAXIMUS/Maximus
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-web.txt
+bash scripts/install_autostart.sh
 ```
 
-Run it:
+The last line starts the assistant and the page, now and at every login. `bash scripts/uninstall_autostart.sh` turns that off.
+Then open <http://127.0.0.1:8000>.
 
-```bash
-python3 -m app.main                  # terminal chat (standard library only)
-.venv/bin/python3 -m app.web_ui      # browser UI at http://127.0.0.1:8000
-```
-
-Native macOS app:
+For the native Mac app as well (it expects the project in the folder used above):
 
 ```bash
 .venv/bin/pip install -r requirements-desktop.txt
@@ -86,27 +107,35 @@ bash scripts/install_desktop_app.sh
 open /Applications/Maximus.app
 ```
 
-Set the `LLM_MODEL` environment variable to use a different Ollama model (see `.env.example`).
-
 ## Tests
 
+1,123 automated tests pass on my Mac (December 25, 2026). They use stand-ins for the model and for Mac actions, so they never take
+over the desktop. The browser tests also need Playwright and Chrome: set
+`NODE_PATH` to the folder that contains Playwright, and `MAXIMUS_TEST_CHROME` if Google Chrome is not in `/Applications`. Without
+them those tests fail.
+
 ```bash
+brew install portaudio node
+.venv/bin/pip install -r requirements.txt -r requirements-dev.txt -r requirements-desktop.txt webrtcvad-wheels
 MAXIMUS_SILENT=1 MAXIMUS_TTS=0 MAXIMUS_DUCK=0 .venv/bin/python -m unittest discover -s tests -q
-.venv/bin/python -m unittest tests.test_backtest tests.test_swarm -q     # swarm determinism
-node --test tests/test_incognito_frontend.js                             # frontend privacy checks
 ```
 
-The test suite mocks every `osascript` call, so it never takes over the desktop.
+## What I learned
 
-## Status and roadmap
+- **Measure before trusting a model.** The very first full run, before I changed the wording, had all 256 personas agreeing on the wrong answer.
+- **Wording changes answers.** The same numbers written as sentences instead of `name: value` lines changed 0 supporting votes to 145.
+- **A small test can mislead.** A setup that scored 93% with 8 personas on six scenarios scored 57% with all 256 on one of them.
+- **Let code do what code can do.** Arithmetic, units and dates are checked in code. The model gets only what is left.
+- **Asking is better than guessing.** "Make it 12" gets a question with buttons, not a silent change.
+- **Limits belong on the screen.** The review list shows measured accuracy before a pack runs. For Supply chain it still
+  shows only the first two results, 57% and 83%.
 
-v1.0 ships text-first. The voice pipeline (wake and sleep phrases, interruption, echo calibration) is in the code but off by default while real-room acceptance testing finishes. Next up: continuous data ingestion and multi-agent simulation upgrades that stay within 16 GB.
+## Status
 
-## More detail
+Version 1.0 is text only. Speech input exists in the code but is off, because its acceptance test with a real microphone
+is not finished.
 
-- [Full feature and phase documentation](docs/FULL_README.md)
-- [Project state, design decisions and verification records](docs/PROJECT_STATE.md)
+More detail: [how the search bar reads data](docs/simple-input.md) ·
+[full documentation](docs/FULL_README.md) · [design decisions and checks](docs/PROJECT_STATE.md)
 
-## Author
-
-**Snehith Reddy** · [GitHub @snr2006](https://github.com/snr2006)
+Built by Snehith Reddy · [GitHub @snr2006](https://github.com/snr2006)

@@ -77,3 +77,11 @@ The owner's request of 2026-12-25, word for word. Re-read this file if the chat 
 > real screenshots, what was pushed, and how to undo each part.
 
 ## Progress
+
+**Part 1, typed corrections: done, merged and pushed on 2026-12-25.** Undo tag `before-type-corrections`. 1,123 of 1,123 tests pass.
+Four independent reviews found serious faults in how sentences were read, all fixed; the fifth found none. About 5,500 generated
+corrections with a known meaning gave no wrong direct change. Smaller wordings that are still not understood, such as "change 10 to 12 and
+14 to 16" or a numbered list, change nothing and get a hint.
+
+**Part 2, README: done on 2026-12-25.** Undo tag `before-readme`. Two reviews found wrong or incomplete commands and claims, all fixed; the
+third found none. The install steps were checked against the scripts, not by a clean install on another Mac.
