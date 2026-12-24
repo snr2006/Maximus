@@ -82,25 +82,30 @@ Each part has tests, a full suite run and one commit.
 5. File drop, warnings and error handling
 6. Later, not started: more file types
 
-## Part 6: more file types (design only)
+## Part 6: more file types (design only, not built)
 
 A reader takes a file's bytes and returns either table rows or text. The translator and review card never know which
-format it came from, so a new format is one function and one entry in `READERS`.
+format it came from, so a new format is one small function of its own and one entry in the reader list. Text goes through
+the same plain-text path (figures only reach the personas); tables go through the same column checks as CSV.
 
-| Format | Returns | Library | Installed? |
-|---|---|---|---|
-| CSV, JSON | rows | Python standard library | yes (parts 2 and 5) |
-| TXT, Markdown | text | Python standard library | yes |
-| Word `.docx` | text and tables | standard library (`zipfile`, `xml.etree`) | yes |
-| Excel `.xlsx` | rows from one chosen sheet | standard library, same approach | yes |
-| PDF with text | text | Apple PDFKit through `pyobjc-framework-Quartz` | yes |
+| Format | Reader | Returns | Library | Installed? |
+|---|---|---|---|---|
+| TXT | `read_text` (built in step 4) | text | Python standard library | yes |
+| Markdown | `read_markdown`: drop markup, keep the words and pipe tables | text | Python standard library | yes |
+| Word `.docx` | `read_docx`: paragraphs and tables from `word/document.xml` | text and tables | `zipfile`, `xml.etree` | yes (standard library) |
+| Excel `.xlsx` | `read_xlsx`: one sheet the user picks, shared strings and dates | rows | `zipfile`, `xml.etree` | yes (standard library) |
+| PDF with text | `read_pdf`: text of each page | text | Apple PDFKit (`pyobjc-framework-Quartz`) | yes, but only because `pywebview` pulls it in |
 
-- **No new library is needed.** The likeliest exception is Excel, which stores dates as plain numbers plus a format. If that
-  proves unreliable, ask before adding `openpyxl` (free, local, not installed).
-- Readers live in `utils/` so the web process can read a large file itself and pass on only the extracted text.
-- Limits on file size, unpacked size and page count. Macros, formulas, links and embedded files are never run or followed.
+- **No new download is needed.** PDFKit is in the environment as a dependency of `pywebview`. Building the PDF reader would
+  mean declaring it in the requirements, so ask first. Excel stores dates as numbers plus a format; if reading that with the
+  standard library proves unreliable, ask before adding `openpyxl` (free, local, not installed).
+- Each reader lives in `utils/`, so the web process can read a large file itself and pass on only the extracted text.
+- Limits: file size, unpacked size of `.docx` and `.xlsx` (zip bombs), number of files in the archive, pages and cells.
+  Macros, formulas, links, external entities and embedded files are never run or followed; formula cells use the stored value.
 - A PDF without readable text gets a clear message. Scanned PDFs and images are out of scope.
-- To check then: PDFKit works inside the packaged Mac app.
+- Old `.doc` and `.xls` files are refused with a message saying to save them as `.docx` or `.xlsx`.
+- To check when building: PDFKit inside the packaged Mac app, and that a picked file is read without any new permission.
+- Suggested order: TXT and Markdown, then Excel (most figures live there), then Word, then PDF.
 
 ## Measured before building
 
