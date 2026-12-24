@@ -201,9 +201,9 @@ a cheaper backup is never written as a dearer one, and only plain wordings that 
 with a differing name in any text column are not calculated together (columns that only describe, such as "note" or
 "status", are ignored) and mixed currencies are refused; an error while deleting keeps both the chat and its results,
 and a deletion cut short by a crash is finished at the next start; direct requests ("Close Safari") work in a chat
-with a result, and when no tool ran an answer that may claim an action is preceded by "No action was taken on this
-Mac."; a damaged results file can be reset instead of blocking every delete; Supply chain says 57%; limits and split
-numbers are asked about.
+with a result, and when no tool ran an answer that may claim an action is preceded by "No action was taken for this
+message."; a damaged results file can be reset instead of blocking every delete; Supply chain says 57%; limits and
+split numbers are asked about.
 
 Not done, each needing the owner's word: building the Word, Excel, Markdown and PDF readers; any change to
 `core/ballots.py`. The web app answers on `http://127.0.0.1:8000` only.

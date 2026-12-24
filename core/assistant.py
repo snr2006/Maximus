@@ -174,40 +174,45 @@ ACTION_REQUEST = re.compile(
 _MEDIA = r"(?: (?:the |this |my )?(?:music|song|track|video|playback|audio|sound|podcast|spotify|youtube|mac|it))?$"
 DIRECT_ACTION = re.compile(
     r"(?:close|quit|exit|hide|minimi[sz]e|maximi[sz]e|install|uninstall|enable|disable|toggle) \S|"
-    rf"(?:pause|resume|stop|mute|unmute|skip|next|previous){_MEDIA}|(?:update|upgrade) (?!me\b|us\b)\S+(?: app)?$|"
+    rf"(?:pause|resume|stop|mute|unmute|skip|next|previous){_MEDIA}|(?:update|upgrade) (?!(?:me|us|the|it|that|this)\b)\S+(?: \S+){{0,2}}$|"
     r"(?:restart|reboot|shut ?down|log ?out|lock|sleep|suspend)(?: (?:the |my |this )?[\w ]{1,30})?$|"
     r"turn (?:on|off|up|down)\b|turn (?:the |my )?[\w -]{1,30} (?:on|off|up|down)$|switch (?:on|off|to (?:dark|light))\b|"
     r"set (?:the |my )?(?:volume|brightness|dark|light|appearance)\b|(?:raise|lower|increase|decrease|change) (?:the |my )?(?:volume|brightness|appearance)\b|"
     r"(?:put|send) (?:my |the |this )?(?:mac|computer|system)\b|(?:run|execute) (?:the |this |a )?(?:shell |terminal )?(?:command|script)\b|"
     r"(?:run|execute) .+ in (?:the |my )?(?:terminal|shell)\b|(?:check|show|get) (?:the |my )?(?:system|mac|battery|disk|memory) (?:status|usage|level|space)\b|"
     r"remember (?:that|my|i|to|this)\b|forget (?:that|my|about|everything)\b", re.I)
+RESULT_NAMED_APP = re.compile(r"(?:open|close|quit|exit|hide|minimi[sz]e) (?:microsoft |ms |apple )?(?:word|numbers)$", re.I)
 MEMORY_LIST = re.compile(r"(?:list|show|what are) (?:all )?(?:my |the )?(?:saved |personal )?(?:facts|memories)$|what do you (?:remember|know) about me$", re.I)
 ABOUT_RESULT = re.compile(r"\b(?:results?|votes?|voted|facts?|personas?|pack|table|expla\w+|summar\w+|statement|numbers?|figures?|calculat\w+|answers?|jargon|guess\w*|words?)\b", re.I)
-QUESTION = re.compile(r"(?:what|why|how|which|who|whom|whose|when|where|is|are|was|were|do (?:you|the|they|we|i|these|those|any)|does|did|should|explain|describe|summari[sz]e|compare|tell|show|give|list|"
+QUESTION = re.compile(r"(?:what|why|how|which|who|whom|whose|when|where|is|are|was|were|do (?:you|the|they|we|i|these|those|any)|does|did|should|explain|describe|summari[sz]e|compare|"
                       r"rewrite|rephrase|translate|thanks|thank|hello|hi)\b", re.I)
+ASKS_TO = re.compile(r"\s*(?:(?:maximus|hey|hi)[,\s]+)?(?:can|could|would|will) you\b", re.I)
 # Words that can claim an action. Loose on purpose: the reply is kept, and a true line is put before it.
 MAY_CLAIM = re.compile(
     r"\b(?:closed|closing|opened|launched|played|quit|(?:un)?muted|paused|resumed|(?:un)?installed|deleted|removed|emptied|enabled|disabled|locked|restarted|"
     r"shut down|turned (?:on|off|up|down)|switched|executed|asleep|to sleep|dark mode|light mode|trash|reminder|remember(?:ed)?|noted|done|"
     r"(?:I|I've|I have|I'll|I will) (?:just |now |also )?(?:set|sent|ran|run|saved?|add(?:ed)?|moved?|changed?))\b", re.I)
-NO_ACTION = "No action was taken on this Mac."
+NO_ACTION = "No action was taken for this message."
 NO_ACTION_HERE = (NO_ACTION + " This chat holds a vote result, so I only act on a request that starts with the action, such as \u201cClose Safari\u201d.")
 
 
 def _direct_action(text: str) -> bool:
     """Whether the user plainly asks for an action, not something about the result ("Stop. Explain it again")."""
     request = _request_text(text)
-    if MEMORY_LIST.match(request):
+    if MEMORY_LIST.match(request) or RESULT_NAMED_APP.match(request):
         return True
-    if ABOUT_RESULT.search(request) or text.rstrip().endswith("?") and not re.match(r"\s*(?:(?:maximus|hey|hi)[,\s]+)?(?:can|could|would|will) you\b", text, re.I):
+    if ABOUT_RESULT.search(request) or text.rstrip().endswith("?") and not ASKS_TO.match(text):
         return False
     return DIRECT_ACTION.match(request) is not None
 
 
 def _with_truth(reply: str, user_input: str, read_only: bool) -> str:
-    """Put a true line before a reply that may claim an action, when no tool ran in a chat that holds a vote."""
-    asked = "?" in user_input or QUESTION.match(_request_text(user_input))
-    if reply and (MAY_CLAIM.search(reply.replace("\u2019", "'")) or ACTION_CLAIM.search(reply) or read_only and not asked):
+    """In a chat that holds a vote, put a true line before a reply when no tool ran and an action was, or may have been, asked for
+    or claimed. A question about the result gets its plain answer."""
+    request = _request_text(user_input)
+    asked = (QUESTION.match(request) or "?" in user_input and not ASKS_TO.match(user_input)
+             or re.match(r"(?:tell|show|give|list|turn|rewrite|make|write)\b", request) and ABOUT_RESULT.search(request))
+    if reply and (not read_only or not asked or MAY_CLAIM.search(reply.replace("\u2019", "'")) or ACTION_CLAIM.search(reply)):
         return f"{NO_ACTION_HERE if read_only else NO_ACTION}\n\n{reply}"
     return reply
 
@@ -632,7 +637,7 @@ class MaximusAssistant:
                         return deliver(reply)
                     reply = _verified_action_reply(content, action_required, action_results, expected_tools)
                     if reply is not None:
-                        return deliver(_with_truth(reply, user_input, False) if vote_held and not action_results else reply)
+                        return deliver(_with_truth(reply, user_input, False) if vote_held and not read_only and not action_results else reply)
                     if repair_requested:
                         return deliver("I couldn't complete that action. No action was confirmed.")
                     repair_requested = True

@@ -8,7 +8,6 @@ Text too long for the model is cut into passages, ranked with the GraphRAG embed
 used is listed.
 """
 import asyncio
-from bisect import bisect_left, bisect_right
 from collections import Counter
 from decimal import Decimal
 import json
@@ -32,28 +31,32 @@ UNCLEAR = re.compile(r'\d{4}-\d\d(?:-\d\d)?(?:T[\d:.+Z-]*)?|\d{1,2}[/.]\d{1,2}[/
 LATE = re.compile(r'\b(?:late|later|delay(?:ed|s)?|behind|overdue)\b', re.I)
 NOT_LATE = re.compile(r"\b(?:not|no|never|without|early|earlier|ahead|sooner)\b|n't\b", re.I)
 LATE_REASON = 'it does not clearly say late: enter the days late yourself (0 if not late)'
-# The only wordings that say the backup costs more. Anything else ("our supplier costs more", "15 percent faster") is asked about.
+# The only wordings that say the backup costs more. Its name must begin the sentence or clause ("everything except the backup
+# costs ..." does not), and anything else is asked about.
 _PERCENT = r'([\d.,]*\d)\s*(?:%|per\s?cent)\s+'
-BACKUP = r'\b(?:back-?\s?up|alternative|alternate|secondary|stand-?by|replacement)'
+_CLAUSE = r'(?:^|[,;:]\s*|\b(?:and|but|while|whereas)\s+)(?:(?:using|switching\s+to)\s+)?(?:(?:the|an?|our)\s+)?'
+BACKUP = r'(?:back-?\s?up|alternative|alternate|secondary|stand-?by|replacement)(?:\s+(?:supplier|vendor|source|provider|option|one))?'
+_ELSE = r"(?!\s+(?:our|current|usual|existing|main|suppliers?|vendors?|sources?|providers?|it|they|who|which|that|while|than)\b)"
 COSTS_MORE = re.compile(
-    rf"(?:{BACKUP}(?:\s+(?:supplier|vendor|source|provider|option|one))?|\b(?P<it>it))(?:"
-    rf"(?:\s+(?:would|will))?\s+(?:costs?|charges?)\s+{_PERCENT}(?:more(?:\s+expensive)?|extra|higher|dearer)"
+    rf"(?:{_CLAUSE}{BACKUP}(?:(?:{_ELSE}\s+[^\s;]+){{1,10}}?\s+(?:and|but))?|^(?P<it>it))(?:"
+    rf"\s+(?:costs|charges|(?:would|will)\s+(?:cost|charge))\s+{_PERCENT}(?:more(?:\s+expensive)?|extra|higher|dearer)"
     rf"|\s+(?:is|will\s+be|would\s+be)\s+{_PERCENT}(?:dearer|pricier|costlier|more\s+(?:expensive|costly))"
     rf"|(?:'s)?\s+(?:prices?|costs?|rates?)\s+(?:is|are)\s+{_PERCENT}(?:higher|more)"
     rf"|\s+adds\s+{_PERCENT}to\s+(?:the|our)\s+(?:costs?|price|bill))"
     r"(?=\s*(?:$|[.,;:!?)]|(?:and|but|so|which|while|per)\b|than\s+(?:now|today|(?:(?:our|the|my)\s+)?"
     r"(?:(?:current|usual|normal|regular|existing|main|present|primary)\s+)?(?:supplier|vendor|source|provider|price)\b)))", re.I)
-# A limit, an estimate or a "not" is not the figure itself. These count anywhere in the part of the sentence that belongs
-# to the number: from the number before it (or "and", "but") up to the next one.
-PART = re.compile(r'[;\n]|[.!?](?=\s|$)|\b(?:and|but|while|whereas)\b', re.I)
-_BOTH = r'max(?:imum)?|min(?:imum)?|at\s+(?:the\s+)?(?:very\s+)?(?:most|least)|estimat\w*|approx\w*|rough(?:ly)?|probabl[ey]|maybe|perhaps|possibl[ey]'
-HEDGE_BEFORE = re.compile(rf'\b(?:{_BOTH}|up\s?to|upwards|in\s+excess|(?:less|fewer|more|greater|higher|lower|longer|shorter|later|earlier)\s+than|as\s+(?:many|much|few|little)\s+as'
-                          r'|exceed\w*|limit\w*|nearly|almost|circa|barely|hardly|scarcely|shy\s+of|close\s+to|guess\w*|(?-i:might|may|could)|if|unless|(?:we|you|they|i)\s+(?:need|want)|targets?|goal)\b', re.I)
-HEDGE_AFTER = re.compile(rf'\b(?:{_BOTH}|or\s+(?:so|more|less|fewer|longer|over|under|thereabouts)|tops|plus|limit|give\s+or\s+take)\b', re.I)
-NEGATED = re.compile(r"\b(?:not|no|never|without|neither|nor|none|nobody|cannot|false|untrue)\b|n't\b", re.I)          # since the last comma
+# A limit, an estimate, a "not" or a question anywhere in a sentence means that its numbers are asked about, not used.
+SENTENCE = re.compile(r'(?:(?<!\bmax)(?<!\bmin)(?<!\bapprox)(?<!\best)(?<!\bca)(?<!\bc)[.!?](?=\s|$)|\n)+', re.I)
+HEDGED = re.compile(r'\b(?:max(?:imum)?|min(?:imum)?|at\s+(?:the\s+)?(?:very\s+)?(?:most|least)|estimat\w*|approx\w*|rough(?:ly)?|probabl[ey]|maybe|perhaps|possibl[ey]'
+                    r'|likely|up\s?to|upwards|in\s+excess|as\s+(?:many|much|few|little)\s+as|exceed\w*|limit\w*|nearly|almost|circa|barely|hardly|scarcely|nowhere|shy\s+of'
+                    r'|short\s+of|lack\w*|close\s+to|half|twice|double|guess\w*|think|believe\w*|expect\w*|assum\w*|suppos\w*|claim\w*|used\s+to|hop(?:e|es|ing)'
+                    r'|(?-i:may|might|could)\s+be|unless|(?:we|you|they|i)\s+(?:need|want)|targets?|goal|tops|plus|give\s+or\s+take'
+                    r'|or\s+(?:so|more|less|fewer|longer|over|under|thereabouts)|not|no|never|without|neither|nor|none|nobody|cannot|false|untrue)\b'
+                    r"|n't\b|\?\s*$", re.I)
+COMPARED = re.compile(r'\b(?:less|fewer|more|greater|higher|lower|longer|shorter|later|earlier)\s+than\b', re.I)       # before the number
 # Beside the number: "about 5", "~5", "c. 5", "21+", "21ish".
 LIMITED = re.compile(r'(?:\b(?:about|around|some|over|under|above|below|within|c\.|ca\.?|est\.|max\.|min\.|approx\.)\s*|[~≈<>≤≥±]=?\s*)(?:an?\s+|the\s+|our\s+)?(?:usual\s+)?[$€£¥₹]?\s*[+-]?\d[\d.,]*'
-                     r'|\d[\d.,]*(?:\s?\+|\s?-?ish\b)', re.I)
+                     r'|\d[\d.,]*(?:\s?\+|(?:\s+[a-z]+)?\s?-?ish\b)', re.I)
 # Digits split by a space or apostrophe, fractions, a minus sign that is not "-", Indian grouping, and "2 weeks and 3 days".
 SPLIT = re.compile(r"\d{1,3}(?:[ \u00a0\u2009\u202f'’]\d{3})+(?!\d)(?:[.,]\d+)?|\d+(?:\s+\d+)?\s*[/⁄]\s*\d+|\d*\s?[¼½¾⅓⅔]|−\s?\d[\d.,]*|(?<![\w\d])[–—]\d[\d.,]*|\d{1,2}(?:,\d{2})+,\d{3}(?!\d)(?:\.\d+)?"
                    r"|\d+\s*(?:months?|weeks?|days?)(?:\s+and|,)?\s+\d+\s*(?:hours?|minutes?)\b|\d+\s*months?(?:\s+and|,)?\s+\d+\s*(?:weeks?|days?)\b"
@@ -165,26 +168,39 @@ def _matches(text):
     for pattern in (UNCLEAR, LIMITED, SPLIT):
         for match in pattern.finditer(text):
             unclear[match.start():match.end()] = b'\1' * (match.end() - match.start())
-    return [(match.group().replace(',', '').lstrip('+'), match) for match, before, after in _parts(text)
-            if not MAGNITUDE.match(text, match.end()) and not any(unclear[match.start():match.end()])
-            and not HEDGE_BEFORE.search(before) and not HEDGE_AFTER.search(after) and not NEGATED.search(before.rpartition(',')[2])]
+    kept, start = [], 0
+    for end in [match.end() for match in SENTENCE.finditer(text)] + [len(text)]:
+        sentence, last = text[start:end], start
+        if not HEDGED.search(sentence):
+            condition = max((match.start() for match in re.finditer(r'\bif\b', sentence, re.I)), default=-1) + start
+            for match in NUMBER.finditer(text, start, end):
+                if not (MAGNITUDE.match(text, match.end()) or any(unclear[match.start():match.end()]) or COMPARED.search(re.split(r'[,;]|\band\b|\bbut\b', text[last:match.start()])[-1])
+                        or condition >= match.end()):
+                    kept.append((match.group().replace(',', '').lstrip('+'), match))
+                last = match.end()
+        start = end
+    return kept
 
 
-def _parts(text):
-    """Each number with the words before and after it that belong to it."""
-    numbers, marks = list(NUMBER.finditer(text)), [match.span() for match in PART.finditer(text)]
-    starts, ends = [start for start, _ in marks], [end for _, end in marks]
-    for at, match in enumerate(numbers):
-        last, following = bisect_right(ends, match.start()), bisect_left(starts, match.end())
-        yield (match, text[max(numbers[at - 1].end() if at else 0, ends[last - 1] if last else 0):match.start()],
-               text[match.end():min(numbers[at + 1].start() if at + 1 < len(numbers) else len(text), starts[following] if following < len(starts) else len(text))])
+def _unwrapped(text):
+    """Join a line that was only wrapped to the next: a limit such as "less than" may end one line and its number begin the next."""
+    lines = text.split('\n')
+    joined = lines[:1]
+    for line in lines[1:]:
+        before = joined[-1].rstrip()
+        if before and before[-1] not in '.!?:;' and re.match(r'\s*[a-z\d]', line) and (len(before) >= 40 or not re.search(r'\d', before)):
+            joined[-1] = before + ' ' + line.strip()
+        else:
+            joined.append(line)
+    return '\n'.join(joined)
 
 
 def _dearer(value, sentence, sentences):
     """Whether this sentence plainly says that the backup costs this much more. "It" counts only when it can be the backup."""
     for match in COSTS_MORE.finditer(sentence.replace('\u2019', "'")):
         before = sentences[sentences.index(sentence) - 1] if match['it'] and sentences.index(sentence) else ''
-        if value in [part.replace(',', '') for part in match.groups() if part] and (not before or re.search(BACKUP, before, re.I)):
+        if value in [part.replace(',', '') for part in match.groups() if part] and (
+                not before or re.match(_CLAUSE + BACKUP, before, re.I) and not re.search(r'\b(?:our|current|usual|existing)\b', before, re.I)):
             return True
     return False
 
@@ -194,7 +210,7 @@ def _sentence(value, quote, sentences, text):
     all, another sentence with the same digits is not used instead. A made-up quote counts only if the number is there once."""
     if quote and _plain(quote) in _plain(text):
         near = [part for part in sentences if _plain(part) in _plain(quote) or _plain(quote) in _plain(part)]
-        if any(value in _raw(part) and value not in _numbers(part) for part in near):
+        if any(_raw(part).count(value) != _numbers(part).count(value) for part in near):
             return None
     else:
         near = sentences if _raw(text).count(value) == 1 else []
@@ -230,6 +246,7 @@ def _unit(unit, sentence):
 
 def extract(text, pack_id):
     """(metrics, values, left_out, used passages) from the model's answer, keeping only what the text itself says."""
+    text = _unwrapped(text)
     try:
         answer = json.loads(ask(text, pack_id))
         found = answer['metrics']

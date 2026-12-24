@@ -57,11 +57,15 @@ def forget(session_id, connection=None):
 
 
 def forget_orphans(connection, sessions):
-    """Remove results whose chat no longer exists. With no chat at all nothing is removed: the chat file may have been moved away."""
+    """Remove results whose chat no longer exists. When no chat, or no chat with a result, is left and several chats' results
+    would go, nothing is removed: the chat file may have been moved away and can come back."""
     if not sessions or not connection.execute("SELECT 1 FROM attached.sqlite_master WHERE type='table' AND name='pack_runs'").fetchone():
         return 0
     kept = {owner(session_id) for session_id in sessions}
-    lost = [row for row in connection.execute('SELECT DISTINCT owner FROM attached.pack_runs') if row[0] not in kept]
+    owners = [row[0] for row in connection.execute('SELECT DISTINCT owner FROM attached.pack_runs')]
+    lost = [(name,) for name in owners if name not in kept]
+    if len(lost) > 1 and len(lost) == len(owners):
+        return 0
     connection.execute('PRAGMA attached.secure_delete=ON')
     return sum(connection.execute('DELETE FROM attached.pack_runs WHERE owner=?', row).rowcount for row in lost)
 

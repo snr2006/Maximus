@@ -26,9 +26,13 @@ ANSWER_COLUMNS = ('actual', 'outcome', 'target', 'outcome_timestamp')
 PRIVATE_COLUMNS = ('private', 'personal', 'scope')
 # Any text column whose rows differ means the rows are about different things, unless it only describes them.
 DESCRIBING = {'note', 'notes', 'comment', 'comments', 'remark', 'remarks', 'description', 'detail', 'details', 'status', 'event', 'reason', 'source',
-              'author', 'analyst', 'weather', 'trend', 'direction', 'signal', 'season', 'holiday', 'weekend', 'weekday', 'day', 'month', 'quarter', 'year', 'week'}
+              'author', 'analyst', 'weather', 'trend', 'direction', 'signal', 'season', 'holiday', 'weekend', 'weekday', 'day', 'month', 'quarter', 'year', 'week', 'date', 'time',
+              'session', 'rating', 'headline', 'news', 'promo', 'promotion', 'text', 'message', 'flag', 'sentiment'}
 NAME_COLUMNS = ('symbol', 'ticker', 'asset', 'instrument', 'security', 'product', 'item', 'sku', 'name', 'code', 'company', 'store', 'shop',
-                'branch', 'warehouse', 'depot', 'site', 'plant', 'supplier', 'vendor', 'customer', 'region')          # also when they are numbers
+                'branch', 'warehouse', 'depot', 'site', 'plant', 'supplier', 'vendor', 'customer', 'region',
+                'factory', 'client', 'outlet', 'route', 'account', 'batch')          # also when they are numbers
+# Figures, dates, times and yes/no say something about a row; they do not name what it is about.
+NOT_A_NAME = re.compile(r'[+-]?[$€£¥₹]?\s?\d[\d.,\s]*(?:%|[kmb]n?|cr|lakh|crore)?|\d{1,4}[-/.:]\d{1,2}(?:[-/.:T\s].*)?|yes|no|y|n|true|false', re.I)
 UNIT_COLUMNS = re.compile(r'(?:.*_)?(?:currency|currencies|curr|cur|ccy|uom|unit_of_measure|measure|denomination)'
                           r'|(?:(?:price|cost|sales|value|amount|volume|weight|quantity|qty|stock|base)_)?units?')
 KINDS = (*READERS, 'text')
@@ -80,17 +84,18 @@ def _words(name):
     return re.sub(r'[^a-z0-9]+', '_', re.sub(r'(?<=[a-z])(?=[A-Z])', '_', name).casefold()).strip('_')
 
 
-def _identifies(name, numeric, kinds):
+def _identifies(name, numeric, cells):
     """Why a column that is not a measurement is left out, or None. Rows about different things are never calculated together."""
-    words = _words(name)
-    thing = re.sub(r'_(?:id|name|code|number|no)$', '', words)
+    words, kinds = _words(name), {(cell or '').casefold() for cell in cells}
     if numeric:
         if words in ('id', 'row_id', 'record_id', 'entry_id', 'line_id'):
             return 'it numbers the rows, so it is not a measurement'
-        if thing in NAME_COLUMNS or words in {known + 'id' for known in NAME_COLUMNS} or words.endswith('_id'):
-            return MIXED if len(kinds) > 1 else 'it identifies something, so it is not a measurement' if words.endswith('id') else None
+        numbered = re.search(r'_(?:id|no|code|number|ref|key)$', words) or words in {known + 'id' for known in NAME_COLUMNS}
+        if numbered or words in NAME_COLUMNS:
+            return MIXED if len(kinds) > 1 else 'it identifies something, so it is not a measurement' if numbered else None
         return None
-    return MIXED if len(kinds) > 1 and not DESCRIBING & set(words.split('_')) else None
+    names = len(kinds) > 1 and kinds != {''} and words.split('_')[-1] not in DESCRIBING
+    return MIXED if names and not all(NOT_A_NAME.fullmatch(kind) for kind in kinds if kind) else None
 
 
 def _table(table):
@@ -119,7 +124,7 @@ def _table(table):
             shown = sorted(kinds)[:4] + ['nothing'] * (not all(cells))
             raise SeedError(f'The rows use different units or currencies ({", ".join(shown)[:80]} in "{name[:40]}"), so one unit cannot '
                             'be right for all of them. Paste only the rows that share one.')
-        elif reason := _identifies(name, numeric, kinds):
+        elif reason := _identifies(name, numeric, cells):
             left_out.append({'item': label, 'reason': reason})
         elif not any(cells):
             left_out.append({'item': label, 'reason': 'it is empty'})

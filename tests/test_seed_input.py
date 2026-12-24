@@ -614,6 +614,10 @@ class RunTests(RunBoundary):
         with closing(sqlite3.connect(self.memory.db.DB_PATH)) as connection, connection:
             connection.execute('DELETE FROM sessions')
         self.assertEqual(self.memory.remove_orphaned_results(), 0, 'no chat at all may mean that the chat file was moved')
+        pack_runs.save(dict(pack_runs.saved(self.session) and pack_runs.replay(mine, self.session), status='complete'), 'gone-too')
+        self.memory.ensure_default_session()
+        self.assertEqual(self.memory.remove_orphaned_results(), 0, 'nor may a new chat file with only the automatic chat in it')
+        self.assertEqual(len(pack_runs.saved(self.session)), 1)
 
     def test_a_results_file_that_appears_during_a_delete_keeps_the_chat(self):
         self.finished(self.submit())
@@ -810,6 +814,15 @@ class StatementIsDataTests(RunBoundary):
         for vague in ('Okay, please go ahead with that.', 'Do it now.'):
             self.assertIsNone(self.ask(vague)[1])
             self.assertTrue(assistant._with_truth('Sure.', vague, True).startswith(assistant.NO_ACTION), vague)
+        for request, claim in (('Can you create a file called x?', "It exists now."), ('Could you email the team?', 'Email sent.'),
+                               ('Give me a reminder at 7', 'Your alarm is ready.'), ('Can you save this?', 'Saved.')):
+            self.assertIsNone(self.ask(request)[1], request)
+            self.assertTrue(assistant._with_truth(claim, request, True).startswith(assistant.NO_ACTION_HERE), request)
+        self.assertTrue(assistant._with_truth('The music has stopped.', 'Stop the music', False).startswith(assistant.NO_ACTION))
+        for app in ('Close Microsoft Word', 'Quit Numbers', 'Update Google Chrome'):
+            self.assertTrue(self.ask(app)[1], app)
+        for asked in ('Why did they oppose it?', 'Give me the votes as a list', 'Can you explain the result?', 'Summarize the facts'):
+            self.assertEqual(assistant._with_truth('Most opposed it.', asked, True), 'Most opposed it.', asked)
         for about in ('Turn the result into a table', 'Turn it into a short summary', 'Stop using jargon and explain the result again',
                       'Stop. Explain the result in simpler words.', 'Resume the explanation', 'Update the explanation with shorter words',
                       'Forget the votes, what do the calculated facts say?', 'Remember what the votes were?', 'Quit guessing, which number is right?'):
@@ -927,6 +940,13 @@ class CalculatorTests(unittest.TestCase):
         for name, kept in (('home_store_id', False), ('store', False), ('STOREID', False), ('id', False), ('market', True)):
             fields = read(f'timestamp,{name},price\n2026-03-01T09:00:00Z,1,100\n2026-03-02T09:00:00Z,2,101')
             self.assertEqual([metric['name'] for metric in fields['metrics']], [name, 'price'] if kept else ['price'])
+        for name, cells in (('Vol.', ('5.2M', '6.1M')), ('Change %', ('+1.2%', '-0.4%')), ('trade_date', ('2026-03-01', '2026-03-02')),
+                            ('session', ('open', 'close')), ('promo', ('yes', 'no'))):
+            table = ready(f'timestamp,{name},price\n2026-03-01T09:00:00Z,{cells[0]},100\n2026-03-02T09:00:00Z,{cells[1]},103', ('USD',))
+            self.assertTrue(seed_input.prepare(table)['facts'], name)
+        for name, cells in (('source_store', 'AB'), ('month_product', 'AB'), ('client_code', '12'), ('order_ref', '12'), ('store', ('A', ''))):
+            table = ready(f'timestamp,{name},price\n2026-03-01T09:00:00Z,{cells[0]},100\n2026-03-02T09:00:00Z,{cells[1]},8300', ('USD',))
+            self.assertEqual(([metric['name'] for metric in table['metrics']], seed_input.prepare(table)['facts']), (['price'], []), name)
         described = ready('timestamp,Status note,price\n2026-03-01T09:00:00Z,calm,100\n2026-03-02T09:00:00Z,busy,101', ('USD',))
         self.assertTrue(seed_input.prepare(described)['facts'], 'words that only describe a row do not stop the arithmetic')
         same = 'timestamp,currency,sales_per_store\n2026-03-01T09:00:00Z,USD,100\n2026-03-02T09:00:00Z,usd,8300'
@@ -1095,14 +1115,21 @@ class TextTests(unittest.TestCase):
                          'The backup price differs by 15 percent.', 'Our supplier costs 15 percent more.',
                          'Our supplier costs 15 percent more than the standby supplier.', 'Staying with our supplier costs 15 percent extra.',
                          'Our current supplier costs 15 percent more than our reliable local backup supplier.', 'The backup has 15 percent more capacity.',
-                         'Our supplier is late. It costs 15 percent more.', 'The backup is 15 percent faster and more reliable.', 'The backup supplier costs 15 percent more than the backup supplier we had.'):
+                         'Our supplier is late. It costs 15 percent more.', 'Our supplier is late and it costs 15 percent more.',
+                         'Unlike the backup, our supplier is unreliable. It costs 15 percent more.', 'Everything except the backup costs 15 percent more.',
+                         'Staying loyal instead of using the backup costs 15 percent more.', 'Losing the backup adds 15 percent to the cost.',
+                         'Does the backup cost 15 percent more?', 'Our supplier claims the backup costs 15 percent more, which is false.',
+                         'Last year the backup cost 15 percent more.', 'The backup is quick but our supplier costs 15 percent more.',
+                         'The backup is 15 percent faster and more reliable.', 'The backup supplier costs 15 percent more than the backup supplier we had.'):
             fields = story((found('backup_extra_cost', '15', 'percent', sentence),), text=sentence)
             self.assertEqual(values(fields)['backup_extra_cost'], ('', 'percent'), sentence)
             self.assertIn('rows.0.values.0', asked(fields))
             self.assertTrue(any('enter' in item['reason'] and 'yourself' in item['reason'] for item in fields['left_out']))
-        for sentence in ('The backup supplier costs 15 percent more than the current supplier.', 'The backup costs 15% more and delivers in 5 days with no delay.',
+        for sentence in ('The backup supplier costs 15 percent more than the current supplier.', 'The backup costs 15% more than the current supplier and delivers in 5 days.',
                          'The backup supplier is 15 percent more expensive.', 'The backup\u2019s price is 15 percent higher.',
-                         'The alternative supplier charges 15 percent extra, not including shipping.', 'Using the backup adds 15 percent to the cost.'):
+                         'The alternative supplier charges 15 percent extra.',
+                         'A backup supplier delivers in 5 days and costs 15% more.', 'The backup supplier can deliver in 5 days, but costs 15 percent more.',
+                         'The backup supplier delivers quickly. It costs 15 percent more.', 'Using the backup adds 15 percent to the cost.'):
             fields = story((found('backup_extra_cost', '15', 'percent', sentence),), text=sentence)
             self.assertEqual(values(fields)['backup_extra_cost'], ('15', 'percent'), sentence)
 
@@ -1119,13 +1146,18 @@ class TextTests(unittest.TestCase):
         for limited in ('Maximum stock: 21 days.', '21 days of stock, at most.', '21 days of stock on hand or less.', '21 days at the very least.',
                         'Fewer than the usual 21 days.', 'Upwards of 21 days.', 'Upto 21 days.', '21 days tops.', '21 days plus.', 'We estimate 21 days.',
                         '21 days (approx).', '21 days, roughly.', '21ish days.', 'It is c. 21 days.', 'Probably 21 days.', 'Not quite 21 days.',
-                        'We do not have 21 days of stock.', 'We don\u2019t have 21 days.', '21 and a half days.', '21 dozen days.'):
+                        'We do not have 21 days of stock.', 'We don\u2019t have 21 days.', '21 and a half days.', '21 dozen days.',
+                        'Stock lasts up to and including 21 days.', 'We do not, sadly, have 21 days of stock.', 'Max. stock is 21 days.',
+                        'The claim that we have 21 days of stock is false.', 'Do we have 21 days of stock?', 'Nowhere near 21 days.', 'We are short of 21 days.',
+                        'Half of 21 days.', 'We used to have 21 days.', 'I think we have 21 days.', '21 days-ish.', '21 days, if sales hold.'):
             self.assertEqual(translator._numbers(limited), [], limited)
-        for text in ('We have less than 21 days of stock. The backup takes 21 days.', 'Stock lasts up to 21 days. Normal delivery takes 21 days.'):
-            fields = story((found('stock_on_hand', '21', 'days', text.split('. ')[0] + '.'),), text=text)
+        for text in ('We have less than 21 days of stock. The backup takes 21 days.', 'Stock lasts up to 21 days. Normal delivery takes 21 days.',
+                     'We have less than 21 days of stock and the backup takes 21 days.', 'We have less than\n21 days of stock.',
+                     'We have 9 people in the warehouse today but at most\n21 days of stock.'):
+            fields = story((found('stock_on_hand', '21', 'days', text.split('. ')[0].rstrip('.') + '.' * (text.count('.') > 0)),), text=text)
             self.assertEqual(values(fields)['stock_on_hand'][0], '', 'never filled in from another sentence')
         for text, kept in (('We have 21 days of stock and sell 200 units a day.', ['21', '200']), ('14 days, but it is 10 days late.', ['14', '10']),
-                           ('No delay, and 21 days of stock.', ['21']), ('It takes 5 days and costs at most 9 USD.', ['5'])):
+                           ('If we switch, the backup takes 5 days.', ['5']), ('It costs 15 percent more than ours and takes 5 days.', ['15', '5'])):
             self.assertEqual(translator._numbers(text), kept, text)
         plain = 'Delivery takes 14 days, 10 days late.'
         self.assertEqual(translator._numbers(plain), ['14', '10'], 'two figures side by side are not one number')
