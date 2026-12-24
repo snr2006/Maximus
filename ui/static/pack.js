@@ -271,7 +271,7 @@
         : privateMode() ? 'Incognito: this result is not saved.' : 'This result could not be saved, so it cannot be replayed later.';
     resultBox.append(node('h4', `Pack result: ${doc.pack.name}`), verdict, facts, node('p', status, 'lead-note'),
       node('p', 'Simulated votes from local personas. This is not a decision, and no action was taken.', 'lead-notice'));
-    const quotes = node('div', null, 'lead-section');
+    const quotes = node('div', null, 'lead-section pack-quotes');
     for (const name of votes) {
       const said = doc.quotes.filter(item => item.position === name); if (!said.length) continue;
       const list = node('ul', null, 'lead-reasons');

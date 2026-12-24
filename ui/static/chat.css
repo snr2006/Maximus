@@ -615,7 +615,15 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 .composer-area:has(> .pack-panel:not([hidden])) { display: flex; flex-direction: column; flex-shrink: 1; min-height: 0; }
 .composer-area:has(> .pack-panel:not([hidden])) > * { flex-shrink: 0; }
 .composer-area > .pack-panel:not([hidden]) { flex: 0 1 auto; width: 100%; min-height: 0; }
-main:has(.pack-panel:not([hidden])) > .replay-panel { flex-shrink: 50; }
+/* The monitor gives up its drawers to the panel, never its own headline. */
+main:has(.pack-panel:not([hidden])) > .replay-panel { flex-shrink: 50; min-height: 68px; }
+@media (max-width: 650px) { main:has(.pack-panel:not([hidden])) > .replay-panel { min-height: 90px; } }
+#pack-type { min-width: 190px; }
+.pack-quotes { gap: 10px; padding: 8px 0 0 12px; }
+.pack-quotes summary { padding: 2px 0; }
+.pack-quotes .pack-scroll { max-height: 300px; }
+.pack-quotes .lead-reasons { gap: 12px; padding-top: 8px; line-height: 1.45; }
+.pack-quotes li { gap: 3px; }
 #pack-progress { color: var(--text); font: 11px var(--mono); font-variant-numeric: tabular-nums; }
 #pack-saved-list { margin-top: 8px; }
 #pack-state { margin: 0; color: var(--subtle); font: 11px var(--mono); overflow-wrap: anywhere; }

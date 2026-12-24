@@ -119,6 +119,8 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     };
     const inWindow = async tab => assert.ok(await tab.evaluate(() => document.getElementById('pack-select').getBoundingClientRect().bottom <= document.querySelector('main').getBoundingClientRect().bottom
       && document.getElementById('pack-panel').clientHeight > 150), 'the dropdown and a usable card both fit in the window');
+    const headline = async tab => assert.ok(await tab.evaluate(() => document.getElementById('replay-empty').getBoundingClientRect().bottom
+      <= document.querySelector('.replay-panel').getBoundingClientRect().bottom + 1), 'the monitor headline is not cut off while a card is open');
     const counting = tab => tab.waitForFunction(() => /^\d+ of 256 personas have answered/.test(document.getElementById('pack-progress').textContent));
     const setPrivate = async on => {
       await page.evaluate(value => { const box = document.getElementById('incognito-toggle'); box.checked = value; box.dispatchEvent(new Event('change')); }, on);
@@ -141,6 +143,9 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.waitForFunction(() => document.getElementById('pack-start')?.disabled === false);
     assert.equal(await field('statement').inputValue(), 'Buy now.');
     await inWindow(page);
+    await headline(page);
+    assert.ok(await page.evaluate(() => { const c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(document.getElementById('pack-type')).font;
+      return parseFloat(getComputedStyle(document.getElementById('pack-type')).minWidth) >= c.measureText('Detect automatically').width + 36; }), 'the input type is not cut off');
     await page.click('#pack-start');
     await page.locator('#pack-result').waitFor();
     const result = await text(page, '#pack-result');
@@ -191,6 +196,7 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await prepare(phone, 'supply_chain', 'Hold.');
     await phone.locator('#pack-result').waitFor();
     await inWindow(phone);
+    await headline(phone);
     assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'the result fits a phone width');
     assert.deepEqual(errors, []);
     console.log('PASS seed input');
