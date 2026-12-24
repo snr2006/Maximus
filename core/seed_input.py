@@ -37,10 +37,10 @@ UNIT_COLUMNS = re.compile(r'(?:.*_)?(?:currency|currencies|curr|cur|ccy|uom|unit
                           r'|(?:(?:price|cost|sales|value|amount|volume|weight|quantity|qty|stock|base)_)?units?')
 KINDS = (*READERS, 'text')
 MODEL_ROOM = 3000            # bytes of pasted text the local model reads; the rest is listed as not read
-# Measured in docs/persona-vote-findings.md: Finance and Defense with eight personas, Supply chain with all 256.
+# Measured in docs/persona-vote-findings.md: Finance and Defense with eight personas, Supply chain in two runs with all 256.
 WARNINGS = {'finance': 'Low accuracy in a small test (59%). Do not rely on votes.',
             'defense': 'Low accuracy in a small test (69%). Do not rely on votes.',
-            'supply_chain': 'Low accuracy in one full run (57%). Do not rely on votes. Check the calculated facts first.'}
+            'supply_chain': 'Mixed accuracy in two full runs (57% and 83%). Do not rely on votes. Check the calculated facts first.'}
 
 
 def find_pack(pack_id):

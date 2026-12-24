@@ -60,6 +60,27 @@ Scenario A through the real page, all 256 personas: "Switch to the backup suppli
 The vote is now mostly right, but 43% of personas are still wrong on an easy case. The small tests (93%) were better than
 this full run, so they were not a good guide to all 256.
 
+## Second full run: the opposite answer is right
+
+A new example through the real page, all 256 personas (run `d8e127dfb0e240bbaa57ee4855f430c2`): stock for 60 days, sales of
+200 units a day, normal delivery 14 days, supplier 10 days late, backup supplier 5 days and 15% dearer. The statement was
+again "Switch to the backup supplier now." The expected answer is **oppose**, because the late delivery still arrives with
+36 days of stock left.
+
+- **Votes: 43 support, 213 oppose, 0 uncertain** (83% right). All 256 answered, no retries, 28 min 38 s.
+- **Reasons of the 43 who supported:** all wrong. They say the backup is needed to keep stock, but no shortage was coming.
+  13 of them blame climate, which is not in the data.
+- **Reasons of the 213 who opposed:** the vote is right, the reason mostly is not. Only 13 say what matters: stock lasts,
+  or there is no urgent need. 141 contradict the figures: 138 call 5 days against 24 "marginally quicker" or a "minor" or
+  not significant gain, and 3 say the current supplier delivers first. 33 talk about climate, and 26 say only that the gain
+  in stock or service is small.
+- **Variety:** 40 different reasons. The most common one was used 68 times, and it is also the most common wrong one in
+  the first run. Confidence was 0.9 for 241.
+- **By role:** support came from 36 of 85 climate risk personas, 4 of 86 logistics and 3 of 85 procurement personas.
+
+Together the two runs were right 358 times out of 512 (70%). The second score flatters the personas: they lean towards
+"oppose" and here that was the right answer. The calculated facts were right both times.
+
 ## Finance and Defense
 
 8 personas, two scenarios per pack, one clearly true and one clearly false statement per scenario, using the product's own
@@ -75,8 +96,8 @@ The personas lean heavily to "oppose", so the false statements score well and th
 and "Supplies will run out before the disruption ends" with 10 days of supply against 30 days, although the calculated
 fact said "Supply runs out 20 days before the disruption ends." No fix was tried. The review card now says
 "Low accuracy in a small test (59%). Do not rely on votes." for Finance, the same with 69% for Defense, and
-"Low accuracy in one full run (57%). Do not rely on votes. Check the calculated facts first." for Supply chain (145 of
-256 in the full run above). The result card puts the
+"Mixed accuracy in two full runs (57% and 83%). Do not rely on votes. Check the calculated facts first." for Supply chain (145 and
+213 of 256 in the two full runs above). The result card puts the
 calculated facts above the votes, and the summary sent to Chat includes them, the statement that was voted on and the accuracy warning. The statement is
 data: in a chat that holds a result, a question gets no tools and a request for an action gets no chat history. For an
 Incognito chat the page tells the service so with every message, because a restarted service has forgotten it.

@@ -728,7 +728,7 @@ class AccuracyNoteTests(unittest.TestCase):
     def test_every_shipped_pack_says_how_far_its_votes_can_be_trusted(self):
         for pack, note in (('finance', 'Low accuracy in a small test (59%). Do not rely on votes.'),
                            ('defense', 'Low accuracy in a small test (69%). Do not rely on votes.'),
-                           ('supply_chain', 'Low accuracy in one full run (57%). Do not rely on votes. Check the calculated facts first.')):
+                           ('supply_chain', 'Mixed accuracy in two full runs (57% and 83%). Do not rely on votes. Check the calculated facts first.')):
             self.assertEqual(seed_input.prepare(read(pack=pack))['warning'], note, pack)
 
 

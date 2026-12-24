@@ -25,7 +25,7 @@
   function button(text, action) {
     const item = node('button', text); item.type = 'button'; item.addEventListener('click', action); return item;
   }
-  function say(text, kind) { stateLine.textContent = text || ''; stateLine.dataset.kind = text && kind || ''; layout(); }
+  function say(text, kind) { stateLine.textContent = text || ''; stateLine.dataset.kind = text && kind || ''; layout(); if (text) panel.scrollTop = 0; }
   async function api(method, url, body) {
     let response;
     try {
@@ -94,7 +94,7 @@
     const size = new TextEncoder().encode(text).length;
     if (size > MAX_BYTES) return say(`This input is ${Math.ceil(size / 1024)} KB. The limit is ${MAX_BYTES / 1024} KB. Nothing was removed from your text.`, 'error');
     const mine = ++ticket;
-    say('Reading your data… Plain text goes through the local model, which can take a minute.');
+    say(typeInput.value === 'text' ? 'Reading your text. This can take up to a minute.' : 'Reading your data…');
     $('pack-review').disabled = true;
     try {
       const body = await api('POST', '/api/packs/read', {text, input_type: typeInput.value, pack: select.value, question: question.value});

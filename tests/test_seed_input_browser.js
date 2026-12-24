@@ -297,7 +297,7 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.locator('[data-field="metrics.0.unit"]').fill('USD');
     await page.getByText('the rows are about different things', {exact: false}).waitFor();
     await page.locator('#pack-card select').first().selectOption('supply_chain');
-    await page.waitForFunction(() => /Low accuracy in one full run \(57%\)\. Do not rely on votes\./.test(document.getElementById('pack-check').textContent));
+    await page.waitForFunction(() => /Mixed accuracy in two full runs \(57% and 83%\)\. Do not rely on votes\./.test(document.getElementById('pack-check').textContent));
     await page.getByRole('button', {name: 'Back', exact: true}).click();
 
     // Plain text: one reading however often Review is pressed, and the calculator runs on what was read.
@@ -307,12 +307,19 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.fill('#pack-data', 'Normal delivery takes 14 days. Our supplier is 10 days late. We have 21 days of stock and sell 200 units a day.');
     const readings = () => requests.filter(item => item.path === '/api/packs/read').length;
     const earlier = readings();
+    await page.route('**/api/packs/read', async route => { await new Promise(done => setTimeout(done, 600)); await route.continue(); }, {times: 1});
     await page.click('#pack-review');
+    const waiting = await page.evaluate(() => {
+      const line = document.getElementById('pack-state'), place = line.getBoundingClientRect(), box = document.getElementById('pack-panel').getBoundingClientRect();
+      return {text: line.textContent, inView: place.height > 0 && place.top >= box.top && place.bottom <= box.bottom};
+    });
+    assert.deepEqual(waiting, {text: 'Reading your text. This can take up to a minute.', inView: true});
     assert.equal(await page.locator('#pack-review').isDisabled(), true);
     await page.press('#chat-input', 'Enter');
     await page.waitForFunction(() => document.querySelector('.pack-text')?.textContent.includes('600 units of demand cannot be met'));
     assert.equal(readings(), earlier + 1, 'one reading, however often Review is pressed');
     assert.equal(await page.locator('#pack-review').isDisabled(), false);
+    assert.equal(await page.locator('#pack-state').textContent(), '', 'the message goes away when the text is read');
     assert.equal(chats().length, asksBefore, 'plain text never goes to Chat');
     await page.getByRole('button', {name: 'Back', exact: true}).click();
 
