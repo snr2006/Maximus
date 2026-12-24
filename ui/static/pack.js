@@ -304,7 +304,10 @@
     const verdict = node('p', `${RESULTS[doc.result]}: “${doc.fields.statement}”`, 'lead-verdict'); verdict.dataset.position = doc.result;
     const facts = node('dl', null, 'calibration-facts');
     const votes = ['support', 'oppose', 'uncertain'];
-    for (const [key, value] of [['Votes', votes.map(name => `${doc.votes[name]} ${name}`).join(' · ')], ['Weighted scores', votes.map(name => `${doc.scores[name]} ${name}`).join(' · ')],
+    const bar = node('div', null, 'pack-bar'); bar.setAttribute('aria-hidden', 'true');        // the numbers are the text below
+    votes.forEach(name => { const part = node('span'); part.dataset.position = name; part.style.flexGrow = doc.votes[name]; bar.append(part); });
+    const tally = node('p', votes.map(name => `${doc.votes[name]} ${name}`).join(' · '), 'pack-tally');
+    for (const [key, value] of [['Weighted scores', votes.map(name => `${doc.scores[name]} ${name}`).join(' · ')],
       ['Answered', `${doc.answered} of ${doc.personas}` + (doc.invalid ? `, ${doc.invalid} gave no usable answer` : '') + (doc.unavailable ? `, ${doc.unavailable} could not be reached` : '')],
       ['Random seed', `${doc.seed}. ${SEED_NOTE}`], ['Pack version', doc.pack.sha256.slice(0, 12)], ['Model', doc.model], ['Run time', `${Math.floor(doc.elapsed_seconds / 60)} min ${doc.elapsed_seconds % 60} s`]])
       facts.append(node('dt', key), node('dd', value));
@@ -312,8 +315,8 @@
       : doc.run_id ? 'Saved with this chat.' : doc.status !== 'complete' ? 'Some personas could not be reached, so this result was not saved or sent to Chat.'
         : privateMode() ? 'Incognito: this result is not saved.' : 'This result could not be saved, so it cannot be replayed later.';
     resultBox.append(node('h4', `Pack result: ${doc.pack.name}`));
-    if (doc.facts?.length) resultBox.append(workedOut(doc.facts));        // first: code did these, the votes are a model's
-    resultBox.append(verdict, facts, node('p', status, 'lead-note'),
+    resultBox.append(workedOut(doc));                              // first: code did these, the votes are a model's
+    resultBox.append(verdict, bar, tally, facts, node('p', status, 'lead-note'),
       node('p', 'Simulated votes from local personas. This is not a decision, and no action was taken. '
         + 'All personas use one local model. Votes can change with wording.', 'lead-notice'));
     const quotes = node('div', null, 'lead-section pack-quotes');
@@ -325,6 +328,7 @@
     }
     resultBox.append(fold('Persona quotes (shown here only, never sent to Chat)', quotes, true), fold('Exactly what the personas received', node('pre', doc.text, 'pack-text')));
     if (doc.left_out.length) resultBox.append(fold(`Left out (${doc.left_out.length})`, list(doc.left_out.map(item => `${item.item}: ${item.reason}`))));
+    if (doc.run_id) resultBox.append(node('p', 'Deleted with this chat, including automatic cleanup after 30 idle days.', 'lead-note'));
     const actions = node('div', null, 'lead-actions');
     if (doc.run_id) actions.append(button('Replay', () => replay(doc.run_id)));
     actions.append(button('Run again', () => reopen(doc.fields, doc.pack.sha256)), button('Close', closeResult));
@@ -333,10 +337,21 @@
       + 'Even with the same random seed, the local model can give a slightly different result.', 'lead-hint'));
     layout(); panel.scrollTop = 0;
   }
-  function workedOut(facts) {
-    const box = node('div', null, 'lead-section'), items = node('ul', null, 'lead-reasons pack-facts');
-    facts.forEach(fact => { const item = node('li'); item.append(node('span', fact.text), node('small', reasoned(fact))); items.append(item); });
-    box.append(node('h4', 'Calculated facts (done in code, not by the model)'), items);
+  function workedOut(doc) {
+    const box = node('div', null, 'lead-section');
+    box.append(node('h4', 'Calculated facts (done in code, not by the model)'));
+    if (!doc.facts?.length) {
+      box.append(node('p', doc.no_facts || 'This result was saved before calculated facts existed.', 'lead-note'));
+      return box;
+    }
+    const tiles = node('div', null, 'pack-tiles');
+    doc.facts.forEach(fact => {
+      const tile = node('details'), face = node('summary');          // the browser gives it click and keyboard
+      face.append(node('strong', fact.value), node('span', fact.label));
+      tile.append(face, node('p', fact.text), node('small', reasoned(fact)));
+      tiles.append(tile);
+    });
+    box.append(tiles);
     return box;
   }
   async function remove(id) {

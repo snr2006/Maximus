@@ -38,6 +38,39 @@ def _fact(key, text, formula, assumption=''):
     return {'id': key, 'text': text, 'formula': formula, 'assumption': assumption}
 
 
+NEEDS = {'supply_chain': 'It works from figures named stock_on_hand, normal_lead_time, current_delay or backup_lead_time.',
+         'finance': 'It works from a figure named price, with at least two rows.',
+         'defense': 'It works from figures named days_of_supply and disruption_days.'}
+
+
+def why_none(pack_id, skipped, removed):
+    if removed:
+        return 'You removed every calculated fact before the run.'
+    if skipped:
+        return 'Nothing was calculated. ' + ' '.join(f'{item["item"]}: {item["reason"]}.' for item in skipped)
+    return 'Nothing was calculated. ' + NEEDS.get(pack_id, 'This pack has no calculations.')
+
+
+def headline(fact):
+    """(big number, short label) for the result card, read from a fact's own words so saved runs get them too."""
+    key, answer = fact['id'], fact['formula'].rsplit('= ', 1)[-1]
+    who = 'backup supplier' if key.startswith('backup') else 'current supplier'
+    number = answer.lstrip('-')
+    days = 'day' if number == '1' else 'days'
+    if key == 'wait':
+        return answer, f'{days} until the current delivery'
+    if key in ('current', 'backup'):
+        return number, f'{days} {"without stock" if answer.startswith("-") else "of stock spare"}, {who}'
+    if key.endswith('_units'):
+        unit = re.search(r'days? short × \S+ (\S+?)s a day', fact['formula'])
+        return answer, f'{unit[1] if unit else "unit"}s of demand missed, {who}'
+    if key == 'cover':
+        return number, f'{days} {"without supply" if answer.startswith("-") else "of supply to spare"}'
+    label, _, rest = fact['text'].removesuffix('.').rpartition(': ')
+    number, _, unit = rest.partition(' ')
+    return number, f'{label} · {unit}'
+
+
 class _Fields:
     """Looks up one metric by role in the newest row, saying why it cannot be used."""
 

@@ -192,7 +192,8 @@ leave warnings and Delete, the file-format plan (part 6 above) and `docs/persona
 
 Later the owner approved, and it is done: deleting a chat (by hand or for age) deletes its saved pack runs; the result
 card shows the calculated facts above the votes; Chat receives them; new accuracy labels; the leave warning also covers
-a run that is still starting.
+a run that is still starting. Then: Chat is told the voted statement and the accuracy warning, never with a tool
+available; the result card shows each fact as a box, the votes as a bar, and says results are deleted with the chat.
 
 Not done, each needing the owner's word: building the Word, Excel, Markdown and PDF readers; any change to
 `core/ballots.py`. The web app answers on `http://127.0.0.1:8000` only.

@@ -76,7 +76,8 @@ and "Supplies will run out before the disruption ends" with 10 days of supply ag
 fact said "Supply runs out 20 days before the disruption ends." No fix was tried. The review card now says
 "Low accuracy in a small test (59%). Do not rely on votes." for Finance, the same with 69% for Defense, and
 "Experimental. Votes can be wrong, so check the calculated facts first." for Supply chain. The result card puts the
-calculated facts above the votes, and the summary sent to Chat includes them.
+calculated facts above the votes, and the summary sent to Chat includes them, the statement that was voted on and the accuracy warning. The statement is
+data: in a chat that holds a result, a question gets no tools and a request for an action gets no chat history.
 
 ## Remaining limits
 

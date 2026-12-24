@@ -189,6 +189,17 @@ def get_recent_history(limit: int = 5, session_id: str | None = None) -> list[di
     return [{"role": row["role"], "content": row["content"]} for row in reversed(rows)]
 
 
+def holds_vote(session_id: str | None, history: list[dict]) -> bool:
+    """Whether Chat can see a vote result here, or an earlier answer that may repeat its statement."""
+    if session_id in pack_ledger.told or any(pack_ledger.STATEMENT in (item.get("content") or "") for item in history):
+        return True
+    if is_incognito_session(session_id):
+        return False
+    with closing(db._connect()) as conn:
+        return conn.execute("SELECT 1 FROM messages WHERE session_id=? AND instr(content, ?) LIMIT 1",
+                            (session_id, pack_ledger.STATEMENT)).fetchone() is not None
+
+
 def add_message(session_id: str, role: str, content: str, modality: str = "text",
                 *, incognito: bool = False) -> int | None:
     if not isinstance(incognito, bool):

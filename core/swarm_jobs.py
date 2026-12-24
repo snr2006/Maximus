@@ -462,6 +462,9 @@ class SwarmJobs:
                     incognito=job['incognito'], cancelled=job['stop'].is_set, progress=progress))
             if document['status'] == 'complete' and not job['stop'].is_set():
                 chat = pack_runs.chat_summary(document)
+                if job['incognito']:
+                    from utils import pack_ledger
+                    pack_ledger.told.add(session_id)
                 if not job['incognito']:
                     from utils import pack_ledger
                     from utils.memory import add_message, get_session

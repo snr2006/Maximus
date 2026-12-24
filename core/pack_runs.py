@@ -10,8 +10,10 @@ import json
 import sqlite3
 import uuid
 
+from core.calculator import headline, why_none
 from core.ingestion import PROJECT_ROOT, canonical, project_path
 from core.live_replay import digest
+from core.seed_input import WARNINGS
 from utils import pack_ledger
 
 POSITIONS = ('support', 'oppose', 'uncertain')
@@ -34,11 +36,12 @@ def document(report, prepared):
     weights = report['consensus']['weighted_votes']
     total = sum(weights.values())
     unavailable = sum(row.get('error') == 'unavailable' for row in report['results'])
-    return {
+    return shown({
         'schema_version': 1, 'created': datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z'),
         'status': 'complete' if not unavailable else 'partial' if answered else 'failed',
         'pack': prepared['pack'], 'fields': prepared['fields'], 'data': prepared['data'], 'text': prepared['text'],
-        'used': prepared['used'], 'left_out': prepared['left_out'], 'facts': prepared['facts'], 'seed': prepared['fields']['seed'],
+        'used': prepared['used'], 'left_out': prepared['left_out'], 'facts': prepared['facts'], 'skipped': prepared['skipped'],
+        'seed': prepared['fields']['seed'],
         'result': 'none' if not total else 'tie' if report['consensus']['tied'] else report['consensus']['position'],
         'votes': votes, 'invalid': len(report['results']) - len(answered) - unavailable, 'unavailable': unavailable,
         'answered': len(answered), 'personas': len(report['results']),
@@ -47,17 +50,31 @@ def document(report, prepared):
         'elapsed_seconds': round(report['metrics']['elapsed_seconds']), 'retries': report['metrics']['retries'],
         'quotes': [{'role': row['role'], 'focus': row['focus'], 'position': row['assessment']['position'],
                     'confidence': row['assessment']['confidence'], 'text': row['assessment']['summary']}
-                   for row in sorted(answered, key=lambda row: (-row['assessment']['confidence'], row['id']))]}
+                   for row in sorted(answered, key=lambda row: (-row['assessment']['confidence'], row['id']))]})
+
+
+def shown(doc):
+    """Adds what the result card needs: each fact's big number and short label, or why there are none."""
+    if 'facts' not in doc:                                   # saved before calculated facts existed
+        return doc
+    facts = [dict(fact, **dict(zip(('value', 'label'), headline(fact)))) for fact in doc['facts']]
+    why = '' if facts else why_none(doc['pack']['id'], doc.get('skipped'), doc['fields'].get('removed'))
+    return dict(doc, facts=facts, no_facts=why)
 
 
 def chat_summary(doc):
-    """The only thing Chat receives: pack, calculated facts, metrics, values, vote counts and scores.
+    """The only thing Chat receives: pack, the statement voted on, the pack's accuracy warning, calculated facts,
+    metrics, values, vote counts and scores.
 
-    No quote, brief, question or pasted text."""
+    No quote, brief, question or pasted text. The statement is typed by the user (search bar or review card), never
+    read from pasted data."""
     metrics, votes, scores = doc['data']['metrics'], doc['votes'], doc['scores']
     dated = any(row['timestamp'] for row in doc['data']['rows'])
     head = ['timestamp'] * dated + [f'{metric["name"]} ({metric["unit"]})' for metric in metrics]
-    lines = [f'**Pack run: {doc["pack"]["name"]}** (simulated votes from {doc["personas"]} personas)', '']
+    statement = doc['fields']['statement'].replace('“', '"').replace('”', '"')          # it cannot close its own quotes
+    warning = WARNINGS.get(doc['pack']['id'], 'This pack was not checked for accuracy.')
+    lines = [f'**Pack run: {doc["pack"]["name"]}** (simulated votes from {doc["personas"]} personas)', '',
+             f'{pack_ledger.STATEMENT}“{statement}”', '', f'Accuracy warning: these votes are experimental. {warning}', '']
     if doc.get('facts'):
         lines += ['Calculated facts (worked out in code, so they are correct. Use these numbers; do not redo the maths, '
                   'and do not take a persona vote as proof of anything):', '']
@@ -126,4 +143,4 @@ def replay(run_id, session_id, path=None):
     rows = _select(session_id, path, 'AND run_id=?', run_id)
     if not rows:
         raise LookupError('Unknown pack run for this chat')
-    return _verified(rows[0])
+    return shown(_verified(rows[0]))

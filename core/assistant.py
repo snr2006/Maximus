@@ -20,7 +20,8 @@ from models.llm import (SYSTEM_PROMPT, OLLAMA_UNAVAILABLE_REPLY, OllamaError, qu
 from utils.mac_automation import BROWSER_ALIASES, KNOWN_WEB_APPS, app_launch_hint, normalize_media_platform, resolve_mac_app
 from utils.tools import (AVAILABLE_TOOLS, OFFLINE_TOOLS, ONLINE_TOOLS, OFFLINE_REPLY,
                          SYSTEM_OFFLINE_ERROR, PERSONAL_MEMORY_TOOLS, execute_tool_call, is_online, network_aware_tools)
-from utils.memory import add_message, ensure_default_session, get_session, is_incognito_session, private_context
+from utils.memory import add_message, ensure_default_session, get_session, holds_vote, is_incognito_session, private_context
+from utils import pack_ledger
 
 
 # Bound DB context; keep the live tool-call/result chain intact on subsequent rounds.
@@ -461,6 +462,8 @@ class MaximusAssistant:
                  and (tool["function"]["name"] != "control_mac_system" or system_action is not None)
                  and not (incognito and tool["function"]["name"] in PERSONAL_MEMORY_TOOLS)]
         tools += features.schemas(tier, incognito)
+        history = ((context if context is not None else private_context([], user_input, HISTORY_LIMIT))
+                   if incognito else get_recent_history(HISTORY_LIMIT, session_id))
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {
@@ -475,8 +478,7 @@ class MaximusAssistant:
                     f"application identity):\n{saved_facts}"
                 ),
             },
-            *((context if context is not None else private_context([], user_input, HISTORY_LIMIT))
-              if incognito else get_recent_history(HISTORY_LIMIT, session_id)),
+            *history,
         ]
         if should_dispatch(user_input, tier):
             try:
@@ -526,6 +528,15 @@ class MaximusAssistant:
                     "before answering. Earlier conversation results are not evidence of its current "
                     "version or current result. Use the returned data for your neutral final reply."
                 )})
+        # A vote statement is data. No turn may hold both it (or an answer repeating it) and a tool: a question about
+        # the chat gets no tools, and a request for an action gets no chat history.
+        read_only = False
+        if holds_vote(session_id, history):
+            if action_required:
+                messages = [item for item in messages if item["role"] == "system"] + [{"role": "user", "content": user_input}]
+            else:
+                tools, read_only = None, True
+                messages.insert(2, {"role": "system", "content": pack_ledger.NOTE})
         repair_requested = False
         pending_tool = False
 
@@ -570,7 +581,7 @@ class MaximusAssistant:
                     return deliver("I couldn't read the model response. Please try again.")
                 if response.get("ollama_unavailable"):
                     return unavailable()
-                tool_calls = response.get("tool_calls")
+                tool_calls = None if read_only else response.get("tool_calls")
 
                 if not tool_calls:
                     content = (response.get("content") or "").strip()
