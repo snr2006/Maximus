@@ -1,19 +1,22 @@
 /* Search-bar packs: choose Chat (the default) or a pack in the dropdown. In Chat this script does nothing. With a pack
-   selected, the search bar never reaches the chat: pasted seed data is read by the daemon, shown on a review card with the
-   exact text the personas would receive, and nothing runs until Run is pressed. The pack list comes from the daemon, so a
+   selected, the search bar never reaches the chat: what is typed, pasted or attached is read by the daemon and shown as a
+   short "Is this right?" list, one question at a time if something is missing. Nothing runs until "Yes, run it" is pressed.
+   Everything technical, with the exact text the personas would receive, is under Details. The pack list comes from the daemon, so a
    new pack appears by itself. Persona quotes are shown here and never sent to Chat. Everything is rendered with textContent only and nothing is stored in the browser. */
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
   const select = $('pack-select'), note = $('pack-note'), question = $('chat-input'), composer = $('composer');
   if (!select || !composer) return;
-  const panel = $('pack-panel'), stateLine = $('pack-state'), entry = $('pack-entry'), dataInput = $('pack-data');
-  const typeInput = $('pack-type'), card = $('pack-card'), runBox = $('pack-run'), progress = $('pack-progress'), cancelButton = $('pack-cancel');
-  const resultBox = $('pack-result'), savedBox = $('pack-saved'), savedList = $('pack-saved-list'), POLL_MS = 1000;
+  const panel = $('pack-panel'), stateLine = $('pack-state'), chip = $('pack-chip'), attachButton = $('pack-attach'), fileInput = $('pack-file');
+  const card = $('pack-card'), runBox = $('pack-run'), progress = $('pack-progress'), cancelButton = $('pack-cancel');
+  const resultBox = $('pack-result'), savedBox = $('pack-saved'), savedList = $('pack-saved-list'), POLL_MS = 1000, SLOW_MS = 1200;
   const SEED_NOTE = 'At the current settings the seed does not change votes.';
-  const CHAT_PLACEHOLDER = question.placeholder, MAX_BYTES = 64 * 1024, KINDS = {text: 'Plain text', csv: 'CSV', json: 'JSON'};
+  const CHAT_PLACEHOLDER = question.placeholder, MAX_BYTES = 5 * 1024 * 1024, KINDS = {text: 'Plain text', csv: 'Table', json: 'JSON'};
+  const LONG_PASTE = 1500, LONG_LINES = 12, PASTED = 'Pasted text';
   const token = () => document.querySelector('meta[name="maximus-token"]')?.content || '';
   let packs = [], fields = null, preview = null, ticket = 0, timer = null, privateNow = false;
+  let attached = null, source = '', reading = false, readText = '';          // the file or long paste beside the search bar
   let job = null, starting = false, savedCount = 0, savedTicket = 0;
 
   function node(tag, text, className) {
@@ -52,14 +55,16 @@
   // ---- the dropdown
   function layout() {
     const on = Boolean(select.value);
-    entry.hidden = !on || Boolean(fields); card.hidden = !on || !fields;
-    runBox.hidden = !job; resultBox.hidden = !resultBox.firstChild; savedBox.hidden = !on || Boolean(fields) || !savedCount;
-    panel.hidden = !on && !stateLine.textContent && runBox.hidden && resultBox.hidden;
+    card.hidden = !on || !card.firstChild; attachButton.hidden = !on; chip.hidden = !on || !attached;
+    runBox.hidden = !job; resultBox.hidden = !resultBox.firstChild; savedBox.hidden = !on || !card.hidden || !resultBox.hidden || !savedCount;
+    panel.hidden = !stateLine.textContent && card.hidden && runBox.hidden && resultBox.hidden && savedBox.hidden;
+    // The start cards and the monitor make room for a review or a result, and come back afterwards.
+    document.querySelector('main').classList.toggle('pack-open', !card.hidden || !resultBox.hidden);
   }
   function showMode() {
     const pack = packs.find(item => item.id === select.value);
     note.textContent = pack ? `${pack.personas} personas` : '';
-    question.placeholder = pack ? `Ask the ${pack.label} personas…` : CHAT_PLACEHOLDER;
+    question.placeholder = pack ? 'Paste data or add a file…' : CHAT_PLACEHOLDER;
     layout();
   }
   async function loadPacks() {
@@ -70,54 +75,134 @@
     showMode();
   }
 
-  // ---- a chosen or dropped file goes into the box, so you see exactly what will be read
-  const FILE_KINDS = {txt: 'text', csv: 'csv', json: 'json'};
-  async function takeFile(files) {
+  // ---- a file or a very long paste sits beside the search bar as a chip
+  function attach(name, file) {
+    if (attached && (attached.name === PASTED || name === PASTED) && !confirm(`Replace ${attached.name === PASTED ? 'the pasted text' : `"${attached.name}"`} with ${name === PASTED ? 'the pasted text' : `"${name}"`}?`)) return;
+    stop(); attached = {name, file}; chip.replaceChildren(node('span', name), node('small', size(file.size)));
+    const remove = button('×', () => { stop(); detach(); question.focus(); }); remove.setAttribute('aria-label', `Remove ${name}`);
+    chip.append(remove); say(''); question.focus();
+  }
+  // Another file, pack or chat: what is being read, or was read before, no longer fits and leaves the screen.
+  function stop() { ticket += 1; reading = false; clear(); if (!job) say(''); }
+  function detach() { attached = null; chip.replaceChildren(); layout(); }
+  const size = bytes => bytes < 1024 ? `${bytes} bytes` : bytes < 1024 * 1024 ? `${Math.ceil(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  function takeFile(files) {
     if (!files.length) return;
     if (files.length > 1) return say('Choose one file at a time.', 'error');
-    const [file] = files, kind = FILE_KINDS[file.name.split('.').pop().toLowerCase()], mode = privateNow;
-    const refuse = reason => say(`"${file.name}" ${reason} Nothing was changed.`, 'error');
-    if (!kind) return refuse('was not read: only .txt, .csv and .json files work, not yet Word, Excel or PDF.');
-    if (file.size > MAX_BYTES) return refuse(`is ${Math.ceil(file.size / 1024)} KB. The limit is ${MAX_BYTES / 1024} KB.`);
-    let text;
-    try { text = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer()); } catch (_) { return refuse('could not be read as UTF-8 text.'); }
-    if (!text.trim()) return refuse('is empty.');
-    if (mode !== privateNow || (dataInput.value.trim() && !confirm(`Replace what is in the box with "${file.name}"?`))) return;
-    dataInput.value = text; typeInput.value = kind; say(`Read "${file.name}". Press Review.`);
+    const [file] = files;
+    if (file.size > MAX_BYTES) return say(`"${file.name}" is ${size(file.size)}. The limit is ${size(MAX_BYTES)}. Save only the part you need, or paste it.`, 'error');
+    if (!file.size) return say(`"${file.name}" is empty.`, 'error');
+    attach(file.name, file);
+  }
+  function encoded(file) {
+    return new Promise((done, failed) => {
+      const reader = new FileReader();
+      reader.onload = () => done(reader.result.slice(reader.result.indexOf(',') + 1));
+      reader.onerror = () => failed(new Error('This file could not be read. Attach it again.')); reader.readAsDataURL(file);
+    });
   }
 
-  // ---- reading what was pasted
-  async function review() {
-    if ($('pack-review').disabled) return;
-    const text = dataInput.value;
-    if (!text.trim()) { say('Paste some text, CSV or JSON first.', 'error'); dataInput.focus(); return; }
-    const size = new TextEncoder().encode(text).length;
-    if (size > MAX_BYTES) return say(`This input is ${Math.ceil(size / 1024)} KB. The limit is ${MAX_BYTES / 1024} KB. Nothing was removed from your text.`, 'error');
+  // ---- reading what was typed, pasted or attached
+  async function review(choice = '') {
+    if (reading || job || starting) return job ? say('A run is going. Wait for it to finish, or cancel it.', 'error') : undefined;
+    const text = question.value.trim(), item = attached, pack = select.value;
+    if (!text && !item) { say('Type or paste your data, or attach a file.', 'error'); return; }
     const mine = ++ticket;
-    say(typeInput.value === 'text' ? 'Reading your text. This can take up to a minute.' : 'Reading your data…');
-    $('pack-review').disabled = true;
+    reading = true; readText = question.value; clear(); resultBox.replaceChildren(); say('Reading your data…');
+    const slow = setTimeout(() => { if (mine === ticket) say('Reading your text. This can take up to a minute.'); }, SLOW_MS);
     try {
-      const body = await api('POST', '/api/packs/read', {text, input_type: typeInput.value, pack: select.value, question: question.value});
-      if (mine !== ticket) return;
-      say(''); openCard(body);
+      const file = item ? {name: item.name.slice(-120), data: await encoded(item.file)} : null;
+      const body = await api('POST', '/api/packs/input', {pack, text, file, choice});
+      if (mine !== ticket || select.value !== pack) return;
+      say('');
+      if (body.choose) return ask({question: body.choose.question, hint: body.choose.hint, options: body.choose.options.map(name => ({label: name, act: () => review(name)}))});
+      source = body.source; openCard(body);
     } catch (error) { if (mine === ticket) say(error.message, 'error'); }
-    finally { $('pack-review').disabled = false; }
+    finally { clearTimeout(slow); if (mine === ticket) reading = false; }
   }
 
-  // ---- the review card
-  function openCard(body) {
-    fields = body.fields; preview = null; card.replaceChildren(); buildCard(); showPreview(body); layout();
-    card.querySelector('[aria-invalid="true"]')?.focus();
+  // ---- the review: one short list, or one question
+  const top = node('div', null, 'pack-top'), details = node('div', null, 'pack-details');
+  details.id = 'pack-details';
+  function clear() { clearTimeout(timer); fields = preview = null; top.replaceChildren(); details.replaceChildren(); details.hidden = true; card.replaceChildren(); layout(); }
+  function closeCard() { ticket += 1; clear(); say(''); question.focus(); }
+  function openCard(body, keepOpen) {
+    fields = body.fields; preview = null; details.replaceChildren(); buildCard(); details.hidden = !keepOpen;
+    card.replaceChildren(top, details); showPreview(body); layout(); panel.scrollTop = 0; heading()?.focus();
   }
-  function closeCard() { ticket += 1; clearTimeout(timer); fields = null; preview = null; card.replaceChildren(); say(''); layout(); dataInput.focus(); }
+  const heading = () => top.querySelector('h3');
+  function title(text) { const item = node('h3', text); item.tabIndex = -1; return item; }
+  // One question: buttons to tap, and a box when the answer can be typed. Every button carries the changes it makes.
+  function ask(item, quiet) {
+    top.replaceChildren(title(item.question));
+    if (item.hint) top.append(node('p', item.hint, 'pack-hint'));
+    const choices = node('div', null, 'pack-choices');
+    (item.options || []).forEach(option => choices.append(button(option.label, option.act || (() => apply(option.edits)))));
+    if (choices.firstChild) top.append(choices);
+    if (item.typed) {
+      const line = node('form', null, 'pack-answer'), input = node('input'), send = node('button', 'OK');
+      input.type = 'text'; input.autocomplete = 'off'; input.placeholder = item.typed; input.value = item.value || ''; input.setAttribute('aria-label', item.question);
+      send.type = 'submit'; line.append(input, send); top.append(line);
+      line.addEventListener('submit', event => { event.preventDefault(); if (input.value.trim()) apply([{field: item.field, value: input.value.trim()}]); });
+    }
+    const foot = node('div', null, 'pack-foot'); foot.append(button(item.back ? 'Go back' : 'Start again', item.back || closeCard)); top.append(foot);
+    if (!quiet) card.replaceChildren(top, details);                // moving Details would take the cursor out of it
+    layout();
+    if (!quiet) { panel.scrollTop = 0; heading().focus(); }        // someone typing in Details keeps the cursor
+  }
+  async function apply(edits) {
+    const next = structuredClone(fields), before = preview;        // a refused answer leaves everything as it was
+    for (const edit of edits) {
+      const path = edit.field.split('.'), last = path.pop();
+      path.reduce((place, part) => place[part], next)[last] = edit.value;
+    }
+    const mine = ++ticket, open = !details.hidden; clearTimeout(timer); preview = null; top.querySelectorAll('button, input').forEach(item => { item.disabled = true; });
+    try {
+      const body = await api('POST', '/api/packs/preview', {fields: next});
+      if (mine === ticket) { say(''); openCard(body, open); }
+    } catch (error) { if (mine === ticket) { preview = before; say(error.message, 'error'); top.querySelectorAll('button, input').forEach(item => { item.disabled = false; }); } }
+  }
+  function line(name, value) { const item = node('li', `${name}: `); item.append(node('strong', value)); return item; }
+  function showReview(body) {
+    const facts = node('ul', null, 'pack-list'); facts.append(...body.plain.map(item => line(item.label, item.value)));
+    const vote = node('p', 'The personas vote on: ', 'pack-fact'); vote.append(node('strong', body.fields.statement));
+    top.replaceChildren(title('Is this right?'));
+    if (source) top.append(node('p', `From ${source}`, 'pack-hint'));
+    top.append(facts, vote);
+    if (body.fact) top.append(node('p', body.fact, 'pack-fact'));
+    const out = body.left_out.map(item => item.item.length > 60 ? `${item.item.slice(0, 57)}…` : item.item);
+    if (out.length) top.append(node('p', `Left out: ${out.slice(0, 2).join('; ')}${out.length > 2 ? `; and ${out.length - 2} more (see Details)` : ''}`, 'pack-hint'));
+    if (body.warning) top.append(node('p', body.warning, 'lead-notice'));
+    const actions = node('div', null, 'pack-choices'), run = button('Yes, run it', start); run.id = 'pack-start';
+    const more = button('Details', () => { details.hidden = !details.hidden; more.setAttribute('aria-expanded', String(!details.hidden)); if (!details.hidden) details.scrollIntoView({block: 'nearest'}); });
+    more.id = 'pack-more'; more.setAttribute('aria-expanded', String(!details.hidden)); more.setAttribute('aria-controls', 'pack-details');
+    const other = button('Change something', () => change(body)); other.id = 'pack-change';
+    actions.append(run, other, more);
+    top.append(actions, node('p', 'Takes about 30 minutes. Stay in this chat until it finishes.', 'pack-hint')); ready();
+  }
+  function change(body) {
+    const back = () => { showReview(body); heading().focus(); };
+    const edit = (text, field, value, extra = {}) => ({label: text, act: () => ask({question: text, field, value, typed: 'Type the new answer', back, ...extra})});
+    ask({question: 'What do you want to change?', back, options: [
+      ...body.plain.filter(item => item.field).map(item => {
+        const [, row, , at] = item.field.split('.'), figure = `metrics.${at}.use`;
+        return edit(`${item.label}: ${item.value}`, item.field, fields.rows[row].values[at], {question: `What is the right number for ${item.label.toLowerCase()} (${fields.metrics[at].unit})?`,
+          options: body.plain.length > 1 ? [{label: 'Leave it out', edits: [{field: figure, value: false}]}] : []});
+      }),
+      edit('What they vote on', 'statement', fields.statement, {question: 'What should the personas vote on?', options: body.suggested.map(text => ({label: text, edits: [{field: 'statement', value: text}]}))}),
+      edit('Add a note', 'brief', fields.brief, {question: 'What else should the personas know?', options: fields.brief ? [{label: 'Remove the note', edits: [{field: 'brief', value: ''}]}] : []}),
+      {label: 'Something else', act: () => { back(); if (details.hidden) $('pack-more').click(); }}]});
+  }
+
+  // ---- Details: every field, the working and the exact text, closed until it is asked for
   function changed() {
-    // Until the server has rebuilt the text from these exact fields, the card is not ready.
+    // Until the server has rebuilt the text from these exact fields, nothing can be started.
     preview = null; const mine = ++ticket; ready();
     clearTimeout(timer);
     timer = setTimeout(async () => {
       try {
         const body = await api('POST', '/api/packs/preview', {fields});
-        if (mine === ticket) showPreview(body);
+        if (mine === ticket) showPreview(body, true);
       } catch (error) { if (mine === ticket) showProblem(error.message); }
     }, 250);
   }
@@ -137,63 +222,34 @@
   }
   function labelled(text, input, wide) { const item = node('label', text); if (wide) item.className = 'wide'; item.append(input); return item; }
   function buildCard() {
-    const run = button('Run', start); run.id = 'pack-start'; run.disabled = true;
-    const form = node('fieldset', null, 'lead-controls');
-    const packInput = node('select'); packInput.append(...packs.map(pack => new Option(pack.label, pack.id))); packInput.value = fields.pack;
-    packInput.addEventListener('change', () => { fields.pack = packInput.value; select.value = packInput.value; showMode(); changed(); });
-    const type = node('output', KINDS[fields.input_type] || fields.input_type);
-    form.append(node('legend', 'Review before running'), labelled('Pack', packInput), labelled('Input type (use Back to change it)', type),
-      labelled('Personas will vote on (they can support, oppose or be uncertain)', control('statement', fields.statement, value => { fields.statement = value; }), true),
-      labelled('My question (optional)', control('question', fields.question, value => { fields.question = value; }), true),
-      labelled('Brief: other facts personas should know (optional)', control('brief', fields.brief, value => { fields.brief = value; }, {tag: 'textarea', rows: 3}), true),
-      labelled('Cutoff: ignore data after (optional)', control('cutoff', fields.cutoff, value => { fields.cutoff = value; })));
-
-    const table = node('table', null, 'reliability-table pack-table'), head = node('thead'), body = node('tbody');
-    const names = node('tr'), units = node('tr');
-    names.append(node('th', 'Use'), node('th', 'Timestamp')); units.append(node('td'), node('td', 'Unit'));
-    fields.metrics.forEach((metric, index) => {
-      const cell = node('th');
-      cell.append(tick(`Use metric ${metric.name}`, metric.use, value => { metric.use = value; }),
-        control(`metrics.${index}.name`, metric.name, value => { metric.name = value; }, {label: `Name of metric ${index + 1}`}));
-      names.append(cell);
-      const unit = node('td'); unit.append(control(`metrics.${index}.unit`, metric.unit, value => { metric.unit = value; }, {label: `Unit of ${metric.name}`})); units.append(unit);
-    });
-    head.append(names); body.append(units);
-    fields.rows.forEach((row, at) => {
-      const line = node('tr'), use = node('td'), when = node('td');
-      use.append(tick(`Use row ${at + 1}`, row.use, value => { row.use = value; }), node('span', ` ${at + 1}`));
-      when.append(control(`rows.${at}.timestamp`, row.timestamp, value => { row.timestamp = value; }, {label: `Timestamp of row ${at + 1}`}));
-      line.append(use, when);
-      row.values.forEach((value, index) => {
-        const cell = node('td');
-        cell.append(control(`rows.${at}.values.${index}`, value, text => { row.values[index] = text; }, {label: `${fields.metrics[index].name}, row ${at + 1}`}));
-        line.append(cell);
-      });
-      body.append(line);
-    });
-    table.append(head, body);
-    const scroller = node('div', null, 'pack-scroll wide'); scroller.append(table);
-    const advanced = node('details', null, 'wide'); advanced.append(node('summary', 'Advanced'),
+    const form = node('fieldset', null, 'lead-controls'), type = node('output', KINDS[fields.input_type] || fields.input_type);
+    form.append(node('legend', 'The data, field by field'), labelled('Read as', type),
+      labelled('Cutoff: ignore data after (optional)', control('cutoff', fields.cutoff, value => { fields.cutoff = value; })),
       labelled('Random seed (makes a run repeatable; it is not your data)', control('seed', fields.seed, value => { fields.seed = value; })),
-      node('p', SEED_NOTE, 'lead-note'));
-    form.append(scroller, advanced);
-
-    const check = node('div', null, 'lead-section'); check.id = 'pack-check'; check.setAttribute('aria-live', 'polite');
-    const actions = node('div', null, 'lead-actions'); actions.id = 'pack-actions';
-    actions.append(run, button('Back', closeCard));
-    card.append(form, check, actions, node('p', 'A run takes about 30 minutes. Stay in this chat until it finishes: opening another chat, '
-      + 'switching Incognito, or closing or reloading the window cancels it.', 'lead-hint'));
+      labelled('Personas will vote on', control('statement', fields.statement, value => { fields.statement = value; }), true),
+      labelled('My question (optional)', control('question', fields.question, value => { fields.question = value; }), true),
+      labelled('Note: other facts personas should know (optional)', control('brief', fields.brief, value => { fields.brief = value; }, {tag: 'textarea', rows: 3}), true));
+    const group = (name, ...parts) => { const box = node('div', null, 'pack-row wide'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', name); box.append(...parts); form.append(box); };
+    const use = (text, label, value, set) => { const box = node('label', null, 'pack-use'); box.append(tick(label, value, set), node('span', text)); return box; };
+    fields.metrics.forEach((metric, index) => group(`Metric ${index + 1}`, use('Use', `Use metric ${metric.name}`, metric.use, value => { metric.use = value; }),
+      labelled('Name', control(`metrics.${index}.name`, metric.name, value => { metric.name = value; }, {label: `Name of metric ${index + 1}`})),
+      labelled('Unit', control(`metrics.${index}.unit`, metric.unit, value => { metric.unit = value; }, {label: `Unit of ${metric.name}`}))));
+    fields.rows.forEach((row, at) => group(`Row ${at + 1}`, use(`Row ${at + 1}`, `Use row ${at + 1}`, row.use, value => { row.use = value; }),
+      labelled('Timestamp', control(`rows.${at}.timestamp`, row.timestamp, value => { row.timestamp = value; }, {label: `Timestamp of row ${at + 1}`})),
+      ...row.values.map((value, index) => labelled(fields.metrics[index].name,
+        control(`rows.${at}.values.${index}`, value, text => { row.values[index] = text; }, {label: `${fields.metrics[index].name}, row ${at + 1}`})))));
+    const check = node('div', null, 'lead-section'); check.id = 'pack-check';
+    details.append(check, form, node('p', SEED_NOTE, 'lead-note'));
   }
   function list(items) { const box = node('ul', null, 'lead-list'); items.forEach(item => box.append(node('li', item))); return box; }
   function fold(title, content, open) { const box = node('details'); box.open = Boolean(open); box.append(node('summary', title), content); return box; }
   function mark(missing) {
     const wrong = new Set(missing.map(item => item.field));
-    card.querySelectorAll('[data-field]').forEach(input => {
+    details.querySelectorAll('[data-field]').forEach(input => {
       if (wrong.has(input.dataset.field)) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
-      if (input.dataset.field === 'seed' && wrong.has('seed')) input.closest('details').open = true;
     });
   }
-  function showProblem(message) { const box = $('pack-check'); if (box) box.replaceChildren(node('h4', 'Needs fixing'), list([message])); ready(); }
+  function showProblem(message) { say(message, 'error'); $('pack-check')?.replaceChildren(node('h4', 'Needs fixing'), list([message])); ready(); }
   const reasoned = fact => `${fact.formula}${fact.assumption ? ` · assumes ${fact.assumption}` : ''}`;
   function factList(body) {
     // Code did this arithmetic. Each result can be removed; editing an input recalculates it.
@@ -209,13 +265,14 @@
     if (body.skipped.length) box.append(fold(`Not calculated (${body.skipped.length})`, list(body.skipped.map(item => `${item.item}: ${item.reason}`)), true));
     return box;
   }
-  function showPreview(body) {
-    const box = $('pack-check'); box.replaceChildren(); mark(body.missing);
-    if (body.warning) box.append(node('p', body.warning, 'lead-notice'));
+  function showPreview(body, quiet) {
+    if (stateLine.dataset.kind === 'error' && !details.hidden) say('');
+    preview = body.missing.length ? null : body;
+    if (preview) showReview(body); else ask(body.asking, quiet);
+    const box = details.querySelector('#pack-check'); box.replaceChildren(); mark(body.missing);
     if (body.facts.length || body.removed.length || body.skipped.length) box.append(factList(body));
     if (body.missing.length) box.append(node('h4', 'Missing or unclear'), list(body.missing.map(item => item.message)));
     else {
-      preview = body;
       box.append(node('h4', 'Exactly what the personas receive'), node('pre', body.text, 'pack-text'),
         node('p', `${body.bytes} of ${body.limit} bytes. All ${body.pack.personas} personas get this text, unshortened.`, 'lead-note'),
         fold(`Used (${body.used.length})`, list(body.used)));
@@ -229,7 +286,7 @@
     }
     ready();
   }
-  function ready() { const run = $('pack-start'); if (run) run.disabled = !preview || starting || Boolean(job); }
+  function ready() { const run = $('pack-start'); if (run) run.disabled = $('pack-change').disabled = !preview || starting || Boolean(job); }
 
   // ---- running. Progress is the engine's own count of finished personas.
   function release(item) {
@@ -237,7 +294,7 @@
   }
   async function start() {
     if (!preview || starting || job) return;
-    const approved = preview, sent = fields;
+    const approved = preview, sent = fields, file = attached;
     starting = runBox.dataset.starting = true; ready();       // the chat script warns before this chat is left
     try {
       if (!currentSession()) await newChat();
@@ -247,8 +304,11 @@
         text_sha256: approved.text_sha256, pack_sha256: approved.pack.sha256});
       const item = {...place, id: body.id, fields: sent, total: approved.pack.personas, misses: 0};
       if (currentSession() !== place.session) { release(item); return; }      // the chat was left while this was starting
-      job = item; fields = preview = null; card.replaceChildren(); resultBox.replaceChildren(); question.value = '';
-      select.value = ''; progress.textContent = `Starting: 0 of ${item.total} personas`; stateLine.textContent = ''; showMode();
+      job = item; clear(); resultBox.replaceChildren();
+      if (attached === file) detach();                             // anything added since then was not a part of this run
+      if (question.value === readText) { question.value = ''; question.style.height = 'auto'; }
+      if (!question.value && !attached) select.value = '';
+      progress.textContent = `Starting: 0 of ${item.total} personas`; stateLine.textContent = ''; showMode();
       poll(item);
     } catch (error) { say(error.message, 'error'); }
     finally { starting = false; delete runBox.dataset.starting; ready(); }
@@ -271,7 +331,7 @@
   }
   function ended(item, message) {
     job = null; stateLine.textContent = message; stateLine.dataset.kind = 'error'; select.value = ''; showMode();
-    resultBox.replaceChildren(); const actions = node('div', null, 'lead-actions');
+    resultBox.replaceChildren(); const actions = node('div', null, 'pack-choices');
     actions.append(button('Back to review', () => reopen(item.fields)), button('Close', closeResult)); resultBox.append(actions); layout();
   }
   async function finish(item, state) {
@@ -281,7 +341,7 @@
     try { body = await api('GET', `/api/packs/runs/${item.id}/result?${owner(item)}`); }
     catch (error) { if (job === item) ended(item, error.message); return; }
     if (job !== item) return;
-    job = null; dataInput.value = ''; select.value = ''; stateLine.textContent = ''; showMode(); showResult(body.result, false);
+    job = null; select.value = ''; stateLine.textContent = ''; showMode(); showResult(body.result, false);
     if (!body.result.chat) return;
     if (item.private) {
       const message = {role: 'assistant', content: body.result.chat, rendered_content: body.rendered_chat, vote: true};
@@ -314,27 +374,29 @@
     const status = replayed ? `Saved result from ${when(doc.created)}. No persona was run again.`
       : doc.run_id ? 'Saved with this chat.' : doc.status !== 'complete' ? 'Some personas could not be reached, so this result was not saved or sent to Chat.'
         : privateMode() ? 'Incognito: this result is not saved.' : 'This result could not be saved, so it cannot be replayed later.';
-    resultBox.append(node('h4', `Pack result: ${doc.pack.name}`));
-    resultBox.append(workedOut(doc));                              // first: code did these, the votes are a model's
-    resultBox.append(verdict, bar, tally, facts, node('p', status, 'lead-note'),
+    // First the facts, because code did them; the votes are a model's. Everything technical waits in Details.
+    resultBox.append(node('h3', `Result: ${doc.pack.name}`), workedOut(doc), verdict, bar, tally,
       node('p', 'Simulated votes from local personas. This is not a decision, and no action was taken. '
-        + 'All personas use one local model. Votes can change with wording.', 'lead-notice'));
+        + 'All personas use one local model. Votes can change with wording.', 'lead-notice'), node('p', status, 'pack-hint'));
     const quotes = node('div', null, 'lead-section pack-quotes');
     for (const name of votes) {
       const said = doc.quotes.filter(item => item.position === name); if (!said.length) continue;
       const list = node('ul', null, 'lead-reasons');
       said.forEach(item => { const line = node('li'); line.append(node('span', item.text), node('small', `${item.role} · ${item.focus} · confidence ${item.confidence}`)); list.append(line); });
-      const box = node('div', null, 'pack-scroll'); box.append(list); quotes.append(fold(`${name[0].toUpperCase() + name.slice(1)} (${said.length})`, box));
+      quotes.append(fold(`${name[0].toUpperCase() + name.slice(1)} (${said.length})`, list));
     }
-    resultBox.append(fold('Persona quotes (shown here only, never sent to Chat)', quotes, true), fold('Exactly what the personas received', node('pre', doc.text, 'pack-text')));
-    if (doc.left_out.length) resultBox.append(fold(`Left out (${doc.left_out.length})`, list(doc.left_out.map(item => `${item.item}: ${item.reason}`))));
-    if (doc.run_id) resultBox.append(node('p', 'Deleted with this chat, including automatic cleanup after 30 idle days.', 'lead-note'));
-    const actions = node('div', null, 'lead-actions');
+    resultBox.append(fold('What the personas said (shown here only, never sent to Chat)', quotes));
+    const technical = node('div', null, 'lead-section');
+    technical.append(facts, node('h4', 'Exactly what the personas received'), node('pre', doc.text, 'pack-text'));
+    if (doc.left_out.length) technical.append(node('h4', `Left out (${doc.left_out.length})`), list(doc.left_out.map(item => `${item.item}: ${item.reason}`)));
+    technical.append(node('p', (doc.run_id ? 'Replay always shows this saved result. Deleted with this chat, including automatic cleanup after 30 idle days. ' : '')
+      + 'Run again asks all the personas again with the same data. Even with the same random seed, the local model can give a slightly different result.', 'lead-note'));
+    resultBox.append(fold('Details', technical));
+    const actions = node('div', null, 'pack-choices');
     if (doc.run_id) actions.append(button('Replay', () => replay(doc.run_id)));
     actions.append(button('Run again', () => reopen(doc.fields, doc.pack.sha256)), button('Close', closeResult));
     if (doc.run_id) actions.append(button('Delete', () => remove(doc.run_id)));
-    resultBox.append(actions, node('p', (doc.run_id ? 'Replay always shows this saved result. ' : '') + 'Run again asks all the personas again with the same data. '
-      + 'Even with the same random seed, the local model can give a slightly different result.', 'lead-hint'));
+    resultBox.append(actions);
     layout(); panel.scrollTop = 0;
   }
   function workedOut(doc) {
@@ -374,7 +436,7 @@
     try {
       const body = await api('POST', '/api/packs/preview', {fields: saved});
       if (mine !== ticket) return;
-      resultBox.replaceChildren(); select.value = body.fields.pack; stateLine.textContent = ''; showMode(); openCard(body);
+      resultBox.replaceChildren(); select.value = body.fields.pack; stateLine.textContent = ''; source = ''; showMode(); openCard(body);
       if (!saved.removed && body.facts.length) say('This run was made before calculated facts existed, so the text now includes them.', 'error');
       if (version && version !== body.pack.sha256) say('This pack has changed since that run, so the result can differ.', 'error');
     } catch (error) { if (mine === ticket) say(error.message, 'error'); }
@@ -400,28 +462,39 @@
   let shownIn = null;
 
   // ---- wiring
-  select.addEventListener('change', () => { showMode(); loadSaved(); });
+  select.addEventListener('change', () => {
+    const open = reading || card.firstChild; if (open) stop();
+    if (open && select.value) say('Press Send to read it with this pack.');
+    showMode(); loadSaved();
+  });
   cancelButton.addEventListener('click', cancel);
   select.addEventListener('focus', () => { if (!packs.length) loadPacks(); });
-  $('pack-review').addEventListener('click', review);
-  $('pack-file').addEventListener('change', event => { takeFile([...event.target.files]); event.target.value = ''; });
-  // With a pack selected a dropped file is read here; otherwise the browser would leave the page to open it.
+  attachButton.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', event => { takeFile([...event.target.files]); event.target.value = ''; });
+  question.addEventListener('paste', event => {
+    if (!select.value) return;
+    const files = [...event.clipboardData?.files || []], text = event.clipboardData?.getData('text/plain') || '';
+    if (files.length && !text) { event.preventDefault(); takeFile(files); return; }
+    if (text.length < LONG_PASTE && text.split('\n').length <= LONG_LINES) return;
+    event.preventDefault(); attach(PASTED, new Blob([text]));
+  });
+  // With a pack selected a dropped file is attached; otherwise the browser would leave the page to open it.
   for (const type of ['dragover', 'drop']) window.addEventListener(type, event => {
     if (!select.value || !event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
-    if (type === 'drop' && !entry.hidden) takeFile([...event.dataTransfer.files]);
+    if (type === 'drop') takeFile([...event.dataTransfer.files]);
   });
   // Captured before the chat's own handler: with a pack selected, nothing typed here is ever sent to Chat.
   document.addEventListener('submit', event => {
     if (event.target !== composer || !select.value) return;
     event.preventDefault(); event.stopImmediatePropagation();
-    if (fields) { fields.question = question.value.trim(); const box = card.querySelector('[data-field="question"]'); box.value = fields.question; changed(); box.focus(); } else review();
+    review();
   }, true);
   window.addEventListener('maximus-mode', event => {
     // Entering or leaving Incognito starts clean: nothing pasted crosses between private and saved chats.
     const next = event?.detail?.incognito === true;
     if (next === privateNow) return;
-    privateNow = next; ticket += 1; clearTimeout(timer); fields = preview = null; card.replaceChildren(); dataInput.value = ''; select.value = '';
+    privateNow = next; ticket += 1; clear(); detach(); question.value = ''; select.value = '';
     stateLine.textContent = ''; showMode();
   });
   for (const name of ['maximus-mode', 'maximus-session']) window.addEventListener(name, () => setTimeout(sync, 0));

@@ -16,6 +16,9 @@ from pathlib import Path
 
 SOCKET_PATH = Path("/tmp/maximus.sock")
 MAX_REQUEST_BYTES = 256 * 1024
+MAX_FILE_BYTES = 5 * 1024 * 1024
+FILE_REQUEST = b'{"operation": "pack_file"'          # the one request that may carry an attached file
+MAX_FILE_REQUEST_BYTES = MAX_FILE_BYTES * 4 // 3 + MAX_REQUEST_BYTES
 IO_TIMEOUT = 15.0
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 MAX_CONNECTIONS = 16
@@ -429,16 +432,19 @@ class TextIpcServer:
         chunks: list[bytes] = []
         received = 0
         deadline = time.monotonic() + IO_TIMEOUT
-        while received < MAX_REQUEST_BYTES:
+        limit = MAX_REQUEST_BYTES
+        while received < limit:
             connection.settimeout(remaining(deadline))
-            chunk = connection.recv(min(4096, MAX_REQUEST_BYTES - received))
+            chunk = connection.recv(min(4096 if limit == MAX_REQUEST_BYTES else 262144, limit - received))
             if not chunk:
                 break
             chunks.append(chunk)
             received += len(chunk)
             if b"\n" in chunk:
                 break
-        if received >= MAX_REQUEST_BYTES:
+            if len(chunks) == 1 and chunk.startswith(FILE_REQUEST):
+                limit = MAX_FILE_REQUEST_BYTES
+        if received >= limit:
             raise ValueError("text command is too large")
         return b"".join(chunks).split(b"\n", 1)[0].decode("utf-8", errors="replace").strip()
 

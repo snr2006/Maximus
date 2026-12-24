@@ -15,11 +15,22 @@ MAX_BYTES = 64 * 1024
 MAX_ROWS = 128
 MAX_COLUMNS = 64
 NUMBER = re.compile(r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d{1,2})?')
+# 1.234 written as text is 1234 in some countries. The mark "?" keeps it from being used until the user has said which.
+DOUBTFUL = re.compile(r'(?<![\d.,])([1-9]\d{0,2}\.\d{3})(?![\d.,?]|\s?[eE][+-]?\d)')
 ROW_KEYS = ('observations', 'records', 'rows', 'data')
 
 
 class SeedError(ValueError):
     """A problem the user can fix; the message is always safe to show."""
+
+
+def plain_digits(text):
+    """Digits of other scripts (６０) as 0 to 9; every other character stays."""
+    return re.sub(r'[^\x00-\x7f]', lambda char: str(int(char[0])) if char[0].isdecimal() else char[0], text)
+
+
+def doubtful(text):
+    return DOUBTFUL.sub(r'\1?', text)
 
 
 def _text(raw):
@@ -28,12 +39,12 @@ def _text(raw):
     try:
         text = raw.decode('utf-8-sig')
     except UnicodeDecodeError:
-        raise SeedError('This is not readable UTF-8 text.') from None
+        raise SeedError('This is not readable UTF-8 text. Save it again as UTF-8 (in Excel: "CSV UTF-8"), or paste the text.') from None
     if '\x00' in text:
         raise SeedError('This looks like a binary file, not text.')
     if not text.strip():
         raise SeedError('There is nothing to read. Paste some data first.')
-    return text
+    return plain_digits(text)
 
 
 def read_text(raw):
@@ -131,7 +142,7 @@ def read_json(raw):
         return None if value is None or value == '' else str(value).strip().lower() if isinstance(value, bool) else value.strip() or None
     rows = [[cell(row.get(name)) for name in columns] for row in data]
     _limits(columns, rows)
-    return {'columns': [name.strip() for name in columns], 'rows': rows, 'units': units, 'left_out': left_out}
+    return {'columns': [name.strip() for name in columns], 'rows': rows, 'units': units, 'left_out': left_out, 'exact': True}
 
 
 READERS = {'csv': read_csv, 'json': read_json}

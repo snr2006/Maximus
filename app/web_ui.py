@@ -285,9 +285,9 @@ def chat(session_id: str, payload: ChatInput):
 
 
 def _job_exchange(payload, wait=None):
-    from utils.ipc import exchange, MAX_REQUEST_BYTES
+    from utils.ipc import exchange, FILE_REQUEST, MAX_FILE_REQUEST_BYTES, MAX_REQUEST_BYTES
     encoded = json.dumps(payload, allow_nan=False).encode() + b'\n'
-    if len(encoded) >= MAX_REQUEST_BYTES:
+    if len(encoded) >= (MAX_FILE_REQUEST_BYTES if encoded.startswith(FILE_REQUEST) else MAX_REQUEST_BYTES):
         raise HTTPException(422, 'Job payload exceeds the input budget')
     try:
         result = json.loads(exchange(encoded) if wait is None else exchange(encoded, response_timeout=wait))
@@ -459,6 +459,20 @@ class PackText(BaseModel):
     question: str = ''
 
 
+class PackFile(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    name: str = Field(min_length=1, max_length=255)
+    data: str = Field(max_length=7_000_000)           # base64; the daemon checks the real size
+
+
+class PackInput(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    pack: str = Field(min_length=1, max_length=64)
+    text: str = Field(default='', max_length=70_000)
+    file: PackFile | None = None
+    choice: str = Field(default='', max_length=200)
+
+
 class PackFields(BaseModel):
     model_config = ConfigDict(extra='forbid')
     fields: dict
@@ -472,6 +486,12 @@ def pack_list():
 @app.post('/api/packs/read')
 def pack_read(payload: PackText):
     return _job_exchange(dict(payload.model_dump(), operation='pack_read'), wait=200)   # plain text waits for the local model
+
+
+@app.post('/api/packs/input')
+def pack_input(payload: PackInput):
+    """What was typed in the search bar, and the attached file if there is one."""
+    return _job_exchange({'operation': 'pack_file', **payload.model_dump()}, wait=200)
 
 
 @app.post('/api/packs/preview')

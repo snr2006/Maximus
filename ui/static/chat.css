@@ -602,13 +602,13 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 .lead-notice { margin: 0; padding: 8px 10px; border-left: 2px solid var(--accent); background: var(--surface); color: var(--text); }
 @media (max-width: 640px) { .lead-option { grid-template-columns: minmax(0, 1fr); } }
 
-/* Search-bar packs: the Chat/pack dropdown, the data box and the review card (fields reuse the Lead Persona styles). */
+/* Search-bar packs: the Chat/pack dropdown, the attached file, and the review: one short list or one question. */
 .pack-control { display: inline-flex; align-items: center; gap: 8px; min-width: 0; margin-right: auto; }
 .pack-control select { max-width: 100%; padding: 5px 8px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface); color: var(--text); font: 11px var(--mono); cursor: pointer; }
 .pack-control select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .pack-note { color: var(--subtle); font: 10px var(--mono); }
 .pack-note:empty { display: none; }
-.pack-panel { display: grid; gap: 10px; max-height: min(520px, 52vh); margin: 0 auto 10px; padding: 12px 14px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); font-size: 12px; }
+.pack-panel { display: grid; gap: 10px; margin: 0 auto 10px; padding: 12px 14px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); font-size: 12px; }
 .pack-panel[hidden], .pack-panel [hidden] { display: none; }
 .pack-panel > * { min-width: 0; }
 /* While it is open, the panel gives up height first, so the message box and the dropdown never leave the window. */
@@ -618,10 +618,42 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 /* The monitor gives up its drawers to the panel, never its own headline. */
 main:has(.pack-panel:not([hidden])) > .replay-panel { flex-shrink: 50; min-height: 68px; }
 @media (max-width: 650px) { main:has(.pack-panel:not([hidden])) > .replay-panel { min-height: 90px; } }
-#pack-type { min-width: 190px; }
-#pack-file { font: inherit; color: var(--subtle); }
-#pack-file::file-selector-button { margin-right: 8px; padding: 4px 10px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface); color: var(--text); font: 11px var(--mono); cursor: pointer; }
-#pack-file::file-selector-button:hover { background: var(--surface-hover); }
+/* A review or a result: the start cards and the monitor make room, and the panel is the only part that scrolls. */
+.pack-open > .replay-panel, .pack-open .suggestions { display: none; }
+/* The chat waits behind a review; beside a result it stays, because the next message may already go to Chat. */
+.pack-open:has(#pack-card:not([hidden])) > #conversation, .pack-open > #conversation:has(> #welcome:not([hidden])) { display: none; }
+.pack-open > .composer-area:has(> .pack-panel:not([hidden])) { flex: 1 1 auto; justify-content: flex-end; }
+.pack-open > #conversation { flex: 0 1 17vh; min-height: 0; }
+.pack-attach { flex-shrink: 0; height: 36px; padding: 0 10px; border: 1px solid var(--line-soft); border-radius: 7px; background: var(--surface); color: var(--text); font-size: 12px; white-space: nowrap; }
+.pack-attach:hover { background: var(--surface-hover); }
+.pack-attach[hidden], .pack-chip[hidden] { display: none; }
+.pack-chip { display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; margin: 0 0 10px; padding: 4px 4px 4px 10px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 12px; }
+.pack-chip span { overflow-wrap: anywhere; }
+.pack-chip small { color: var(--subtle); white-space: nowrap; }
+.pack-chip button { width: 26px; height: 26px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 16px; }
+.pack-chip button:hover { background: var(--surface-hover); }
+.pack-top { display: grid; gap: 12px; }
+.pack-card h3 { margin: 0; color: var(--text); font-size: 17px; font-weight: 600; }
+.pack-card h3:focus { outline: none; }
+.pack-list { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 14px; }
+.pack-list strong, .pack-fact strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.pack-fact { margin: 0; color: var(--text); font-size: 14px; }
+.pack-hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.pack-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.pack-choices button, .pack-answer button, .pack-foot button { min-height: 36px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; text-align: left; overflow-wrap: anywhere; }
+.pack-choices button:enabled:hover, .pack-answer button:enabled:hover, .pack-foot button:enabled:hover { background: var(--surface-hover); border-color: var(--accent); }
+.pack-choices button:disabled { opacity: .5; }
+#pack-start { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+#pack-start:enabled:hover { background: var(--accent-hover); }
+.pack-answer { display: flex; gap: 8px; }
+.pack-answer input { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--input); color: var(--text); font: inherit; font-size: 14px; }
+.pack-foot button { border-color: transparent; background: none; color: var(--muted); padding-left: 0; }
+.pack-choices button:focus-visible, .pack-answer :focus-visible, .pack-foot button:focus-visible, .pack-chip button:focus-visible, .pack-attach:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pack-details { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.pack-row label:has([data-field$="timestamp"]) { grid-column: span 2; }
+.pack-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px 10px; align-items: end; }
+.lead-controls .pack-use { display: flex; align-items: center; gap: 6px; padding-bottom: 6px; }
+@media (max-width: 650px) { .pack-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lead-controls .pack-use { grid-column: 1 / -1; padding-bottom: 0; } }
 .pack-facts { gap: 8px; }
 .pack-facts .lead-actions { justify-content: space-between; flex-wrap: nowrap; align-items: flex-start; }
 .pack-facts button { flex-shrink: 0; }
@@ -644,7 +676,6 @@ main:has(.pack-panel:not([hidden])) > .replay-panel { flex-shrink: 50; min-heigh
 .pack-tally { margin: 0; font: 11px var(--mono); }
 .pack-quotes { gap: 10px; padding: 8px 0 0 12px; }
 .pack-quotes summary { padding: 2px 0; }
-.pack-quotes .pack-scroll { max-height: 300px; }
 .pack-quotes .lead-reasons { gap: 12px; padding-top: 8px; line-height: 1.45; }
 .pack-quotes li { gap: 3px; }
 #pack-progress { color: var(--text); font: 11px var(--mono); font-variant-numeric: tabular-nums; }
@@ -652,17 +683,11 @@ main:has(.pack-panel:not([hidden])) > .replay-panel { flex-shrink: 50; min-heigh
 #pack-state { margin: 0; color: var(--subtle); font: 11px var(--mono); overflow-wrap: anywhere; }
 #pack-state:empty { display: none; }
 #pack-state[data-kind="error"] { padding: 6px 8px; border-left: 2px dashed var(--danger-text); color: var(--text); }
-#pack-data { font: 11px var(--mono); }
 .pack-card { display: grid; gap: 12px; }
 .pack-card > * { min-width: 0; }
 .pack-card output { padding: 5px 0; color: var(--text); font: 11px var(--mono); }
 .pack-card summary { cursor: pointer; color: var(--muted); font: 600 10px var(--mono); }
-.pack-card summary:focus-visible, .pack-card input:focus-visible, #pack-data:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pack-card summary:focus-visible, .pack-card input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .pack-card input[aria-invalid="true"], .pack-card textarea[aria-invalid="true"] { border: 1px dashed var(--danger-text); }
 .pack-card input[type="checkbox"] { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); vertical-align: middle; }
-.pack-scroll { overflow: auto; max-height: 220px; }
-.pack-table th, .pack-table td { min-width: 96px; text-align: left; white-space: nowrap; }
-.pack-table th:first-child, .pack-table td:first-child { min-width: 0; }
-.pack-table th input[type="checkbox"] { margin-right: 6px; }
-.pack-table th input[type="text"] { width: calc(100% - 24px); }
-.pack-text { max-height: 220px; margin: 0; padding: 8px 10px; overflow: auto; border-left: 2px solid var(--accent); background: var(--surface); color: var(--text); font: 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pack-text { margin: 0; padding: 8px 10px; border-left: 2px solid var(--accent); background: var(--surface); color: var(--text); font: 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
