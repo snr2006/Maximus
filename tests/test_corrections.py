@@ -64,6 +64,8 @@ class ChangeTests(Typed):
                 ('Stock: 30\nDelay: 4', {'current_delay': '4', 'stock_on_hand': '30'}), ('stock 65, not 60, and delay 12, not 10', {'current_delay': '12', 'stock_on_hand': '65'}),
                 ('our supplier takes 15 days and is 12 days late', {'normal_lead_time': '15', 'current_delay': '12'}), ('the backup takes 6 days', {'backup_lead_time': '6'}),
                 ('the backup costs 20% more', {'backup_extra_cost': '20'}), ('make it 20%', {'backup_extra_cost': '20'}), ('we sell 1,500 units a day', {'daily_sales': '1500'}),
+                ('10 should be 12 and 14 should be 16', {'current_delay': '12', 'normal_lead_time': '16'}), ('stock is 25 days and delay should be 12 days', {'stock_on_hand': '25', 'current_delay': '12'}),
+                ('stock 25 and 10 should be 12', {'stock_on_hand': '25', 'current_delay': '12'}), ('the delay is too long, make it 8', {'current_delay': '8'}),
                 ('increase the stock to 65 days', {'stock_on_hand': '65'}), ('65 days of stock', {'stock_on_hand': '65'})):
             with self.subTest(text=text):
                 answer = self.say(text)
@@ -98,6 +100,8 @@ class ChangeTests(Typed):
         two = self.say('the first price is 101 and the last price is 98', self.prices)
         self.assertEqual([edit['field'] for edit in two['edits']], ['rows.0.values.0', 'rows.2.values.0'])
         self.assertEqual(self.say('leave out row 1', self.prices)['edits'], [{'field': 'rows.0.use', 'value': False}])
+        self.assertEqual([edit['field'] for edit in self.say('remove row 1 and the volume', self.prices)['edits']], ['rows.0.use', 'metrics.1.use'])
+        self.assertEqual([edit['field'] for edit in self.say('97 should be 98 and 100 should be 101', self.prices)['edits']], ['rows.2.values.0', 'rows.0.values.0'])
         self.assertIn('No row is from 9 March', self.say('price on 9 March is 5', self.prices)['text'])
         self.assertEqual(self.say('the last price is €98', self.prices)['options'][-1]['label'], '98 USD', 'one row cannot have a unit of its own')
 
@@ -134,6 +138,38 @@ class UnclearTests(Typed):
         self.assertEqual(len(self.say('price is 98', self.prices)['options']), 3)
         self.assertEqual([item['label'] for item in self.say('make it 12 days', self.defense)['options']], ['Supplies (now 10 days)', 'Disruption (now 30 days)'])
 
+    def test_only_a_sentence_that_is_understood_whole_changes_anything_at_once(self):
+        for text in ('delay and stock are 12', 'delay increased 3 days', 'delay +3', 'delay is 2 days too long', 'take 5 days off the delay', 'stock went down 5 days', 'we used 5 days of stock',
+                     'sales up 50', 'delay slipped 3 days', 'sales are 1400 per week', 'weekly sales are 1400', 'sales are 6000 units per month', 'delay 1e3', 'second supplier takes 7 days', 'supplier B takes 7 days',
+                     'air freight takes 7 days', 'lead time from the second supplier is 7', 'the backup is faster than the 14 days, it takes 4', 'we have 4200 units', 'leave the delay as it is', 'leave the delay',
+                     "don't change the delay", 'stock should not be in units', 'undo and set the delay to 13', 'the statement looks good', 'change the statement to the opposite', 'statement ok delay 12',
+                     'the statement should not be switch, it should be stay with the current supplier', 'the delay is 12 days, not 11', 'the delay is ~12', 'the delay may be 12 days', 'leave out the delay because it is unknown',
+                     'the delay is 48 hours', 'last month the stock was at 12 days', 'unless the delay is 12 days', 'their delay is 12 days, ours differs', 'nobody said the delay is 12'):
+            with self.subTest(text=text):
+                answer = self.say(text)
+                self.assertIn(answer['kind'], ('ask', 'answer'), answer)
+                for option in answer.get('options', ()):
+                    self.values(option)
+        for text in ('the last price is up 3', 'the price before 3 March is 104', 'the last two prices are 98', 'first, the price is 98', 'leave out the price on 2 March', 'highest price is 110, not 103'):
+            with self.subTest(text=text):
+                self.assertIn(self.say(text, self.prices)['kind'], ('ask', 'answer'))
+        self.assertEqual([item['label'] for item in self.say('second supplier takes 7 days')['options']], ['Normal delivery time (now 14 days)', 'Backup delivery time (now 5 days)'])
+        self.assertEqual([item['label'] for item in self.say('sales are 1400 per week')['options']], ['200 units a day (1400 ÷ 7)', '1400 units a day'])
+        self.assertEqual([item['label'] for item in self.say('the delay is 12 days, not 11')['options']], ['Delay: 10 days → 12 days'])
+
+    def test_the_two_orders_in_one_sentence_are_both_followed(self):
+        answer = self.say('ignore the delay and set stock to 25')
+        self.assertEqual([change['new'] for change in answer['changes']], ['left out', '25 days'])
+
+    def test_empty_values_and_rows_do_not_break_it(self):
+        empty = json.loads(json.dumps(self.supply))
+        empty['rows'][0]['values'][3] = ''
+        self.assertEqual(self.say('delay is 2 days longer', empty)['kind'], 'ask')
+        self.assertEqual(self.say('the delay is 12 days', empty)['kind'], 'change')
+        empty['rows'][0]['use'] = False
+        for text in ('the delay', 'no delay', 'leave out the delay', 'delay in weeks', 'delay 12'):
+            self.assertIn('No row is used now', self.say(text, empty)['text'])
+
     def test_a_clear_correction_waits_for_the_unclear_one_beside_it(self):
         answer = self.say('The delay is 12 days. Make it 13.')
         self.assertEqual(answer['kind'], 'ask')
@@ -154,7 +190,9 @@ class QuestionTests(Typed):
         for text, wanted in (('why 24 days?', 'normal lead time 14 + delay 10 = 24'), ('what is the delay?', 'Delay is 10 days in your data.'), ('Is the delay 12?', 'Delay is 10 days.'),
                              ('how long will this take?', 'about 30 minutes'), ('can I trust this?', 'Do not rely on votes'), ('What was left out?', 'Nothing was left out'),
                              ('why 24 days? it should be 12 days late', 'I only answered the question'), ('The current wait is 26 days, not 24', 'correct the figure it comes from'),
-                             ('hello', 'Type what is wrong'), ('delay is 10', 'already 10 days')):
+                             ('tell me why delivery takes 24 days', 'normal lead time 14 + delay 10 = 24'), ('hey maximus, why is delivery 24 days', '14 + delay 10'), ('quick question, is the delay 12 days', 'Delay is 10 days'),
+                             ('the delay is 12 days, is that right', 'Delay is 10 days'), ('explain the 12 days delay', 'Delay is 10 days'), ('Delivery arrives with 36 days of stock left', 'It is calculated'),
+                             ('9' * 1000, 'too long'), ('hello', 'Type what is wrong'), ('delay is 10', 'already 10 days')):
             with self.subTest(text=text):
                 answer = self.say(text)
                 self.assertEqual(set(answer), {'kind', 'text'})

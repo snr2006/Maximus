@@ -133,7 +133,7 @@
     listed = direct = asking = false; marks = new Map(); steps = []; showMode();
     clearTimeout(timer); fields = preview = null; top.replaceChildren(); details.replaceChildren(); details.hidden = true; card.replaceChildren(); layout();
   }
-  function closeCard() { ticket += 1; clear(); say(''); question.focus(); }
+  function closeCard() { ticket += 1; if (listed) question.value = ''; clear(); say(''); question.focus(); }
   function openCard(body, keepOpen) {
     fields = body.fields; preview = null; details.replaceChildren(); buildCard(); details.hidden = !keepOpen;
     card.replaceChildren(top, details); showPreview(body); layout(); panel.scrollTop = 0; heading()?.focus();
@@ -169,9 +169,12 @@
     for (const {key, label, old, new: now} of said?.changes || []) {
       const first = crossed.has(key) ? crossed.get(key).old : old;          // several corrections still show what was read first
       if (first === now) crossed.delete(key); else crossed.set(key, {label, old: first, now});
+      if (key.startsWith('use ')) for (const other of [...crossed.keys()]) if (other.replace(/^\d+:/, '') === key.slice(4)) crossed.delete(other);     // a figure that is left out has no other line
     }
     if (listed) steps.push({fields: structuredClone(fields), marks});
-    if (!await load(next, crossed, said) && listed) steps.pop();
+    const loaded = await load(next, crossed, said);
+    if (!loaded && listed) steps.pop();
+    return loaded;
   }
   async function load(next, crossed, said) {
     const before = preview;                                        // a refused answer leaves everything as it was
@@ -197,9 +200,10 @@
     try {
       const body = await api('POST', '/api/packs/correct', {fields, text});
       if (at !== ticket) { if (listed) say('The list changed while this was read. Send it again.', 'error'); return; }
-      if (question.value.trim() === text) write('');
-      if (body.kind === 'answer') return say(body.text, 'answer');
-      if (body.kind === 'change') return await apply(body.edits, body);
+      const done = () => { if (question.value.trim() === text) write(''); };
+      if (body.kind === 'answer') { done(); return say(body.text, 'answer'); }
+      if (body.kind === 'change') { if (await apply(body.edits, body)) done(); return; }          // refused: the words stay in the bar
+      done();
       if (body.kind === 'undo') {
         const last = steps.pop();
         if (!last) return say('There is nothing to undo.', 'answer');
@@ -354,6 +358,7 @@
   }
   async function start() {
     if (!preview || starting || job) return;
+    if (asking) return say('Your correction is still being read. Press “Yes, run it” again.', 'error');
     const approved = preview, sent = fields, file = attached;
     starting = runBox.dataset.starting = true; ready();       // the chat script warns before this chat is left
     try {

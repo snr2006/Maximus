@@ -221,6 +221,12 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     assert.deepEqual([await crossedOut(), await page.locator('#chat-input').inputValue()], [['10 days'], '']);
     assert.equal(await page.evaluate(() => document.activeElement.id), 'chat-input', 'ready for the next correction');
     await stateSays(page, 'Delay: 10 days → 12 days\\. Type “undo” to take it back');
+    // The service refuses the changed list: nothing changes, the reason is shown and the words stay in the bar.
+    const steady = await text(page, '.pack-list');
+    await page.route('**/api/packs/preview', route => route.fulfill({status: 400, contentType: 'application/json', body: '{"error":"The list was refused."}'}), {times: 1});
+    await send(page, 'the delay is 11');
+    await stateSays(page, 'could not complete that');
+    assert.deepEqual([await text(page, '.pack-list'), await page.locator('#chat-input').inputValue(), await page.locator('#pack-start').isEnabled()], [steady, 'the delay is 11', true]);
     await send(page, 'stock 65 and sales 250');
     await listSays('Stock: was 60 days, now 65 days.*Sales: was 200 units a day, now 250 units a day');
     assert.deepEqual(await crossedOut(), ['60 days', '200 units a day', '10 days'], 'earlier corrections stay visible');
