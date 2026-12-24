@@ -638,6 +638,7 @@ main:has(.pack-panel:not([hidden])) > .replay-panel { flex-shrink: 50; min-heigh
 .pack-list { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: 14px; }
 .pack-list strong, .pack-fact strong { color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
 .pack-fact { margin: 0; color: var(--text); font-size: 14px; }
+.pack-top del { color: var(--subtle); overflow-wrap: anywhere; }
 .pack-hint { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .pack-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 .pack-choices button, .pack-answer button, .pack-foot button { min-height: 36px; padding: 7px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; text-align: left; overflow-wrap: anywhere; }
@@ -682,6 +683,7 @@ main:has(.pack-panel:not([hidden])) > .replay-panel { flex-shrink: 50; min-heigh
 #pack-saved-list { margin-top: 8px; }
 #pack-state { margin: 0; color: var(--subtle); font: 11px var(--mono); overflow-wrap: anywhere; }
 #pack-state:empty { display: none; }
+#pack-state[data-kind="answer"] { color: var(--text); font-family: inherit; font-size: 13px; line-height: 1.5; }
 #pack-state[data-kind="error"] { padding: 6px 8px; border-left: 2px dashed var(--danger-text); color: var(--text); }
 .pack-card { display: grid; gap: 12px; }
 .pack-card > * { min-width: 0; }

@@ -60,7 +60,7 @@ def summary(result):
     data = result['data']
     rows, metrics = data['rows'], data['metrics']
     if len(rows) == 1:
-        # ``field`` says what "Change something" edits; it is known only when one row was in use from the start.
+        # ``field`` is where the figure is kept; it is known only when one row was in use from the start.
         used = [at for at, row in enumerate(result['fields']['rows']) if row['use']]
         places = [f'rows.{used[0]}.values.{at}' if len(used) == 1 else '' for at, metric in enumerate(result['fields']['metrics']) if metric['use']]
         return [{'label': label(metric['name']), 'value': phrase(value, metric['unit']), 'field': field} for metric, value, field in zip(metrics, rows[0]['values'], places)]
