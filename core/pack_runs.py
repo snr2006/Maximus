@@ -73,12 +73,11 @@ def chat_summary(doc):
     head = ['timestamp'] * dated + [f'{metric["name"]} ({metric["unit"]})' for metric in metrics]
     statement = doc['fields']['statement'].replace('“', '"').replace('”', '"')          # it cannot close its own quotes
     warning = WARNINGS.get(doc['pack']['id'], 'This pack was not checked for accuracy.')
-    if not warning.startswith('Experimental'):
-        warning = f'These votes are experimental. {warning}'
+    warning = f'These votes are experimental. {warning}'
     lines = [f'**Pack run: {doc["pack"]["name"]}** (simulated votes from {doc["personas"]} personas)', '',
              f'{pack_ledger.STATEMENT}“{statement}”', '', f'Accuracy warning: {warning}', '']
     if doc.get('facts'):
-        lines += ['Calculated facts (worked out in code, so they are correct. Use these numbers; do not redo the maths, '
+        lines += ['Calculated facts (worked out in code: the arithmetic is right if the data used below is right. Use these numbers; do not redo the maths, '
                   'and do not take a persona vote as proof of anything):', '']
         lines += [f'- {fact["text"]} Working: {fact["formula"]}.' + (f' Assumes {fact["assumption"]}.' if fact['assumption'] else '')
                   for fact in doc['facts']]

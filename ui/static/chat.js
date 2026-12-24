@@ -14,7 +14,7 @@ async function api(path, options = {}) {
     let detail = 'Maximus could not complete the request.';
     if (response.status === 403) detail = 'The service restarted. Refresh this page to reconnect.';
     else { try { const data = await response.json(); if (typeof data.detail === 'string') detail = data.detail; } catch (_) {} }
-    throw new Error(detail);
+    throw Object.assign(new Error(detail), {status: response.status});
   }
   return response.status === 204 ? null : response.json();
 }
@@ -46,7 +46,12 @@ function drawSessions() {
       if (!confirm(`Delete “${session.title}” and its messages? Its saved pack results are deleted too.${warning}`)) return;
       const version = viewVersion;
       try {
-        await api(`/api/sessions/${encodeURIComponent(session.session_id)}`, {method: 'DELETE'});
+        const path = `/api/sessions/${encodeURIComponent(session.session_id)}`;
+        try { await api(path, {method: 'DELETE'}); }
+        catch (error) {        // 409: the results file is unreadable, so nothing in it can be saved or shown any more
+          if (error.status !== 409 || !confirm('The file of saved pack results is damaged and cannot be read. Delete that file, which holds the saved pack results of every chat, and then delete this chat? Messages in other chats stay.')) throw error;
+          await api(path + '?reset_results=true', {method: 'DELETE'});
+        }
         if (activeId === session.session_id) activeId = null;
         sessions = sessions.filter(item => item.session_id !== session.session_id);
         if (version !== viewVersion || incognito) { drawSessions(); return; }
@@ -162,6 +167,8 @@ el('composer').onsubmit = async event => {
     submittedId = incognito ? privateId : activeId;
     const payload = {session_id: submittedId, command, incognito, background_prediction: el('background-swarm').checked};
     if (incognito) payload.history = privateContext();
+    // The service forgets private chats when it restarts, so the page says that this one was given a vote result.
+    if (incognito && privateMessages.some(message => message.vote)) payload.vote_held = true;
     const userMessage = {role: 'user', content: command};
     el('welcome').hidden = true; appendMessage(userMessage);
     if (incognito) privateMessages.push(userMessage);

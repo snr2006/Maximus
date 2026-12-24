@@ -277,6 +277,14 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.waitForFunction(() => /Incognito: this result is not saved/.test(document.getElementById('pack-result').textContent));
     await page.getByText('Pack run: Fixture pack').waitFor();
     assert.equal(await page.getByRole('button', {name: 'Replay'}).count(), 0);
+    // Every later message in that private chat says it holds a vote, because a restarted service has forgotten it.
+    for (const said of ['Explain this', 'And then?']) {
+      await page.fill('#chat-input', said);
+      await page.press('#chat-input', 'Enter');
+      await page.getByText('Fixture reply: ' + said, {exact: true}).waitFor();
+      assert.equal(JSON.parse(chats().at(-1).body).vote_held, true);
+    }
+    const asksBefore = chats().length;
     await setPrivate(false);
     await page.waitForFunction(() => document.getElementById('pack-panel').hidden);
 
@@ -289,7 +297,7 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.locator('[data-field="metrics.0.unit"]').fill('USD');
     await page.getByText('the rows are about different things', {exact: false}).waitFor();
     await page.locator('#pack-card select').first().selectOption('supply_chain');
-    await page.waitForFunction(() => /Experimental\. Votes can be wrong, so check the calculated facts first\./.test(document.getElementById('pack-check').textContent));
+    await page.waitForFunction(() => /Low accuracy in one full run \(57%\)\. Do not rely on votes\./.test(document.getElementById('pack-check').textContent));
     await page.getByRole('button', {name: 'Back', exact: true}).click();
 
     // Plain text: one reading however often Review is pressed, and the calculator runs on what was read.
@@ -305,7 +313,7 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.waitForFunction(() => document.querySelector('.pack-text')?.textContent.includes('600 units of demand cannot be met'));
     assert.equal(readings(), earlier + 1, 'one reading, however often Review is pressed');
     assert.equal(await page.locator('#pack-review').isDisabled(), false);
-    assert.equal(chats().length, 2, 'plain text never goes to Chat');
+    assert.equal(chats().length, asksBefore, 'plain text never goes to Chat');
     await page.getByRole('button', {name: 'Back', exact: true}).click();
 
     // Delete asks first, and removes only that saved result.
@@ -333,6 +341,21 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.locator('.session-delete').first().click();
     await page.waitForFunction(wanted => document.getElementById('error').textContent === wanted, kept);
     assert.match(asks, /Its saved pack results are deleted too\./);
+    await page.unroute('**/api/sessions/*');
+    // A damaged results file: a second question offers to reset it; saying no deletes nothing.
+    const wanted = [], questions = [];
+    await page.route('**/api/sessions/*', route => { if (route.request().method() !== 'DELETE') return route.continue();
+      wanted.push(new URL(route.request().url()).search); return route.fulfill({status: 409, json: {detail: 'The chat was not deleted: the file of saved pack results is damaged.'}}); });
+    const answer = dialog => { questions.push(dialog.message()); questions.length === 2 ? dialog.dismiss() : dialog.accept(); };
+    page.on('dialog', answer);
+    await page.locator('.session-delete').first().click();
+    await page.waitForFunction(() => /is damaged/.test(document.getElementById('error').textContent));
+    assert.match(questions[1], /saved pack results of every chat/);
+    assert.deepEqual(wanted, ['']);
+    await page.locator('.session-delete').first().click();        // question 3 deletes the chat, question 4 agrees to the reset
+    for (let tries = 0; wanted.length < 3 && tries < 200; tries += 1) await page.waitForTimeout(25);
+    assert.deepEqual(wanted, ['', '', '?reset_results=true']);
+    page.off('dialog', answer);
     await page.unroute('**/api/sessions/*');
 
     const phone = await open({width: 390, height: 844});

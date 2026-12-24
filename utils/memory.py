@@ -102,7 +102,7 @@ def prune_old_sessions() -> int:
     if days == 0:
         return 0
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
-    with db.write_connection() as conn:
+    with db.write_connection(pack_ledger.attachable()) as conn:
         # Normalize both legacy SQLite timestamps and timezone-aware ISO timestamps.
         # Foreign keys are enabled by _connect(), so messages cascade atomically.
         messages = conn.execute(
@@ -115,7 +115,7 @@ def prune_old_sessions() -> int:
             "DELETE FROM sessions WHERE julianday(updated_at) < julianday(?)", (cutoff,)
         ).rowcount
         for session_id in expired:
-            pack_ledger.forget(session_id)          # a failure rolls the chats back, to be tried again
+            pack_ledger.forget(session_id, conn)    # same transaction: a failure keeps every chat and every result
     if removed:
         LOG.info("Session retention removed %d saved chat(s) with %d message(s), idle for more than %d days.",
                  removed, messages, days)
@@ -233,11 +233,11 @@ def add_message(session_id: str, role: str, content: str, modality: str = "text"
 def delete_session(session_id: str) -> bool:
     if is_incognito_session(session_id):
         return False
-    with db.write_connection() as conn:
+    with db.write_connection(pack_ledger.attachable()) as conn:
         messages = conn.execute("SELECT COUNT(*) FROM messages WHERE session_id=?", (session_id,)).fetchone()[0]
         removed = conn.execute("DELETE FROM sessions WHERE session_id=?", (session_id,)).rowcount > 0
         if removed:
-            pack_ledger.forget(session_id)          # inside the transaction: if it fails, the chat is kept
+            pack_ledger.forget(session_id, conn)    # same transaction: both are deleted, or both are kept
     if removed:
         LOG.info("A saved chat with %d message(s) was deleted on request.", messages)
     return removed

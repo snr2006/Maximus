@@ -24,13 +24,16 @@ UNIT = re.compile(r'[^\W_][\w%°/.^ -]{0,15}|[%°$€£¥₹][\w%°/.^ -]{0,15}'
 TIME_COLUMNS = ('timestamp', 'observed_at', 'datetime', 'time', 'date')
 ANSWER_COLUMNS = ('actual', 'outcome', 'target', 'outcome_timestamp')
 PRIVATE_COLUMNS = ('private', 'personal', 'scope')
-NAME_COLUMNS = ('symbol', 'ticker', 'asset', 'instrument', 'security', 'product', 'item', 'sku', 'name', 'product_id', 'product_name', 'product_code', 'item_id', 'item_name', 'sku_id', 'code', 'company')
+NAME_COLUMNS = ('symbol', 'ticker', 'asset', 'instrument', 'security', 'product', 'item', 'sku', 'name', 'code', 'company', 'store', 'shop',
+                'branch', 'warehouse', 'depot', 'site', 'plant', 'supplier', 'vendor', 'customer', 'brand', 'model', 'category', 'region',
+                'location', 'city', 'country', 'market', 'exchange', 'isin', 'metric')
+UNIT_COLUMNS = ('currency', 'unit', 'units', 'uom', 'ccy')
 KINDS = (*READERS, 'text')
 MODEL_ROOM = 3000            # bytes of pasted text the local model reads; the rest is listed as not read
-# Below 80% correct in the eight-persona check (docs/persona-vote-findings.md). Remove a pack once it passes.
+# Measured in docs/persona-vote-findings.md: Finance and Defense with eight personas, Supply chain with all 256.
 WARNINGS = {'finance': 'Low accuracy in a small test (59%). Do not rely on votes.',
             'defense': 'Low accuracy in a small test (69%). Do not rely on votes.',
-            'supply_chain': 'Experimental. Votes can be wrong, so check the calculated facts first.'}
+            'supply_chain': 'Low accuracy in one full run (57%). Do not rely on votes. Check the calculated facts first.'}
 
 
 def find_pack(pack_id):
@@ -70,6 +73,14 @@ def _from_text(text, pack_id, question):
             'rows': [{'timestamp': '', 'available_at': '', 'values': values, 'use': True}]}
 
 
+def _is(name, known, cells):
+    """Whether a column holds one of the known kinds: "store", "Store ID" and "storeName" do. A column that is not numbers
+    may also say more ("home_store"); a numeric one may not, because "sales_per_store" is a figure."""
+    words = re.sub(r'(?<=[a-z])(?=[A-Z])', '_', name).casefold()
+    words = re.sub(r'_(?:id|name|code|number|no)$', '', re.sub(r'[^a-z0-9]+', '_', words).strip('_'))
+    return words in known or words.rpartition('_')[2] in known and not any(cell and NUMBER.fullmatch(cell) for cell in cells)
+
+
 def _table(table):
     """Sort a reader's columns into timestamps, numeric metrics, and columns that are left out with a reason."""
     columns, rows, left_out = table['columns'], table['rows'], list(table['left_out'])
@@ -83,6 +94,7 @@ def _table(table):
         if index in (time_at, ready_at):
             continue
         label = f'Column "{name[:40]}"'
+        kinds = {cell.casefold() for cell in cells if cell}
         if names[index] in ANSWER_COLUMNS:
             left_out.append({'item': label, 'reason': 'it holds the answer, so personas must not see it'})
         elif names[index] in PRIVATE_COLUMNS:
@@ -90,7 +102,10 @@ def _table(table):
             left_out.append({'item': label, 'reason': 'it only marks which rows are private'})
         elif names[index] in TIME_COLUMNS:
             left_out.append({'item': label, 'reason': f'dates are read from "{columns[time_at]}"'})
-        elif names[index] in NAME_COLUMNS and len({cell.casefold() for cell in cells if cell}) > 1:
+        elif _is(name, UNIT_COLUMNS, cells) and not any(cell and NUMBER.fullmatch(cell) for cell in cells) and len(kinds) > 1:
+            raise SeedError(f'The rows use different units or currencies ({", ".join(sorted(kinds)[:4])[:80]} in "{name[:40]}"), so one unit cannot '
+                            'be right for all of them. Paste only the rows that share one.')
+        elif _is(name, NAME_COLUMNS, cells) and len(kinds) > 1:
             left_out.append({'item': label, 'reason': MIXED})
         elif not any(cells):
             left_out.append({'item': label, 'reason': 'it is empty'})

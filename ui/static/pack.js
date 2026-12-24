@@ -284,7 +284,7 @@
     job = null; dataInput.value = ''; select.value = ''; stateLine.textContent = ''; showMode(); showResult(body.result, false);
     if (!body.result.chat) return;
     if (item.private) {
-      const message = {role: 'assistant', content: body.result.chat, rendered_content: body.rendered_chat};
+      const message = {role: 'assistant', content: body.result.chat, rendered_content: body.rendered_chat, vote: true};
       privateMessages.push(message); appendMessage(message); $('welcome').hidden = true;
     } else if (!busy) await selectSession(activeId, true).catch(showError);
   }

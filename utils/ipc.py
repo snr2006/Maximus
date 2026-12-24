@@ -392,6 +392,9 @@ class TextIpcServer:
                         raise RuntimeError("Daemon does not support chat sessions; restart it.")
                     if not incognito and "history" in payload:
                         raise ValueError("Temporary history requires incognito=true.")
+                    if incognito and payload.get("vote_held") is True:
+                        from utils import pack_ledger
+                        pack_ledger.told.add(session_id)       # known to the page, forgotten by a restarted service
                     from utils.dispatch_gate import DISPATCH_OWNER
                     from core.pipeline import STOPPING
                     owner = DISPATCH_OWNER.set(session_id)
@@ -530,7 +533,7 @@ def send_session_command(command: str, session_id: str, path: Path = SOCKET_PATH
         payload["history"] = history or []
     elif history is not None:
         raise ValueError("Temporary history requires incognito=true.")
-    allowed = {'structured_data', 'source_path', 'provider', 'as_of', 'execution_mode'}
+    allowed = {'structured_data', 'source_path', 'provider', 'as_of', 'execution_mode', 'vote_held'}
     if set(data_options) - allowed:
         raise ValueError('Unknown data envelope option')
     payload.update(data_options)

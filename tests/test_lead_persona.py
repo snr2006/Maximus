@@ -470,10 +470,10 @@ class Boundary(LeadIsolated):
         path = self.root / f'd{self.installs}.sock'
         memory = self.memory if hasattr(self, 'memory') else None
 
-        def chat(text, session_id, **_):
-            # Ordinary chat through the same daemon socket: a saved user message and a fixture reply.
-            memory.add_message(session_id, 'user', text, 'text')
-            memory.add_message(session_id, 'assistant', 'Fixture reply: ' + text, 'text')
+        def chat(text, session_id, incognito=False, **_):
+            # Ordinary chat through the same daemon socket: a saved user message and a fixture reply (Incognito saves none).
+            memory.add_message(session_id, 'user', text, 'text', incognito=incognito)
+            memory.add_message(session_id, 'assistant', 'Fixture reply: ' + text, 'text', incognito=incognito)
             return 'Fixture reply: ' + text
         server = self.ipc.TextIpcServer(lambda _: 'ready', path, session_handler=chat)
         server.start()

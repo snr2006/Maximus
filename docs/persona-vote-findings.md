@@ -75,9 +75,11 @@ The personas lean heavily to "oppose", so the false statements score well and th
 and "Supplies will run out before the disruption ends" with 10 days of supply against 30 days, although the calculated
 fact said "Supply runs out 20 days before the disruption ends." No fix was tried. The review card now says
 "Low accuracy in a small test (59%). Do not rely on votes." for Finance, the same with 69% for Defense, and
-"Experimental. Votes can be wrong, so check the calculated facts first." for Supply chain. The result card puts the
+"Low accuracy in one full run (57%). Do not rely on votes. Check the calculated facts first." for Supply chain (145 of
+256 in the full run above). The result card puts the
 calculated facts above the votes, and the summary sent to Chat includes them, the statement that was voted on and the accuracy warning. The statement is
-data: in a chat that holds a result, a question gets no tools and a request for an action gets no chat history.
+data: in a chat that holds a result, a question gets no tools and a request for an action gets no chat history. For an
+Incognito chat the page tells the service so with every message, because a restarted service has forgotten it.
 
 ## Remaining limits
 
@@ -90,4 +92,6 @@ data: in a chat that holds a result, a question gets no tools and a request for 
 - The tests are small: 8 personas, made-up scenarios, one model, one person judging the reasons.
 - The sentences are read by the same model that was used to choose them. A different model may need different wording.
 - "Daily sales are 200 units." does not say "per day". It is kept because it is the wording that was tested.
+- Limits and estimates ("less than 21 days", "about 5"), split numbers ("1 234") and a backup that is cheaper, or whose
+  direction is unclear, are left blank and asked about. This is a list of known wordings, not an understanding of the text.
 - Plain text relies on the model finding the figures. A missed number is listed on the card, but the card must be read.

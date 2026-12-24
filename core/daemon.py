@@ -23,6 +23,11 @@ def start_session_retention(response_lock) -> threading.Thread:
             with response_lock:
                 prune_old_sessions()
         except (sqlite3.Error, OSError, ValueError, OverflowError):
+            from utils import pack_ledger
+            if pack_ledger.damaged():
+                logging.getLogger(__name__).warning(
+                    "Session retention skipped: the file of saved pack results is damaged. Delete any chat to be offered a reset.")
+                return
             # No chat contents, titles, facts or raw database errors in daemon logs.
             logging.getLogger(__name__).warning(
                 "Session retention skipped; check database access and SESSION_RETENTION_DAYS."

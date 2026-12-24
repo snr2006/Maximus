@@ -170,6 +170,23 @@ PLATFORM_LABELS = {"youtube": "YouTube", "youtube music": "YouTube Music",
 ACTION_REQUEST = re.compile(
     r"^\s*(?:(?:maximus|hey|hi)[,\s]+)?(?:(?:can|could|would|will) you\s+)?"
     r"(?:please\s+)?(?:open|launch|visit|browse|go to|play|start playing|listen to|watch|search|google|look up)\b", re.I)
+# In a chat that holds a vote, these direct requests also get tools (and no chat history); everything else gets neither.
+DIRECT_ACTION = re.compile(
+    r"(?:close|quit|exit|hide|minimi[sz]e|maximi[sz]e|pause|resume|mute|unmute|stop|(?:skip|next|previous)(?: (?:the |this )?(?:song|track|video))?$|install|uninstall|(?:update|upgrade) (?!me\b|us\b|the (?:result|table|vote))|"
+    r"enable|disable|toggle|restart|reboot|shut ?down|log ?out|lock|sleep|suspend|remember|forget|"
+    r"turn (?:on|off|up|down|the|my|it)|switch (?:on|off|to (?:dark|light))|set (?:the |my )?(?:volume|brightness|dark|light|appearance)|"
+    r"(?:raise|lower|increase|decrease|change) (?:the |my )?(?:volume|brightness|appearance)|(?:put|send) (?:my |the |this )?(?:mac|computer|system)|"
+    r"(?:run|execute) (?:the |this |a )?(?:shell |terminal )?(?:command|script)|(?:run|execute) .+ in (?:the |my )?(?:terminal|shell)|"
+    r"(?:check|show|get) (?:the |my )?(?:system|mac|battery|disk|memory) (?:status|usage|level|space)|"
+    r"(?:list|show|what are) (?:all )?(?:my |the )?(?:saved |personal )?(?:facts|memories)|what do you (?:remember|know) about me)\b", re.I)
+NO_TOOLS_CLAIM = re.compile(
+    r"\bI(?:'ve| have| just| already| successfully| will|'ll| am|'m)*\s+(?:now\s+)?"
+    r"(?:clos(?:ed|ing)|quit|paus(?:ed|ing)|resum(?:ed|ing)|(?:un)?mut(?:ed|ing)|stopp(?:ed|ing)|(?:un)?install(?:ed|ing)|updat(?:ed|ing)|"
+    r"enabl(?:ed|ing)|disabl(?:ed|ing)|turn(?:ed|ing) (?:on|off|up|down)|switch(?:ed|ing)|restart(?:ed|ing)|remember(?:ed)?|saved?|"
+    r"forg[eo]t(?:ten)?|delet(?:e|ed|ing)|remov(?:e|ed|ing)|sent|ran|execut(?:ed|ing))\b|"
+    r"\b(?:is|are) now (?:closed|muted|unmuted|paused|installed|uninstalled|on|off|asleep)\b", re.I)
+NO_TOOLS_REPLY = ("Nothing was done. This chat holds a vote result, so I only act on a direct request that starts with the action, "
+                  "such as \u201cClose Safari\u201d. You can also ask in a new chat.")
 ACTION_CLAIM = re.compile(
     r"\bI(?:'ve| have| just| already| successfully| am|'m| will|'ll)*\s+"
     r"(?:opened|launched|played|searched|browsed|started playing)\b|"
@@ -532,7 +549,7 @@ class MaximusAssistant:
         # the chat gets no tools, and a request for an action gets no chat history.
         read_only = False
         if holds_vote(session_id, history):
-            if action_required:
+            if action_required or DIRECT_ACTION.match(_request_text(user_input)):
                 messages = [item for item in messages if item["role"] == "system"] + [{"role": "user", "content": user_input}]
             else:
                 tools, read_only = None, True
@@ -585,6 +602,8 @@ class MaximusAssistant:
 
                 if not tool_calls:
                     content = (response.get("content") or "").strip()
+                    if read_only and (NO_TOOLS_CLAIM.search(content) or ACTION_CLAIM.search(content)):
+                        return deliver(NO_TOOLS_REPLY)
                     reply = _verified_action_reply(content, action_required, action_results, expected_tools)
                     if reply is not None:
                         return deliver(reply)

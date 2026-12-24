@@ -39,7 +39,8 @@ repeatable. They are never the same thing.
 ## Results
 
 - **On screen:** vote counts, scores, and persona quotes shown as plain text.
-- **Sent to Chat:** only pack, metrics, values, vote counts and scores. Never quotes, the brief, the question or the pasted text.
+- **Sent to Chat:** only pack, the statement voted on, the accuracy warning, calculated facts, metrics, values, vote counts and
+  scores. Never quotes, the brief, the question or the pasted text.
 - **Replay** always shows the saved result: no translator, no personas.
 - **Run again** puts the saved fields back in the review card. The screen says the same random seed can still give a
   slightly different result.
@@ -194,6 +195,12 @@ Later the owner approved, and it is done: deleting a chat (by hand or for age) d
 card shows the calculated facts above the votes; Chat receives them; new accuracy labels; the leave warning also covers
 a run that is still starting. Then: Chat is told the voted statement and the accuracy warning, never with a tool
 available; the result card shows each fact as a box, the votes as a bar, and says results are deleted with the chat.
+
+After an independent review, eight faults were fixed: Incognito keeps the Chat protection when the service restarts; a
+cheaper backup is never written as a dearer one; rows about different stores, suppliers or places are not calculated
+together and mixed currencies are refused; a chat and its results are deleted in one transaction; direct requests
+("Close Safari") work in a chat with a result, and an answer without tools cannot claim to have acted; a damaged results
+file can be reset instead of blocking every delete; Supply chain says 57%; limits and split numbers are asked about.
 
 Not done, each needing the owner's word: building the Word, Excel, Markdown and PDF readers; any change to
 `core/ballots.py`. The web app answers on `http://127.0.0.1:8000` only.

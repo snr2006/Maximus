@@ -24,7 +24,7 @@ from pygments.lexers import get_lexer_by_name
 from pygments.util import ClassNotFound
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from utils import evaluation_reports, memory
+from utils import evaluation_reports, memory, pack_ledger
 from utils.ipc import send_session_command
 from utils.logging_config import setup_service_logging
 
@@ -132,6 +132,7 @@ class ChatInput(BaseModel):
     command: str = Field(min_length=1, max_length=16000)
     incognito: StrictBool = Field(default=False, description="Strict amnesia: no saved history or personal memory; RAM chat only.")
     history: list[ContextMessage] | None = Field(default=None, max_length=6)
+    vote_held: StrictBool = False      # Incognito only: this private chat was given a pack result
     structured_data: dict | list | str | None = None
     source_path: str | None = Field(default=None, max_length=1024)
     provider: dict | None = None
@@ -222,11 +223,15 @@ def messages(session_id: str):
 
 
 @app.delete("/api/sessions/{session_id}", status_code=204)
-def remove_session(session_id: str):
+def remove_session(session_id: str, reset_results: bool = False):
     with chat_slot():
         try:
+            if reset_results:
+                pack_ledger.reset()
             removed = memory.delete_session(session_id)
         except (OSError, sqlite3.Error):
+            if pack_ledger.damaged():
+                raise HTTPException(409, "The chat was not deleted: the file of saved pack results is damaged.") from None
             raise HTTPException(500, "The chat was not deleted: its saved pack results could not be removed.") from None
         if not removed:
             raise HTTPException(404, "Chat session does not exist.")
@@ -265,6 +270,8 @@ def chat(session_id: str, payload: ChatInput):
         try:
             data_options = {key: value for key in ('structured_data', 'source_path', 'provider', 'as_of')
                             if (value := getattr(payload, key)) is not None}
+            if payload.incognito and payload.vote_held:
+                data_options['vote_held'] = True
             mode = payload.prediction_mode()
             if mode != 'inline':
                 data_options['execution_mode'] = mode
