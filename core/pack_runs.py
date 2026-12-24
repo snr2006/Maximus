@@ -106,6 +106,17 @@ def saved(session_id, path=None):
              'result': doc['result'], 'seed': doc['seed']} for doc in docs]
 
 
+def delete(run_id, session_id, path=None):
+    """Remove one of this chat's saved runs, overwriting its bytes in the file."""
+    path = project_path(path or LEDGER_PATH)
+    if path.is_file():
+        with closing(sqlite3.connect(path, timeout=5)) as connection, connection:
+            connection.execute('PRAGMA secure_delete=ON')
+            if connection.execute('DELETE FROM pack_runs WHERE run_id=? AND owner=?', (run_id, _owner(session_id))).rowcount:
+                return {'deleted': run_id}
+    raise LookupError('Unknown pack run for this chat')
+
+
 def replay(run_id, session_id, path=None):
     """The saved result exactly as stored. Nothing is translated and no persona runs."""
     rows = _select(session_id, path, 'AND run_id=?', run_id)

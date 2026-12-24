@@ -27,12 +27,16 @@
   }
   function say(text, kind) { stateLine.textContent = text || ''; stateLine.dataset.kind = text && kind || ''; layout(); }
   async function api(method, url, body) {
-    const response = await fetch(url, {method, headers: Object.assign({'X-Maximus-Token': token()}, body ? {'Content-Type': 'application/json'} : {}),
-      body: body ? JSON.stringify(body) : undefined, cache: 'no-store', credentials: 'same-origin'});
+    let response;
+    try {
+      response = await fetch(url, {method, headers: Object.assign({'X-Maximus-Token': token()}, body ? {'Content-Type': 'application/json'} : {}),
+        body: body ? JSON.stringify(body) : undefined, cache: 'no-store', credentials: 'same-origin'});
+    } catch (_) { throw new Error('The Maximus service is not responding.'); }
     let data = null;
     try { data = await response.json(); } catch (_) { data = null; }
     if (!response.ok) {
       const error = new Error(response.status === 503 ? 'The Maximus service is not responding.'
+        : response.status === 403 ? 'The Maximus service restarted. Copy your data, then refresh this page.'
         : data && typeof data.detail === 'string' ? data.detail : 'Maximus could not complete that.');
       error.status = response.status; throw error;
     }
@@ -64,6 +68,22 @@
     select.replaceChildren(select.options[0], ...packs.map(pack => new Option(pack.label, pack.id)));
     select.value = packs.some(pack => pack.id === chosen) ? chosen : '';
     showMode();
+  }
+
+  // ---- a chosen or dropped file goes into the box, so you see exactly what will be read
+  const FILE_KINDS = {txt: 'text', csv: 'csv', json: 'json'};
+  async function takeFile(files) {
+    if (!files.length) return;
+    if (files.length > 1) return say('Choose one file at a time.', 'error');
+    const [file] = files, kind = FILE_KINDS[file.name.split('.').pop().toLowerCase()], mode = privateNow;
+    const refuse = reason => say(`"${file.name}" ${reason} Nothing was changed.`, 'error');
+    if (!kind) return refuse('was not read: only .txt, .csv and .json files work, not yet Word, Excel or PDF.');
+    if (file.size > MAX_BYTES) return refuse(`is ${Math.ceil(file.size / 1024)} KB. The limit is ${MAX_BYTES / 1024} KB.`);
+    let text;
+    try { text = new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer()); } catch (_) { return refuse('could not be read as UTF-8 text.'); }
+    if (!text.trim()) return refuse('is empty.');
+    if (mode !== privateNow || (dataInput.value.trim() && !confirm(`Replace what is in the box with "${file.name}"?`))) return;
+    dataInput.value = text; typeInput.value = kind; say(`Read "${file.name}". Press Review.`);
   }
 
   // ---- reading what was pasted
@@ -307,9 +327,19 @@
     const actions = node('div', null, 'lead-actions');
     if (doc.run_id) actions.append(button('Replay', () => replay(doc.run_id)));
     actions.append(button('Run again', () => reopen(doc.fields, doc.pack.sha256)), button('Close', closeResult));
+    if (doc.run_id) actions.append(button('Delete', () => remove(doc.run_id)));
     resultBox.append(actions, node('p', (doc.run_id ? 'Replay always shows this saved result. ' : '') + 'Run again asks all the personas again with the same data. '
       + 'Even with the same random seed, the local model can give a slightly different result.', 'lead-hint'));
     layout(); panel.scrollTop = 0;
+  }
+  async function remove(id) {
+    if (!confirm('Delete this saved result? This cannot be undone. The message already in Chat stays.')) return;
+    const place = here();
+    try {
+      await api('DELETE', `/api/packs/saved/${id}?${owner(place)}`);
+      if (currentSession() !== place.session) return;
+      closeResult(); say('The saved result was deleted.'); loadSaved();
+    } catch (error) { say(error.message, 'error'); }
   }
   async function replay(id) {
     const place = here();
@@ -352,6 +382,13 @@
   cancelButton.addEventListener('click', cancel);
   select.addEventListener('focus', () => { if (!packs.length) loadPacks(); });
   $('pack-review').addEventListener('click', review);
+  $('pack-file').addEventListener('change', event => { takeFile([...event.target.files]); event.target.value = ''; });
+  // With a pack selected a dropped file is read here; otherwise the browser would leave the page to open it.
+  for (const type of ['dragover', 'drop']) window.addEventListener(type, event => {
+    if (!select.value || !event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    if (type === 'drop' && !entry.hidden) takeFile([...event.dataTransfer.files]);
+  });
   // Captured before the chat's own handler: with a pack selected, nothing typed here is ever sent to Chat.
   document.addEventListener('submit', event => {
     if (event.target !== composer || !select.value) return;

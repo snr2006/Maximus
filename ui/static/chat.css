@@ -619,6 +619,9 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 main:has(.pack-panel:not([hidden])) > .replay-panel { flex-shrink: 50; min-height: 68px; }
 @media (max-width: 650px) { main:has(.pack-panel:not([hidden])) > .replay-panel { min-height: 90px; } }
 #pack-type { min-width: 190px; }
+#pack-file { font: inherit; color: var(--subtle); }
+#pack-file::file-selector-button { margin-right: 8px; padding: 4px 10px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface); color: var(--text); font: 11px var(--mono); cursor: pointer; }
+#pack-file::file-selector-button:hover { background: var(--surface-hover); }
 .pack-facts { gap: 8px; }
 .pack-facts .lead-actions { justify-content: space-between; flex-wrap: nowrap; align-items: flex-start; }
 .pack-facts button { flex-shrink: 0; }

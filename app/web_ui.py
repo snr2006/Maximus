@@ -508,6 +508,11 @@ def replay_pack_run(session_id: str, run_id: str = PathParam(pattern=r'^[0-9a-f]
     return _lead_exchange('pack_replay', session_id, incognito, run_id=run_id)
 
 
+@app.delete('/api/packs/saved/{run_id}')
+def delete_pack_run(session_id: str, run_id: str = PathParam(pattern=r'^[0-9a-f]{32}$'), incognito: bool = False):
+    return _lead_exchange('pack_delete', session_id, incognito, run_id=run_id)
+
+
 @app.get("/api/sessions/{session_id}/swarm")
 async def swarm_events(session_id: str, request: Request):
     if not 1 <= len(session_id) <= 128:

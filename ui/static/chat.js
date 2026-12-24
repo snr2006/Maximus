@@ -25,6 +25,10 @@ function closeMenu() {
   el('sidebar').classList.remove('open'); el('scrim').hidden = true; el('menu').setAttribute('aria-expanded', 'false');
   updateMenuAccess(); if (restoreFocus) el('menu').focus();
 }
+// A pack, lead or stress run ends when its chat is left. Each shows this element only while it runs.
+const runGoing = () => ['pack-run', 'lead-cancel', 'stress-cancel'].some(id => document.getElementById(id)?.hidden === false);
+const mayLeave = () => !runGoing() || confirm('A run is still going. Leaving cancels it. Leave anyway?');
+window.addEventListener('beforeunload', event => { if (runGoing()) { event.preventDefault(); event.returnValue = ''; } });
 function drawSessions() {
   el('sessions').replaceChildren();
   for (const session of incognito ? [] : sessions) {
@@ -32,11 +36,12 @@ function drawSessions() {
     const select = document.createElement('button'); select.className = 'session-select'; select.textContent = session.title; select.title = session.title;
     select.disabled = busy;
     select.setAttribute('aria-current', !incognito && session.session_id === activeId ? 'true' : 'false');
-    select.onclick = () => selectSession(session.session_id).catch(showError);
+    select.onclick = () => { if (session.session_id === activeId || mayLeave()) selectSession(session.session_id).catch(showError); };
     const remove = document.createElement('button'); remove.className = 'session-delete'; remove.textContent = '×'; remove.disabled = busy;
     remove.setAttribute('aria-label', `Delete ${session.title}`);
     remove.onclick = async () => {
-      if (!confirm(`Delete “${session.title}” and its messages?`)) return;
+      const warning = session.session_id === activeId && runGoing() ? ' A run is still going in it and will be cancelled.' : '';
+      if (!confirm(`Delete “${session.title}” and its messages?${warning}`)) return;
       const version = viewVersion;
       try {
         await api(`/api/sessions/${encodeURIComponent(session.session_id)}`, {method: 'DELETE'});
@@ -138,6 +143,7 @@ function privateContext() {
 }
 el('incognito-toggle').onchange = async () => {
   if (busy) return;
+  if (!mayLeave()) { el('incognito-toggle').checked = incognito; return; }
   if (el('incognito-toggle').checked) startPrivateChat();
   else {
     el('input').value = ''; el('input').style.height = 'auto';
@@ -184,8 +190,8 @@ el('composer').onsubmit = async event => {
 };
 el('input').onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); el('composer').requestSubmit(); } };
 el('input').oninput = () => { el('input').style.height = 'auto'; el('input').style.height = Math.min(el('input').scrollHeight, 180) + 'px'; };
-el('new-chat').onclick = () => newChat().catch(showError);
-document.addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); if (!busy) newChat().catch(showError); } if (event.key === 'Escape') closeMenu(); });
+el('new-chat').onclick = () => { if (mayLeave()) newChat().catch(showError); };
+document.addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); if (!busy && mayLeave()) newChat().catch(showError); } if (event.key === 'Escape') closeMenu(); });
 el('menu').onclick = () => {
   const open = el('sidebar').classList.toggle('open'); el('scrim').hidden = !open; el('menu').setAttribute('aria-expanded', String(open));
   updateMenuAccess(); if (open) el('new-chat').focus();

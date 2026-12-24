@@ -14,7 +14,13 @@ const {BASE, SESSION, GATE, EXPORTS, SHOT} = {BASE: E.MAXIMUS_STRESS_BASE, SESSI
   GATE: E.MAXIMUS_STRESS_GATE, EXPORTS: E.MAXIMUS_STRESS_EXPORTS, SHOT: E.MAXIMUS_STRESS_SHOT};
 const NOTICE = 'These are hypothetical scenario comparisons. Actual outcomes are unknown.';
 const go = (page, selector, timeout = 60000) => page.waitForSelector(selector, {timeout});
-const setPrivate = (page, on) => page.evaluate(value => { const box = document.getElementById('incognito-toggle'); box.checked = value; box.dispatchEvent(new Event('change')); }, on);
+// Leaving a chat with a run going now asks first; these steps are a person saying yes.
+const setPrivate = async (page, on) => {
+  const yes = dialog => dialog.accept();
+  page.on('dialog', yes);
+  await page.evaluate(value => { const box = document.getElementById('incognito-toggle'); box.checked = value; box.dispatchEvent(new Event('change')); }, on);
+  page.off('dialog', yes);
+};
 const waitPanel = (page, name) => page.waitForFunction(value => document.getElementById('stress-drawer').dataset.panel === value, name, {timeout: 60000});
 const text = (page, selector) => page.locator(selector).innerText();
 const settle = ms => new Promise(done => setTimeout(done, ms));

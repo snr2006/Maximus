@@ -516,6 +516,23 @@ class RunTests(RunBoundary):
             connection.execute("UPDATE pack_runs SET document=replace(document,'\"seed\":\"7\"','\"seed\":\"8\"')")
         self.assertEqual(self.get('/api/packs/saved/' + doc['run_id'], session_id=self.session).status_code, 422)
 
+    def test_a_saved_run_is_deleted_only_by_its_own_chat_and_the_chat_message_stays(self):
+        doc = self.finished(self.submit())['result']
+        path = '/api/packs/saved/' + doc['run_id']
+
+        def remove(**params):
+            return self.http.delete(path, headers=self.headers, params=params)
+        self.assertEqual(remove(session_id=self.other).status_code, 404)
+        self.assertEqual(self.http.delete(path, params={'session_id': self.session}).status_code, 403)
+        self.assertEqual(remove(session_id=self.private, incognito=True).status_code, 404)
+        self.assertEqual(len(self.get('/api/packs/saved', session_id=self.session).json()['runs']), 1)
+        self.assertEqual(remove(session_id=self.session).json(), {'deleted': doc['run_id']})
+        self.assertEqual(self.get('/api/packs/saved', session_id=self.session).json(), {'runs': []})
+        self.assertEqual(self.get(path, session_id=self.session).status_code, 404)
+        self.assertEqual(remove(session_id=self.session).status_code, 404)
+        self.assertNotIn(doc['run_id'].encode(), self.path.read_bytes(), 'its bytes are overwritten')
+        self.assertTrue(any('Pack run' in message for message in self.chat()))
+
     def test_a_new_pack_runs_without_any_code_change(self):
         self.pack_folder(retail=self.fake_pack('retail'))
         doc = self.finished(self.submit(ready(pack='retail')))['result']

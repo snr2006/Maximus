@@ -620,7 +620,7 @@ def handle_lead(payload, *, ledger_path=None):
 
 
 PACK_OPERATIONS = ('pack_list', 'pack_read', 'pack_preview', 'pack_submit', 'pack_status', 'pack_result', 'pack_cancel',
-                   'pack_saved', 'pack_replay')
+                   'pack_saved', 'pack_replay', 'pack_delete')
 
 
 def handle_pack(payload, *, ledger_path=None):
@@ -647,11 +647,11 @@ def handle_pack(payload, *, ledger_path=None):
         return _submit_pack(payload, sid, private)
     if operation == 'pack_saved':
         return {'runs': [] if private else pack_runs.saved(sid, ledger_path)}
-    if operation == 'pack_replay':
+    if operation in ('pack_replay', 'pack_delete'):
         run_id = payload.get('run_id')
         if private or not isinstance(run_id, str):
             raise LookupError('Unknown pack run for this session')
-        return pack_runs.replay(run_id, sid, ledger_path)
+        return (pack_runs.replay if operation == 'pack_replay' else pack_runs.delete)(run_id, sid, ledger_path)
     public, document = JOBS.pack_run(payload.get('job_id'), sid, private, cancel=operation == 'pack_cancel')
     return dict(public, result=document) if operation == 'pack_result' else public
 

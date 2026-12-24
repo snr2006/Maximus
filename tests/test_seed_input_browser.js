@@ -67,6 +67,34 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     assert.equal(await page.locator('#pack-data').inputValue(), 'a,b\n1');
     await page.selectOption('#pack-type', 'auto');
 
+    // A chosen or dropped file goes into the box. A refused file, or saying no, changes nothing.
+    const file = (name, body) => ({name, mimeType: 'text/plain', buffer: Buffer.from(body)});
+    const refused = async (given, message) => {
+      await page.setInputFiles('#pack-file', given);
+      await page.waitForFunction(wanted => new RegExp(wanted).test(document.getElementById('pack-state').textContent), message);
+      assert.equal(await page.locator('#pack-data').inputValue(), 'a,b\n1');
+    };
+    await refused(file('a.docx', 'x'), 'not yet Word, Excel or PDF');
+    await refused(file('big.csv', 'a\n' + '1\n'.repeat(40000)), 'The limit is 64 KB');
+    await refused(file('bad.txt', [0xff, 0xfe, 0xfd]), 'could not be read as UTF-8');
+    await refused(file('empty.txt', '  '), 'is empty');
+    page.once('dialog', dialog => dialog.dismiss());
+    await page.setInputFiles('#pack-file', file('prices.csv', FINANCE));
+    await page.waitForTimeout(200);
+    assert.equal(await page.locator('#pack-data').inputValue(), 'a,b\n1');
+    page.once('dialog', dialog => dialog.accept());
+    await page.setInputFiles('#pack-file', file('prices.csv', FINANCE));
+    await page.waitForFunction(wanted => document.getElementById('pack-data').value === wanted, FINANCE);
+    assert.equal(await page.locator('#pack-type').inputValue(), 'csv');
+    page.once('dialog', dialog => dialog.accept());
+    await page.evaluate(() => {
+      const data = new DataTransfer(); data.items.add(new File(['{"price": 1}'], 'price.json'));
+      window.dispatchEvent(new DragEvent('drop', {dataTransfer: data, bubbles: true, cancelable: true}));
+    });
+    await page.waitForFunction(() => document.getElementById('pack-data').value === '{"price": 1}');
+    assert.equal(await page.locator('#pack-type').inputValue(), 'json');
+    await page.selectOption('#pack-type', 'auto');
+
     // The review card asks for what is missing, then shows the exact text and what is used or left out.
     await page.fill('#chat-input', 'Buy now.');
     await page.fill('#pack-data', FINANCE);
@@ -197,9 +225,22 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     // Leaving the chat cancels a run. An Incognito result is shown in that chat and never saved.
     fs.unlinkSync(GATE);
     await page.click('#pack-start');
+    await page.locator('#pack-run').waitFor();       // the run exists (the progress text of the last one is still there)
     await counting(page);
     const deletes = () => requests.filter(item => item.method === 'DELETE').length;
-    const cancelled = deletes();
+    const cancelled = deletes(), asked = [];
+    const no = dialog => { asked.push(dialog.type() === 'beforeunload' ? 'beforeunload' : dialog.message()); dialog.dismiss(); };
+    page.on('dialog', no);
+    await page.click('#new-chat');
+    await page.evaluate(() => { const box = document.getElementById('incognito-toggle'); box.checked = true; box.dispatchEvent(new Event('change')); });
+    assert.equal(await page.locator('#incognito-toggle').isChecked(), false);
+    await page.evaluate(() => { setTimeout(() => location.reload()); });
+    for (let tries = 0; asked.length < 3 && tries < 200; tries += 1) await page.waitForTimeout(25);
+    page.off('dialog', no);
+    assert.deepEqual(asked.map(said => /run is still going|beforeunload/.test(said)), [true, true, true], 'every way out asks first');
+    assert.equal(asked[2], 'beforeunload');
+    assert.deepEqual([await page.locator('#pack-run').isHidden(), deletes()], [false, cancelled], 'saying no keeps the run');
+    page.once('dialog', dialog => dialog.accept());
     await setPrivate(true);
     await page.waitForFunction(() => document.getElementById('pack-run').hidden);
     for (let tries = 0; deletes() === cancelled && tries < 200; tries += 1) await new Promise(done => setTimeout(done, 25));   // the event can arrive a moment later
@@ -238,6 +279,24 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     assert.equal(readings(), earlier + 1, 'one reading, however often Review is pressed');
     assert.equal(await page.locator('#pack-review').isDisabled(), false);
     assert.equal(chats().length, 2, 'plain text never goes to Chat');
+    await page.getByRole('button', {name: 'Back', exact: true}).click();
+
+    // Delete asks first, and removes only that saved result.
+    await page.selectOption('#pack-select', 'finance');
+    await page.locator('#pack-saved').evaluate(node => { node.open = true; });
+    const saved = page.locator('#pack-saved-list button');
+    await saved.first().waitFor();
+    const stored = await saved.count();
+    await saved.first().click();
+    const remove = page.getByRole('button', {name: 'Delete', exact: true});
+    page.once('dialog', dialog => dialog.dismiss());
+    await remove.click();
+    assert.equal(await remove.count(), 1);
+    page.once('dialog', dialog => dialog.accept());
+    await remove.click();
+    await page.waitForFunction(() => /The saved result was deleted/.test(document.getElementById('pack-state').textContent));
+    await page.waitForFunction(count => document.querySelectorAll('#pack-saved-list button').length === count, stored - 1);
+    assert.equal(await page.locator('#pack-result').isHidden(), true);
 
     const phone = await open({width: 390, height: 844});
     assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scrolling on a phone width');
