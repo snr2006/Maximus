@@ -7,12 +7,12 @@ guessed. Whatever is missing is listed so the user can supply it, and whatever i
 import math
 import re
 
-from core import ballots
+from core import ballots, translator
 from core.calculator import HEADING, MIXED, calculate
 from core.ingestion import canonical, timestamp
 from core.live_replay import digest
 from core.swarm_packs import available_packs
-from utils.seed_readers import MAX_BYTES, MAX_ROWS, NUMBER, READERS, SeedError, detect
+from utils.seed_readers import MAX_BYTES, MAX_ROWS, NUMBER, READERS, SeedError, detect, read_text
 
 VERSION = 1
 TEXT_LIMIT = 1600            # core.ballots shortens a longer brief without saying so; a test keeps the two in step
@@ -25,7 +25,8 @@ TIME_COLUMNS = ('timestamp', 'observed_at', 'datetime', 'time', 'date')
 ANSWER_COLUMNS = ('actual', 'outcome', 'target', 'outcome_timestamp')
 PRIVATE_COLUMNS = ('private', 'personal', 'scope')
 NAME_COLUMNS = ('symbol', 'ticker', 'asset', 'instrument', 'security', 'product', 'item', 'sku', 'name', 'product_id', 'product_name', 'product_code', 'item_id', 'item_name', 'sku_id', 'code', 'company')
-KINDS = tuple(READERS)
+KINDS = (*READERS, 'text')
+MODEL_ROOM = 3000            # bytes of pasted text the local model reads; the rest is listed as not read
 # Below 80% correct in the eight-persona check (docs/persona-vote-findings.md). Remove a pack once it passes.
 UNCHECKED = ('finance', 'defense')
 
@@ -43,14 +44,28 @@ def translate(text, kind, pack_id, question=''):
         raise SeedError('Paste text, CSV or JSON.')
     raw = text.encode('utf-8', 'surrogatepass')
     kind = detect(raw) if kind == 'auto' else kind
-    if kind not in READERS:
-        raise SeedError('This looks like plain text, which is not supported yet. Paste CSV or JSON, '
-                        'or choose the input type yourself if this was detected wrongly.')
+    if kind not in KINDS:
+        raise SeedError('Choose plain text, CSV or JSON as the input type.')
     question = ' '.join(question.split())
     statement = '' if question.endswith('?') else question
     fields = dict(version=VERSION, pack=pack_id, input_type=kind, question=question if question != statement else '',
-                  statement=statement, brief='', cutoff='', seed=DEFAULT_SEED, removed=[], **_table(READERS[kind](raw)))
-    return fields
+                  statement=statement, brief='', cutoff='', seed=DEFAULT_SEED, removed=[])
+    if kind == 'text':
+        return dict(fields, **_from_text(read_text(raw), pack_id, question))
+    return dict(fields, **_table(READERS[kind](raw)))
+
+
+def _from_text(text, pack_id, question):
+    """The model points at the figures; only they go to the personas, never the pasted wording."""
+    parts = translator.passages(text)
+    kept = translator.choose(parts, question, lambda candidate: _size(candidate) <= MODEL_ROOM)
+    metrics, values, dropped, used = translator.extract('\n'.join(parts[at] for at in kept), pack_id)
+    left = [{'item': 'Your sentences', 'reason': 'only the figures are sent. Put anything else the personas need in Brief.'}]
+    left += dropped + translator.left_out(parts, kept, used)
+    if len(left) > 64:                     # the review card accepts 64 entries
+        left = left[:63] + [{'item': f'{len(left) - 63} more items', 'reason': 'not used'}]
+    return {'brief': '', 'metrics': metrics, 'left_out': left,
+            'rows': [{'timestamp': '', 'available_at': '', 'values': values, 'use': True}]}
 
 
 def _table(table):
@@ -160,19 +175,21 @@ def prepare(fields):
     if not re.fullmatch(r'[0-9]{1,19}', fields['seed']) or int(fields['seed']) >= 2 ** 63:
         ask('seed', f'The random seed must be a whole number from 0 to {2 ** 63 - 1}.')
     cutoff = _moment(fields['cutoff']) if fields['cutoff'] else None
-    if fields['cutoff'] and cutoff is None:
+    if fields['cutoff'] and fields['input_type'] == 'text':
+        ask('cutoff', 'Plain text has no dates Maximus can filter by, so a cutoff cannot be applied. Clear it, or paste CSV or JSON with timestamps.')
+    elif fields['cutoff'] and cutoff is None:
         ask('cutoff', 'The cutoff needs a date, time and time zone, for example 2026-03-01T09:00:00Z.')
 
     chosen = [index for index, metric in enumerate(fields['metrics']) if metric['use']]
     names = [fields['metrics'][index]['name'].casefold() for index in chosen]
     for index, metric in enumerate(fields['metrics']):
         if not metric['use']:
-            left_out.append({'item': f'Metric "{metric["name"]}"', 'reason': 'you left it out'})
+            left_out.append({'item': f'Metric "{metric["name"]}"', 'reason': 'not ticked'})
             continue
         if not METRIC.fullmatch(metric['name']):
             ask(f'metrics.{index}.name', f'Rename the metric "{metric["name"][:40]}": use letters, numbers and _, at most 32, starting with a letter.')
         elif names.count(metric['name'].casefold()) > 1:
-            ask(f'metrics.{index}.name', f'Two metrics are called "{metric["name"]}". Rename one.')
+            ask(f'metrics.{index}.name', f'Two metrics are called "{metric["name"]}". Untick one, or rename it.')
         if not metric['unit']:
             ask(f'metrics.{index}.unit', f'What unit is "{metric["name"][:40]}" in? For example USD, days or units.')
         elif not UNIT.fullmatch(metric['unit']):
@@ -193,7 +210,7 @@ def prepare(fields):
         rows.append((number, row, moment, ready))
     if not rows:
         ask('rows', 'No rows are left to use. Tick a row or change the cutoff.')
-    dated = len(rows) > 1 or bool(fields['cutoff'])
+    dated = len(rows) > 1 or bool(fields['cutoff']) and fields['input_type'] != 'text'
     without = [number for number, row, _, _ in rows if not row['timestamp']] if dated else []
     if without:
         ask(f'rows.{without[0] - 1}.timestamp', f'Add a timestamp to {_numbers(without)}, for example 2026-03-01T09:00:00Z, or untick it.')

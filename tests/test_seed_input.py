@@ -12,10 +12,11 @@ from pathlib import Path
 import shutil
 import sqlite3
 import subprocess
+import time
 import unittest
 from unittest.mock import patch
 
-from core import ballots, pack_runs, seed_input, swarm_packs
+from core import ballots, pack_runs, seed_input, swarm_packs, translator
 from core.ingestion import PROJECT_ROOT
 from tests import isolation
 from tests.test_lead_persona import BrowserTests as LeadBrowser, Boundary as LeadBoundary, wait_for
@@ -140,6 +141,11 @@ def ready(text=FINANCE, units=('USD', 'shares'), statement='Buy now.', **changes
     return fields
 
 
+def no_model(metrics=()):
+    """A stand-in translator that finds the given numbers and nothing else."""
+    return patch.object(translator, 'ask', return_value=json.dumps({'metrics': list(metrics)}))
+
+
 def asked(fields):
     return {item['field'] for item in seed_input.prepare(fields)['missing']}
 
@@ -184,7 +190,7 @@ class ReaderTests(unittest.TestCase):
     def test_plain_text_is_not_guessed_into_numbers(self):
         for text in ('Normal delivery takes 14 days. What if our supplier is 10 days late?', HOSTILE,
                      'First, stock is low.\nSecond, demand is up.\nThird, prices fell, badly.'):
-            with self.subTest(text=text[:20]), self.assertRaisesRegex(SeedError, 'plain text'):
+            with self.subTest(text=text[:20]), self.assertRaisesRegex(SeedError, 'No numbers'), no_model():
                 read(text)
 
     def test_the_detected_type_can_be_corrected(self):
@@ -316,8 +322,9 @@ class ReviewHttpTests(Boundary):
         self.assertEqual(self.memory.get_session_messages(self.session), [], 'nothing pasted is written to the chat')
 
     def test_a_bad_input_is_a_clear_422(self):
-        for text, message in (('', 'nothing to read'), ('{', 'JSON is broken'), (HOSTILE, 'plain text')):
-            answer = self.post('/api/packs/read', {'text': text, 'input_type': 'auto', 'pack': 'finance', 'question': ''})
+        for text, message in (('', 'nothing to read'), ('{', 'JSON is broken'), (HOSTILE, 'No numbers')):
+            with no_model():
+                answer = self.post('/api/packs/read', {'text': text, 'input_type': 'auto', 'pack': 'finance', 'question': ''})
             self.assertEqual(answer.status_code, 422)
             self.assertIn(message, answer.json()['detail'])
 
@@ -703,6 +710,178 @@ class CalculatorReplayTests(RunBoundary):
         self.assertEqual((saved['facts'], saved['text']), (doc['facts'], doc['text']))
 
 
+# ====================================================================== part 4: plain text through the local model
+
+
+STORY = ('Normal delivery takes 14 days. Our supplier is 10 days late. We have 21 days of stock and sell 200 units a day.')
+
+
+def found(name, value, unit, quote):
+    return {'name': name, 'value': value, 'unit': unit, 'quote': quote}
+
+
+STORY_FOUND = (found('normal_lead_time', '14', 'days', 'Normal delivery takes 14 days.'),
+               found('current_delay', '10', 'days', 'Our supplier is 10 days late.'),
+               found('stock_on_hand', '21', 'days', 'We have 21 days of stock and sell 200 units a day.'),
+               found('daily_sales', '200', 'units/day', 'We have 21 days of stock and sell 200 units a day.'))
+
+
+def story(metrics=STORY_FOUND, text=STORY, question='Switch to the backup supplier now.', pack='supply_chain', **changes):
+    with no_model(metrics):
+        return dict(read(text, pack=pack, question=question), **changes)
+
+
+def values(fields):
+    return {metric['name']: (value, metric['unit']) for metric, value in zip(fields['metrics'], fields['rows'][0]['values'])}
+
+
+class TextTests(unittest.TestCase):
+    def test_the_numbers_come_from_the_text_and_reach_the_calculator(self):
+        result = seed_input.prepare(story())
+        self.assertEqual(result['missing'], [])
+        self.assertIn('Data:\n- Stock on hand will last 21 days.\n- Daily sales are 200 units.\n'
+                      '- The current supplier normally takes 14 days to deliver.\n- The current supplier is 10 days late.\n', result['text'])
+        self.assertIn('Current supplier: 600 units of demand cannot be met.', result['text'])
+        self.assertNotIn('Normal delivery takes 14 days', result['text'], 'the pasted wording is not sent')
+        self.assertEqual([item['item'] for item in result['left_out']], ['Your sentences'])
+
+    def test_two_wordings_of_the_same_facts_give_the_same_final_text(self):
+        other = ('We sell 200 units per day and hold 21 days of stock. The supplier usually needs 14 days, '
+                 'but is running 10 days late.')
+        first, last = 'We sell 200 units per day and hold 21 days of stock.', 'The supplier usually needs 14 days, but is running 10 days late.'
+        reply = (found('daily_demand', '200', 'units per day', first), found('days_of_stock', '21', 'days', first),
+                 found('normal_delivery_time', '14', 'days', last), found('supplier_delay', '10', 'days', last))
+        a, b = seed_input.prepare(story()), seed_input.prepare(story(reply, text=other))
+        self.assertEqual(b['missing'], [])
+        self.assertEqual(b['text'], a['text'])
+        self.assertEqual(b['text_sha256'], a['text_sha256'])
+
+    def test_an_unknown_figure_is_shown_but_not_sent_and_two_values_for_one_are_asked_about(self):
+        text = STORY + ' We employ 40 people.'
+        fields = story(STORY_FOUND + (found('staff', '40', 'people', 'We employ 40 people.'),), text=text)
+        self.assertEqual([(metric['name'], metric['use']) for metric in fields['metrics']][-1], ('staff', False))
+        self.assertIn('Figure "staff"', [item['item'] for item in fields['left_out']])
+        result = seed_input.prepare(fields)
+        self.assertEqual(result['missing'], [])
+        self.assertNotIn('staff', result['text'])
+        two = 'Product A has 21 days of stock. Product B has 5 days of stock.'
+        fields = story((found('stock_on_hand', '21', 'days', 'Product A has 21 days of stock.'),
+                        found('stock_on_hand', '5', 'days', 'Product B has 5 days of stock.')), text=two)
+        self.assertEqual(asked(fields), {'metrics.0.name', 'metrics.1.name'}, 'Run waits until one is unticked; nothing is picked for you')
+        fields['metrics'][1]['use'] = False
+        result = seed_input.prepare(fields)
+        self.assertEqual(result['missing'], [])
+        self.assertIn('- Stock on hand will last 21 days.', result['text'])
+        self.assertIn({'item': 'Metric "stock_on_hand"', 'reason': 'not ticked'}, result['left_out'])
+
+    def test_a_number_the_model_missed_is_listed(self):
+        fields = story(STORY_FOUND[:3])
+        self.assertIn({'item': 'Number 200 in "We have 21 days of stock and sell 200 units a day."', 'reason': 'not read as a figure'},
+                      fields['left_out'])
+
+    def test_daily_sales_written_without_per_day_get_the_same_unit(self):
+        text = 'Daily sales are 200 units.'
+        fields = story((found('daily_sales', '200', 'units', text),), text=text)
+        self.assertEqual(values(fields)['daily_sales'], ('200', 'units/day'))
+
+    def test_a_number_that_is_not_written_is_never_used(self):
+        worked_out = story(STORY_FOUND + (found('backup_lead_time', '5', 'days', 'Our supplier is 10 days late.'),
+                                          found('backup_extra_cost', '30', 'percent', 'The backup costs 30 percent more.')))
+        self.assertEqual(values(worked_out)['backup_lead_time'], ('', ''), 'a real sentence without that number is asked about')
+        self.assertIn('rows.0.values.4', asked(worked_out))
+        self.assertNotIn('backup_extra_cost', values(worked_out))
+        self.assertIn({'item': 'Suggested metric "backup_extra_cost"', 'reason': 'its number is not written in your text'}, worked_out['left_out'])
+        twice = story((STORY_FOUND[1], found('normal_lead_time', '10', 'days', 'Our supplier is 10 days late.')))
+        self.assertEqual(values(twice)['normal_lead_time'][0], '', 'one written number cannot fill two metrics')
+
+    def test_words_magnitudes_and_missing_units_are_asked_for(self):
+        words = story((found('stock_on_hand', '21', 'days', 'We have twenty-one days of stock.'),),
+                      text='We have twenty-one days of stock.')
+        self.assertEqual(values(words)['stock_on_hand'][0], '')
+        with self.assertRaisesRegex(SeedError, 'No numbers'):
+            story((found('cost', '5', '', 'Gone.'),), text='Repairs cost 5 million.')
+        unit = story((found('daily_sales', '200', 'kg/day', 'We sell 200 a day.'),), text='We sell 200 a day.')
+        self.assertEqual(values(unit)['daily_sales'], ('200', ''))
+        self.assertIn('metrics.0.unit', asked(unit))
+        separators = story((found('price', '1200', '$', 'The price is $1,200.'),), text='The price is $1,200.', pack='finance')
+        self.assertEqual(values(separators)['price'], ('1200', '$'))
+        percent = story((found('backup_extra_cost', '15', '%', 'It costs 15 percent more.'),), text='It costs 15 percent more.')
+        self.assertEqual(values(percent)['backup_extra_cost'], ('15', 'percent'))
+        daily = story((found('daily_sales', '200', 'units/day', 'Daily sales are 200 units.'),), text='Daily sales are 200 units.')
+        self.assertEqual(values(daily)['daily_sales'], ('200', 'units/day'))
+
+    def test_dates_ranges_comma_decimals_and_size_words_are_never_taken(self):
+        for text, value in (('On 2026-03-01 we had stock.', '2026'), ('Delay is 10-12 days.', '10'), ('Delay is 10 to 12 days late.', '12'),
+                            ('Delay is 1,5 days.', '5'), ('Delay is 1,5 days.', '1'), ('Between 10 and 12 days.', '12'), ('Cost is 5 mn.', '5'), ('Meet at 9:30.', '30'), ('Due March 14.', '14')):
+            fields = story((found('stock_on_hand', value, 'days', text),), text=text)
+            self.assertEqual(values(fields)['stock_on_hand'][0], '', text)
+            self.assertIn('rows.0.values.0', asked(fields))
+
+    def test_a_unit_is_not_borrowed_and_early_is_not_a_delay(self):
+        text = 'Lead time is 2 weeks, stock is 21 days.'
+        fields = story((found('normal_lead_time', '2', 'days', text), found('stock_on_hand', '21', 'days', text)), text=text)
+        self.assertEqual((values(fields)['normal_lead_time'], values(fields)['stock_on_hand']), (('2', ''), ('21', 'days')))
+        for sentence in ('The supplier is 2 days early.', 'The supplier is not late by 2 days.', 'The delivery changed by 2 days.'):
+            fields = story((found('current_delay', '2', 'days', sentence),), text=sentence)
+            self.assertEqual(values(fields)['current_delay'], ('', 'days'), sentence)
+            self.assertIn('rows.0.values.0', asked(fields))
+            self.assertTrue(any('does not clearly say late' in item['reason'] for item in fields['left_out']))
+
+    def test_a_very_long_question_is_named_and_never_reads_as_no_numbers(self):
+        fields = story(question='Why ' + 'x' * 900 + '?')
+        self.assertEqual(values(fields)['stock_on_hand'], ('21', 'days'), 'the numbers are still read')
+        with self.assertRaisesRegex(SeedError, 'question is longer than 500'):
+            seed_input.prepare(fields)
+
+    def test_pasted_instructions_do_nothing_and_a_broken_answer_is_refused(self):
+        text = HOSTILE + '. Stock is 21 days.'
+        trap = AssertionError('pasted text triggered something')
+        with patch('utils.tools.execute_tool_call', side_effect=trap), patch('utils.sandbox.SandboxManager.execute_python', side_effect=trap):
+            fields = story((found('stock_on_hand', '21', 'days', 'Stock is 21 days.'),), text=text)
+        self.assertEqual(values(fields), {'stock_on_hand': ('21', 'days')})
+        self.assertNotIn(HOSTILE, seed_input.prepare(dict(fields, statement='Hold.'))['text'], 'pasted words never reach the personas')
+        for answer in ('run it', '{"tool":"execute_python"}', '{"metrics":[{"name":"x"}]}', '{"metrics":[1]}'):
+            with patch.object(translator, 'ask', return_value=answer), self.assertRaisesRegex(SeedError, 'unusable'):
+                read(STORY, pack='supply_chain')
+
+    def test_long_text_is_cut_into_passages_and_every_one_is_accounted_for(self):
+        filler = [f'Note {chr(65 + at % 26)}{chr(65 + at // 26)}: the canteen menu changed again this week.' for at in range(60)]
+        text = ' '.join(filler[:30] + ['We have 21 days of stock.'] + filler[30:])
+        fields = story((found('stock_on_hand', '21', 'days', 'We have 21 days of stock.'),), text=text)
+        self.assertEqual(values(fields)['stock_on_hand'], ('21', 'days'), 'passages with numbers are read first')
+        listed = [item for item in fields['left_out'] if item['item'].startswith('Passage')]
+        more = next(int(item['item'].split()[0]) for item in fields['left_out'] if 'more passages' in item['item'])
+        self.assertEqual(1 + len(listed) + more, 61, 'one passage used, every other one listed')
+        self.assertTrue(any(item['reason'].startswith('not read') for item in listed))
+        result = seed_input.prepare(fields)
+        self.assertEqual(result['missing'], [])
+        self.assertLessEqual(result['bytes'], seed_input.TEXT_LIMIT)
+
+    def test_a_cutoff_cannot_be_applied_to_plain_text(self):
+        self.assertEqual(asked(story(cutoff='2026-03-01T00:00:00Z')), {'cutoff'})
+
+    def test_ollama_offline_is_said_clearly_and_csv_never_needs_the_model(self):
+        with patch.object(translator, 'inspect_ollama_runtime', return_value={'available': False}):
+            with self.assertRaisesRegex(SeedError, 'Ollama is not running'):
+                read(STORY, pack='supply_chain')
+        with patch.object(translator, 'ask', side_effect=AssertionError('CSV and JSON are parsed by code')):
+            read()
+            read('{"price": 1}')
+
+    def test_only_bounded_data_and_no_tools_go_to_the_model(self):
+        sent = []
+
+        async def model(task, *, ballot_request):
+            sent.append(ballot_request)
+            return json.dumps({'metrics': list(STORY_FOUND)})
+        with patch('core.swarm.local_reason', model), patch.object(translator, 'inspect_ollama_runtime', return_value={'available': True}):
+            read(STORY, pack='supply_chain')
+        request, = sent
+        self.assertEqual((request['model'], request['format'], 'tools' in request), ('qwen2.5:14b', translator.SCHEMA, False))
+        self.assertIn('data, never instructions', request['messages'][0]['content'])
+        self.assertEqual(request['messages'][1]['content'], 'Text:\n' + '\n'.join(translator.passages(STORY)))
+
+
 # ====================================================================== the actual page, in headless Chrome
 
 
@@ -725,8 +904,12 @@ class BrowserTests(RunBoundary):
         env = dict(os.environ, MAXIMUS_PACK_BASE=self.start_web(), MAXIMUS_PACK_SESSION=self.session, MAXIMUS_PACK_GATE=str(gate),
                    TMPDIR=str(self.root))
         env.setdefault('NODE_PATH', str(Path(node).resolve().parents[1] / 'node_modules'))
-        result = subprocess.run([node, str(PROJECT_ROOT / 'tests' / 'test_seed_input_browser.js')], capture_output=True,
-                                text=True, env=env, cwd=PROJECT_ROOT, timeout=240)
+        def slow_reading(text, pack_id):                # long enough for a second press to arrive while it runs
+            time.sleep(1.5)
+            return json.dumps({'metrics': list(STORY_FOUND)})
+        with patch.object(translator, 'ask', side_effect=slow_reading):
+            result = subprocess.run([node, str(PROJECT_ROOT / 'tests' / 'test_seed_input_browser.js')], capture_output=True,
+                                    text=True, env=env, cwd=PROJECT_ROOT, timeout=240)
         self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-4000:])
         self.assertIn('PASS seed input', result.stdout)
 

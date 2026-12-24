@@ -55,7 +55,7 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.press('#chat-input', 'Enter');
     await page.click('#send-btn');
     assert.equal(chats().length, 1, 'with a pack selected, nothing goes to Chat');
-    assert.match(await text(page, '#pack-state'), /Paste some CSV or JSON data first/);
+    assert.match(await text(page, '#pack-state'), /Paste some text, CSV or JSON first/);
     assert.equal(await page.locator('#chat-input').inputValue(), 'This must not reach Chat', 'what was typed is kept');
 
     // Broken input: a clear message, and nothing typed is lost.
@@ -223,6 +223,21 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.locator('#pack-card select').first().selectOption('supply_chain');
     await page.waitForFunction(() => !/Not yet checked for accuracy/.test(document.getElementById('pack-check').textContent));
     await page.getByRole('button', {name: 'Back', exact: true}).click();
+
+    // Plain text: one reading however often Review is pressed, and the calculator runs on what was read.
+    await page.selectOption('#pack-select', 'supply_chain');
+    await page.selectOption('#pack-type', 'text');
+    await page.fill('#chat-input', 'Switch to the backup supplier now.');
+    await page.fill('#pack-data', 'Normal delivery takes 14 days. Our supplier is 10 days late. We have 21 days of stock and sell 200 units a day.');
+    const readings = () => requests.filter(item => item.path === '/api/packs/read').length;
+    const earlier = readings();
+    await page.click('#pack-review');
+    assert.equal(await page.locator('#pack-review').isDisabled(), true);
+    await page.press('#chat-input', 'Enter');
+    await page.waitForFunction(() => document.querySelector('.pack-text')?.textContent.includes('600 units of demand cannot be met'));
+    assert.equal(readings(), earlier + 1, 'one reading, however often Review is pressed');
+    assert.equal(await page.locator('#pack-review').isDisabled(), false);
+    assert.equal(chats().length, 2, 'plain text never goes to Chat');
 
     const phone = await open({width: 390, height: 844});
     assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scrolling on a phone width');

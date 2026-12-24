@@ -11,7 +11,7 @@
   const typeInput = $('pack-type'), card = $('pack-card'), runBox = $('pack-run'), progress = $('pack-progress'), cancelButton = $('pack-cancel');
   const resultBox = $('pack-result'), savedBox = $('pack-saved'), savedList = $('pack-saved-list'), POLL_MS = 1000;
   const SEED_NOTE = 'At the current settings the seed does not change votes.';
-  const CHAT_PLACEHOLDER = question.placeholder, MAX_BYTES = 64 * 1024, KINDS = {csv: 'CSV', json: 'JSON'};
+  const CHAT_PLACEHOLDER = question.placeholder, MAX_BYTES = 64 * 1024, KINDS = {text: 'Plain text', csv: 'CSV', json: 'JSON'};
   const token = () => document.querySelector('meta[name="maximus-token"]')?.content || '';
   let packs = [], fields = null, preview = null, ticket = 0, timer = null, privateNow = false;
   let job = null, starting = false, savedCount = 0, savedTicket = 0;
@@ -68,17 +68,20 @@
 
   // ---- reading what was pasted
   async function review() {
+    if ($('pack-review').disabled) return;
     const text = dataInput.value;
-    if (!text.trim()) { say('Paste some CSV or JSON data first.', 'error'); dataInput.focus(); return; }
+    if (!text.trim()) { say('Paste some text, CSV or JSON first.', 'error'); dataInput.focus(); return; }
     const size = new TextEncoder().encode(text).length;
     if (size > MAX_BYTES) return say(`This input is ${Math.ceil(size / 1024)} KB. The limit is ${MAX_BYTES / 1024} KB. Nothing was removed from your text.`, 'error');
     const mine = ++ticket;
-    say('Reading your data…');
+    say('Reading your data… Plain text goes through the local model, which can take a minute.');
+    $('pack-review').disabled = true;
     try {
       const body = await api('POST', '/api/packs/read', {text, input_type: typeInput.value, pack: select.value, question: question.value});
       if (mine !== ticket) return;
       say(''); openCard(body);
     } catch (error) { if (mine === ticket) say(error.message, 'error'); }
+    finally { $('pack-review').disabled = false; }
   }
 
   // ---- the review card

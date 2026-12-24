@@ -272,13 +272,13 @@ def chat(session_id: str, payload: ChatInput):
             "incognito": payload.incognito}
 
 
-def _job_exchange(payload):
+def _job_exchange(payload, wait=None):
     from utils.ipc import exchange, MAX_REQUEST_BYTES
     encoded = json.dumps(payload, allow_nan=False).encode() + b'\n'
     if len(encoded) >= MAX_REQUEST_BYTES:
         raise HTTPException(422, 'Job payload exceeds the input budget')
     try:
-        result = json.loads(exchange(encoded))
+        result = json.loads(exchange(encoded) if wait is None else exchange(encoded, response_timeout=wait))
     except (ValueError, RuntimeError, OSError) as error:
         raise HTTPException(503, 'Prediction service unavailable') from error
     if 'error' in result:
@@ -442,7 +442,7 @@ def lead_simulation_replay(session_id: str, replay_id: str = PathParam(pattern=r
 class PackText(BaseModel):
     model_config = ConfigDict(extra='forbid')
     text: str
-    input_type: Literal['auto', 'csv', 'json'] = 'auto'
+    input_type: Literal['auto', 'text', 'csv', 'json'] = 'auto'
     pack: str = Field(min_length=1, max_length=64)
     question: str = ''
 
@@ -459,7 +459,7 @@ def pack_list():
 
 @app.post('/api/packs/read')
 def pack_read(payload: PackText):
-    return _job_exchange(dict(payload.model_dump(), operation='pack_read'))
+    return _job_exchange(dict(payload.model_dump(), operation='pack_read'), wait=200)   # plain text waits for the local model
 
 
 @app.post('/api/packs/preview')

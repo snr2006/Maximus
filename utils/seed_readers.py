@@ -36,6 +36,11 @@ def _text(raw):
     return text
 
 
+def read_text(raw):
+    """Plain text, with line endings unified and other control characters turned into spaces."""
+    return re.sub(r'[\x00-\x08\x0b-\x1f\x7f]', ' ', _text(raw).replace('\r\n', '\n').replace('\r', '\n')).strip()
+
+
 def _delimiter(line):
     return max(',;\t', key=line.count)
 
