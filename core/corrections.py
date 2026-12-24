@@ -196,7 +196,7 @@ class _Message:
         try:
             return self._changes(self._joined(polite))
         except _Said as said:
-            return _answer(str(said))
+            return dict(_answer(str(said)), **({'again': True} if HELP in str(said) or 'one correction at a time' in str(said) else {}))       # the words stay in the bar
 
     def _question(self, part, asked):
         if part != asked or STATEMENT.fullmatch(part):
@@ -476,6 +476,7 @@ class _Message:
             found.add('current_delay')
         elif _COST.search(text) and not found:
             found.add('backup_extra_cost')
+            found |= {name for metric in self.metrics if metric['use'] and (name := translator._canonical(metric['name'])) not in translator.KNOWN[self.pack] and _COST.search(label(metric['name']))}
         elif _CURRENT_LEAD.search(text) and not found:
             found.add('normal_lead_time')
         return found
@@ -494,7 +495,17 @@ class _Message:
         if others.keys() & {'open', 'high', 'low'} and not re.search(r'\bclos', text, re.I):          # "the opening price" is not the price
             return set(others)
         longer = {name for name, size in others.items() if size > 1}
-        return longer or set(others) | self._names(text)
+        if longer:
+            return longer
+        found = set(others) | self._names(text)
+        # "The reserve" with both Supplies and Fuel reserve on the list: a loose word that another figure shares is not enough.
+        exact = any(set(map(translator._stem, re.findall(r'[a-z]+', label(name).casefold()))) <= words for name in found)
+        if found and not exact and not SECOND.search(text):
+            for metric in self.metrics:
+                shared = words & {translator._stem(word) for word in re.findall(r'[a-z]+', label(metric['name']).casefold())}
+                if metric['use'] == used and translator._canonical(metric['name']) not in translator.KNOWN.get(self.pack, ()) and any(pattern.search(word) for word in shared for pattern in (*_WORDS.values(), _COST, translator.LATE)):
+                    found.add(translator._canonical(metric['name']))
+        return found
 
     def _used(self, names):
         return [at for at, metric in enumerate(self.metrics) if metric['use'] and translator._canonical(metric['name']) in names]
@@ -633,6 +644,9 @@ class _Message:
         after = UNIT_AFTER.match(scope, place + len(raw))
         sign = re.search(r'([$€£¥₹]|\b(?:USD|EUR|INR|GBP|Rs\.?))\s*$', scope[:place], re.I)
         unit = _unit(after[1] if after else sign[1].rstrip('.') if sign else '')
+        spoken = IN_UNIT.search(scope)
+        if spoken and not unit:                                                                    # "change stock to 900 in units"
+            unit = _unit(spoken[1])
         if after and sign and _unit(sign[1].rstrip('.')) != unit:                             # "$250 a day"
             unit = _unit(sign[1].rstrip('.'))
         value = _plain_number(raw)
@@ -706,9 +720,10 @@ class _Message:
                 return {'backup_lead_time'} if SECOND.search(before) else {'backup_lead_time', name}
             late = self._used({'current_delay'})
             index = self._used(names)
-            if late and index and not self.tells_delay and not re.search(r'\blead[\s-]*time', own, re.I) and len(self.rows) == 1 and _plain_number(self.fields['rows'][self.rows[0]]['values'][late[0]]) not in (None, '0'):
+            now = _plain_number(self.fields['rows'][self.rows[0]]['values'][index[0]]) if index else None
+            in_all = now is not None and Decimal(value) in {Decimal(now) + Decimal(number) for match in translator.NUMBER.finditer(self.text) if (number := _plain_number(match.group()))}      # 26 = 14 + the delay of 12
+            if late and index and (in_all or not self.tells_delay) and not re.search(r'\blead[\s-]*time', own, re.I) and len(self.rows) == 1 and _plain_number(self.fields['rows'][self.rows[0]]['values'][late[0]]) not in (None, '0'):
                 # The facts say "delivery takes 24 days" for the normal time and the delay together.
-                now = _plain_number(self.fields['rows'][self.rows[0]]['values'][index[0]])
                 steps = [self._set(self.rows[0], index[0], value)] + ([self._set(self.rows[0], late[0], show(Decimal(value) - Decimal(now)))] if now and Decimal(value) > Decimal(now) else [])
                 raise _Unclear(f'Is {value} the normal delivery time{", or the time with the delay" if len(steps) > 1 else ""}?', '', [(f'{step["change"]["label"]}: {step["change"]["old"]} → {step["change"]["new"]}', [step]) for step in steps])
         if name == 'current_delay' and about_backup and not re.search(r'\bdelay\b', own, re.I):

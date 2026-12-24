@@ -202,7 +202,7 @@
       const body = await api('POST', '/api/packs/correct', {fields, text});
       if (at !== ticket || sent !== fields) { if (listed) say('The list changed while this was read. Send it again.', 'error'); return; }
       const done = () => { if (question.value.trim() === text) write(''); };
-      if (body.kind === 'answer') { done(); return say(body.text, 'answer'); }
+      if (body.kind === 'answer') { if (!body.again) done(); return say(body.text, 'answer'); }
       if (body.kind === 'change') { if (await apply(body.edits, body)) done(); return; }          // refused: the words stay in the bar
       done();
       if (body.kind === 'undo') {

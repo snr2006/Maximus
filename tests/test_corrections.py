@@ -129,6 +129,8 @@ class UnclearTests(Typed):
                 ('delivery takes 26 days with the delay', ['Normal delivery time: 14 days → 26 days', 'Delay: 10 days → 12 days']), ('the current supplier takes 26 days', ['Normal delivery time: 14 days → 26 days', 'Delay: 10 days → 12 days']),
                 ('we sell $250 a day', ['250 units a day', '250 USD']), ('the statement should say stay instead of switch', ['Stay instead of switch.', STAY, 'Order from both suppliers now.']),
                 ('our supplier takes 26 days and the backup costs 20% more', ['Normal delivery time: 14 days → 26 days', 'Delay: 10 days → 12 days']),
+                ('The delay is 12 days, so delivery takes 26 days', ['Normal delivery time: 14 days → 26 days', 'Delay: 10 days → 12 days']), ('The delay is 12 days. So delivery is 26 days.', ['Normal delivery time: 14 days → 26 days', 'Delay: 10 days → 12 days']),
+                ('change stock to 900 in units', ['900 days', '900 units']), ('the delay is 2 in weeks', ['14 days', '2 weeks']), ('the backup costs 20 in dollars', ['20%', '20 USD']),
                 ('make it 12', everything), ('Stock is fine, make it 12', everything), ('12 trucks', everything), ('make it 12 days', [everything[0], *everything[2:5]]),
                 ('backup is 6', everything[4:]), ('the stock is 12, not 10', [everything[0], everything[3]]), ('about 12 days late', ['Yes, 12 days']), ('the delay was 12 days', ['Yes, 12 days']),
                 ('10-12 days late', ['10 days', '12 days']), ('between 10 and 12 days late', ['10 days', '12 days']), ('the delay is 2 days longer', ['12 days (10 + 2)', '2 days']),
@@ -179,6 +181,24 @@ class UnclearTests(Typed):
             answer = self.say(text, fields)
             self.assertEqual({edit['field'] for edit in (answer.get('options') or [answer])[0]['edits']}, {f'rows.1.values.{column}'}, text)
 
+    def test_a_word_two_figures_share_is_asked_about(self):
+        def more(fields, name, unit, value):
+            fields = json.loads(json.dumps(fields))
+            fields['metrics'].append({'name': name, 'unit': unit, 'use': True})
+            fields['rows'][0]['values'].append(value)
+            return fields
+        priced, fuel = more(self.supply, 'unit_price', 'USD', '90'), more(self.defense, 'fuel_reserve', 'litres', '8')
+        for text, fields, other in (('the price is 95', priced, 'Unit price'), ('the cost is 45', priced, 'Unit price'), ('remove the price', priced, 'Unit price'), ('the reserve is 9', fuel, 'Fuel reserve')):
+            answer = self.say(text, fields)
+            self.assertEqual((answer['kind'], len(answer['options'])), ('ask', 2), text)
+            self.assertTrue(any(option['label'].startswith(other) for option in answer['options']), text)
+        for text, fields in (('the unit price is 95', priced), ('the backup costs 20% more', priced), ('the fuel reserve is 9', fuel), ('supplies are 9', fuel)):
+            self.assertEqual(self.say(text, fields)['kind'], 'change', text)
+
+    def test_words_that_were_not_understood_stay_in_the_bar(self):
+        self.assertTrue(self.say('hello')['again'])
+        self.assertNotIn('again', self.say('why 24 days?'))
+
     def test_the_two_orders_in_one_sentence_are_both_followed(self):
         answer = self.say('ignore the delay and set stock to 25')
         self.assertEqual([change['new'] for change in answer['changes']], ['left out', '25 days'])
@@ -217,7 +237,7 @@ class QuestionTests(Typed):
                              ('9' * 1000, 'too long'), ('hello', 'Type what is wrong'), ('delay is 10', 'already 10 days')):
             with self.subTest(text=text):
                 answer = self.say(text)
-                self.assertEqual(set(answer), {'kind', 'text'})
+                self.assertEqual(set(answer) - {'again'}, {'kind', 'text'})
                 self.assertIn(wanted, answer['text'])
 
     def test_undo_and_agreeing(self):
