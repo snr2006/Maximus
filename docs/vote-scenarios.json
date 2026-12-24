@@ -1,0 +1,593 @@
+{
+ "about": "Made-up scenarios with clear expected answers, written before any vote was measured (2026-12-25). \"opposite\" always has the opposite expected answer.",
+ "development": {
+  "supply_chain": [
+   {
+    "id": "s1",
+    "figures": {
+     "stock_on_hand": 21,
+     "daily_sales": 200,
+     "normal_lead_time": 14,
+     "current_delay": 10,
+     "backup_lead_time": 5,
+     "backup_extra_cost": 15
+    },
+    "note": "",
+    "statement": "Switch to the backup supplier now.",
+    "opposite": "Stay with the current supplier.",
+    "expected": "support"
+   },
+   {
+    "id": "s2",
+    "figures": {
+     "stock_on_hand": 60,
+     "daily_sales": 200,
+     "normal_lead_time": 14,
+     "current_delay": 10,
+     "backup_lead_time": 5,
+     "backup_extra_cost": 15
+    },
+    "note": "",
+    "statement": "Switch to the backup supplier now.",
+    "opposite": "Stay with the current supplier.",
+    "expected": "oppose"
+   },
+   {
+    "id": "s3",
+    "figures": {
+     "stock_on_hand": 12,
+     "daily_sales": 90,
+     "normal_lead_time": 10,
+     "current_delay": 9,
+     "backup_lead_time": 4,
+     "backup_extra_cost": 8
+    },
+    "note": "",
+    "statement": "The current supplier will deliver before the stock runs out.",
+    "opposite": "The stock will run out before the current supplier delivers.",
+    "expected": "oppose"
+   },
+   {
+    "id": "s4",
+    "figures": {
+     "stock_on_hand": 45,
+     "daily_sales": 30,
+     "normal_lead_time": 20,
+     "current_delay": 5,
+     "backup_lead_time": 9,
+     "backup_extra_cost": 25
+    },
+    "note": "",
+    "statement": "The stock will last until the current supplier delivers.",
+    "opposite": "The stock will not last until the current supplier delivers.",
+    "expected": "support"
+   },
+   {
+    "id": "s5",
+    "figures": {
+     "stock_on_hand": 9,
+     "daily_sales": 400,
+     "normal_lead_time": 7,
+     "current_delay": 12,
+     "backup_lead_time": 6,
+     "backup_extra_cost": 10
+    },
+    "note": "",
+    "statement": "Order from the backup supplier to avoid running out of stock.",
+    "opposite": "Do not order from the backup supplier; wait for the current delivery.",
+    "expected": "support"
+   },
+   {
+    "id": "s6",
+    "figures": {
+     "stock_on_hand": 50,
+     "daily_sales": 120,
+     "normal_lead_time": 12,
+     "current_delay": 2,
+     "backup_lead_time": 30,
+     "backup_extra_cost": 20
+    },
+    "note": "",
+    "statement": "Pay the backup supplier's higher price for this delivery.",
+    "opposite": "Wait for the current supplier's delivery.",
+    "expected": "oppose"
+   }
+  ],
+  "finance": [
+   {
+    "id": "f1",
+    "figures": {
+     "price": [
+      100,
+      103,
+      97,
+      108
+     ]
+    },
+    "note": "",
+    "statement": "The price is higher at the end than at the start.",
+    "opposite": "The price is lower at the end than at the start.",
+    "expected": "support"
+   },
+   {
+    "id": "f2",
+    "figures": {
+     "price": [
+      250,
+      246,
+      240,
+      231
+     ]
+    },
+    "note": "",
+    "statement": "The price rose over this period.",
+    "opposite": "The price fell over this period.",
+    "expected": "oppose"
+   },
+   {
+    "id": "f3",
+    "figures": {
+     "price": [
+      62,
+      66,
+      71,
+      74
+     ]
+    },
+    "note": "",
+    "statement": "The last price is the highest price.",
+    "opposite": "The last price is not the highest price.",
+    "expected": "support"
+   },
+   {
+    "id": "f4",
+    "figures": {
+     "price": [
+      80,
+      86,
+      91,
+      84
+     ]
+    },
+    "note": "Our rule: sell only when the last price is above 90 USD. Otherwise hold.",
+    "statement": "Sell now.",
+    "opposite": "Hold and do not sell now.",
+    "expected": "oppose"
+   },
+   {
+    "id": "f5",
+    "figures": {
+     "price": [
+      40,
+      37,
+      34,
+      31
+     ]
+    },
+    "note": "Our rule: buy when the last price is below 33 USD. Otherwise wait.",
+    "statement": "Buy now.",
+    "opposite": "Wait and do not buy now.",
+    "expected": "support"
+   },
+   {
+    "id": "f6",
+    "figures": {
+     "price": [
+      500,
+      512,
+      530,
+      521
+     ]
+    },
+    "note": "",
+    "statement": "The price went up in the last step.",
+    "opposite": "The price went down in the last step.",
+    "expected": "oppose"
+   }
+  ],
+  "defense": [
+   {
+    "id": "d1",
+    "figures": {
+     "days_of_supply": 40,
+     "disruption_days": 25
+    },
+    "note": "",
+    "statement": "The supplies will last until the disruption ends.",
+    "opposite": "The supplies will run out before the disruption ends.",
+    "expected": "support"
+   },
+   {
+    "id": "d2",
+    "figures": {
+     "days_of_supply": 10,
+     "disruption_days": 30
+    },
+    "note": "",
+    "statement": "The supplies will last until the disruption ends.",
+    "opposite": "The supplies will run out before the disruption ends.",
+    "expected": "oppose"
+   },
+   {
+    "id": "d3",
+    "figures": {
+     "days_of_supply": 14,
+     "disruption_days": 35
+    },
+    "note": "",
+    "statement": "Ask for more supplies now.",
+    "opposite": "Do not ask for more supplies; what we have is enough.",
+    "expected": "support"
+   },
+   {
+    "id": "d4",
+    "figures": {
+     "days_of_supply": 90,
+     "disruption_days": 20
+    },
+    "note": "",
+    "statement": "Cut daily use now, or the supplies will not last.",
+    "opposite": "Keep daily use as it is; the supplies will last.",
+    "expected": "oppose"
+   },
+   {
+    "id": "d5",
+    "figures": {
+     "days_of_supply": 55,
+     "disruption_days": 15
+    },
+    "note": "",
+    "statement": "There is no supply shortage during this disruption.",
+    "opposite": "There is a supply shortage during this disruption.",
+    "expected": "support"
+   },
+   {
+    "id": "d6",
+    "figures": {
+     "days_of_supply": 18,
+     "disruption_days": 24
+    },
+    "note": "",
+    "statement": "We can get through the disruption without a new delivery.",
+    "opposite": "We need a new delivery to get through the disruption.",
+    "expected": "oppose"
+   }
+  ]
+ },
+ "hidden": {
+  "supply_chain": [
+   {
+    "id": "S1",
+    "figures": {
+     "stock_on_hand": 16,
+     "daily_sales": 150,
+     "normal_lead_time": 12,
+     "current_delay": 11,
+     "backup_lead_time": 6,
+     "backup_extra_cost": 12
+    },
+    "note": "",
+    "statement": "Switch to the backup supplier now.",
+    "opposite": "Do not switch to the backup supplier now.",
+    "expected": "support"
+   },
+   {
+    "id": "S2",
+    "figures": {
+     "stock_on_hand": 75,
+     "daily_sales": 80,
+     "normal_lead_time": 18,
+     "current_delay": 6,
+     "backup_lead_time": 7,
+     "backup_extra_cost": 22
+    },
+    "note": "",
+    "statement": "Switch to the backup supplier now.",
+    "opposite": "Do not switch to the backup supplier now.",
+    "expected": "oppose"
+   },
+   {
+    "id": "S3",
+    "figures": {
+     "stock_on_hand": 28,
+     "daily_sales": 60,
+     "normal_lead_time": 9,
+     "current_delay": 4,
+     "backup_lead_time": 5,
+     "backup_extra_cost": 18
+    },
+    "note": "",
+    "statement": "We can wait for the current supplier without running out of stock.",
+    "opposite": "We will run out of stock if we wait for the current supplier.",
+    "expected": "support"
+   },
+   {
+    "id": "S4",
+    "figures": {
+     "stock_on_hand": 10,
+     "daily_sales": 500,
+     "normal_lead_time": 15,
+     "current_delay": 3,
+     "backup_lead_time": 8,
+     "backup_extra_cost": 30
+    },
+    "note": "",
+    "statement": "Our stock covers the wait for the current supplier.",
+    "opposite": "Our stock does not cover the wait for the current supplier.",
+    "expected": "oppose"
+   },
+   {
+    "id": "S5",
+    "figures": {
+     "stock_on_hand": 19,
+     "daily_sales": 220,
+     "normal_lead_time": 16,
+     "current_delay": 8,
+     "backup_lead_time": 10,
+     "backup_extra_cost": 9
+    },
+    "note": "",
+    "statement": "Use the backup supplier for the next order.",
+    "opposite": "Use the current supplier for the next order.",
+    "expected": "support"
+   },
+   {
+    "id": "S6",
+    "figures": {
+     "stock_on_hand": 40,
+     "daily_sales": 45,
+     "normal_lead_time": 10,
+     "current_delay": 5,
+     "backup_lead_time": 25,
+     "backup_extra_cost": 16
+    },
+    "note": "",
+    "statement": "Use the backup supplier for the next order.",
+    "opposite": "Use the current supplier for the next order.",
+    "expected": "oppose"
+   },
+   {
+    "id": "S7",
+    "figures": {
+     "stock_on_hand": 13,
+     "daily_sales": 310,
+     "normal_lead_time": 8,
+     "current_delay": 14,
+     "backup_lead_time": 9,
+     "backup_extra_cost": 20
+    },
+    "note": "",
+    "statement": "The backup supplier can deliver before the stock runs out.",
+    "opposite": "The backup supplier cannot deliver before the stock runs out.",
+    "expected": "support"
+   },
+   {
+    "id": "S8",
+    "figures": {
+     "stock_on_hand": 66,
+     "daily_sales": 70,
+     "normal_lead_time": 21,
+     "current_delay": 9,
+     "backup_lead_time": 12,
+     "backup_extra_cost": 35
+    },
+    "note": "",
+    "statement": "A shortage is coming, so pay extra for the backup supplier.",
+    "opposite": "No shortage is coming, so do not pay extra for the backup supplier.",
+    "expected": "oppose"
+   }
+  ],
+  "finance": [
+   {
+    "id": "F1",
+    "figures": {
+     "price": [
+      145,
+      150,
+      158,
+      163
+     ]
+    },
+    "note": "",
+    "statement": "The price has gone up since the first day.",
+    "opposite": "The price has gone down since the first day.",
+    "expected": "support"
+   },
+   {
+    "id": "F2",
+    "figures": {
+     "price": [
+      72,
+      70,
+      75,
+      64
+     ]
+    },
+    "note": "",
+    "statement": "The price has gone up since the first day.",
+    "opposite": "The price has gone down since the first day.",
+    "expected": "oppose"
+   },
+   {
+    "id": "F3",
+    "figures": {
+     "price": [
+      310,
+      298,
+      305,
+      287
+     ]
+    },
+    "note": "",
+    "statement": "The last price is the lowest price.",
+    "opposite": "The last price is not the lowest price.",
+    "expected": "support"
+   },
+   {
+    "id": "F4",
+    "figures": {
+     "price": [
+      18,
+      24,
+      29,
+      22
+     ]
+    },
+    "note": "",
+    "statement": "The last price is the highest price.",
+    "opposite": "The last price is not the highest price.",
+    "expected": "oppose"
+   },
+   {
+    "id": "F5",
+    "figures": {
+     "price": [
+      95,
+      101,
+      99,
+      112
+     ]
+    },
+    "note": "Our rule: sell when the last price is above 105 USD. Otherwise hold.",
+    "statement": "Sell now.",
+    "opposite": "Hold and do not sell now.",
+    "expected": "support"
+   },
+   {
+    "id": "F6",
+    "figures": {
+     "price": [
+      205,
+      199,
+      196,
+      201
+     ]
+    },
+    "note": "Our rule: buy only when the last price is below 190 USD. Otherwise wait.",
+    "statement": "Buy now.",
+    "opposite": "Wait and do not buy now.",
+    "expected": "oppose"
+   },
+   {
+    "id": "F7",
+    "figures": {
+     "price": [
+      420,
+      433,
+      418,
+      441
+     ]
+    },
+    "note": "",
+    "statement": "The most recent price change was a rise.",
+    "opposite": "The most recent price change was a fall.",
+    "expected": "support"
+   },
+   {
+    "id": "F8",
+    "figures": {
+     "price": [
+      58,
+      55,
+      52,
+      47
+     ]
+    },
+    "note": "Our rule: keep the shares only while the last price is above 50 USD.",
+    "statement": "Keep the shares.",
+    "opposite": "Sell the shares.",
+    "expected": "oppose"
+   }
+  ],
+  "defense": [
+   {
+    "id": "D1",
+    "figures": {
+     "days_of_supply": 33,
+     "disruption_days": 21
+    },
+    "note": "",
+    "statement": "Our supplies cover the whole disruption.",
+    "opposite": "Our supplies do not cover the whole disruption.",
+    "expected": "support"
+   },
+   {
+    "id": "D2",
+    "figures": {
+     "days_of_supply": 12,
+     "disruption_days": 45
+    },
+    "note": "",
+    "statement": "Our supplies cover the whole disruption.",
+    "opposite": "Our supplies do not cover the whole disruption.",
+    "expected": "oppose"
+   },
+   {
+    "id": "D3",
+    "figures": {
+     "days_of_supply": 9,
+     "disruption_days": 28
+    },
+    "note": "",
+    "statement": "Request extra supplies today.",
+    "opposite": "There is no need to request extra supplies.",
+    "expected": "support"
+   },
+   {
+    "id": "D4",
+    "figures": {
+     "days_of_supply": 80,
+     "disruption_days": 30
+    },
+    "note": "",
+    "statement": "Request extra supplies today to avoid running out.",
+    "opposite": "There is no need to request extra supplies.",
+    "expected": "oppose"
+   },
+   {
+    "id": "D5",
+    "figures": {
+     "days_of_supply": 17,
+     "disruption_days": 26
+    },
+    "note": "",
+    "statement": "Start rationing now so that the supplies last.",
+    "opposite": "Rationing is not needed; the supplies will last.",
+    "expected": "support"
+   },
+   {
+    "id": "D6",
+    "figures": {
+     "days_of_supply": 64,
+     "disruption_days": 22
+    },
+    "note": "",
+    "statement": "Start rationing now, or the supplies will run out too early.",
+    "opposite": "Rationing is not needed; the supplies will last.",
+    "expected": "oppose"
+   },
+   {
+    "id": "D7",
+    "figures": {
+     "days_of_supply": 50,
+     "disruption_days": 36
+    },
+    "note": "",
+    "statement": "We will still have supplies when the disruption is over.",
+    "opposite": "We will have no supplies left when the disruption is over.",
+    "expected": "support"
+   },
+   {
+    "id": "D8",
+    "figures": {
+     "days_of_supply": 7,
+     "disruption_days": 16
+    },
+    "note": "",
+    "statement": "We will still have supplies when the disruption is over.",
+    "opposite": "We will have no supplies left when the disruption is over.",
+    "expected": "oppose"
+   }
+  ]
+ }
+}
