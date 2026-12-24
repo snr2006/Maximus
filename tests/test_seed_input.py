@@ -374,6 +374,7 @@ class RunTests(RunBoundary):
         doc = body['result']
         self.assertEqual((body['state'], doc['answered'], sum(doc['votes'].values()), len(doc['quotes'])), ('complete', 256, 256, 256))
         self.assertEqual(body['progress'], {'completed': 256, 'failed': 0, 'total': 256})
+        self.assertEqual(doc['retries'], 0)
         self.assertEqual((len(self.heard), len(set(self.heard))), (256, 256))
         for text in self.heard:
             self.assertEqual(json.loads(text.split('\n', 1)[1])['brief'], doc['text'], 'exactly the reviewed text, unshortened')

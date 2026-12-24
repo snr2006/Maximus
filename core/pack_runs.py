@@ -44,7 +44,7 @@ def document(report, prepared):
         'answered': len(answered), 'personas': len(report['results']),
         'scores': {position: f'{100 * weights[position] / total:.1f}%' if total else 'n/a' for position in POSITIONS},
         'model': report['model'], 'model_digest': report['model_digest'], 'request_key': report['request_key'],
-        'elapsed_seconds': round(report['metrics']['elapsed_seconds']),
+        'elapsed_seconds': round(report['metrics']['elapsed_seconds']), 'retries': report['metrics']['retries'],
         'quotes': [{'role': row['role'], 'focus': row['focus'], 'position': row['assessment']['position'],
                     'confidence': row['assessment']['confidence'], 'text': row['assessment']['summary']}
                    for row in sorted(answered, key=lambda row: (-row['assessment']['confidence'], row['id']))]}
