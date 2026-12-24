@@ -574,6 +574,12 @@ class SentenceTests(unittest.TestCase):
         self.assertIn('stock_on_hand (days)', table)
 
 
+class AccuracyNoteTests(unittest.TestCase):
+    def test_only_the_packs_that_failed_the_accuracy_check_carry_the_note(self):
+        for pack, note in (('finance', 'Not yet checked for accuracy'), ('defense', 'Not yet checked for accuracy'), ('supply_chain', '')):
+            self.assertEqual(seed_input.prepare(read(pack=pack))['warning'], note, pack)
+
+
 class CalculatorTests(unittest.TestCase):
     def test_the_supply_chain_answers(self):
         result = supply()

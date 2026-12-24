@@ -77,6 +77,7 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     assert.equal(await field('seed').inputValue(), '7');
     assert.match(await text(page, '#pack-card'), /At the current settings the seed does not change votes\./);
     assert.match(await text(page, '#pack-check'), /What unit is "price" in\?/);
+    assert.match(await text(page, '#pack-check'), /Not yet checked for accuracy/);
     assert.equal(await field('metrics.0.unit').getAttribute('aria-invalid'), 'true');
     assert.equal(await page.locator('.pack-text').count(), 0, 'no final text while something is missing');
     await field('metrics.0.unit').fill('USD');
@@ -219,6 +220,8 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.locator('#pack-card').waitFor();
     await page.locator('[data-field="metrics.0.unit"]').fill('USD');
     await page.getByText('the rows are about different things', {exact: false}).waitFor();
+    await page.locator('#pack-card select').first().selectOption('supply_chain');
+    await page.waitForFunction(() => !/Not yet checked for accuracy/.test(document.getElementById('pack-check').textContent));
     await page.getByRole('button', {name: 'Back', exact: true}).click();
 
     const phone = await open({width: 390, height: 844});

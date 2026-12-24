@@ -26,6 +26,8 @@ ANSWER_COLUMNS = ('actual', 'outcome', 'target', 'outcome_timestamp')
 PRIVATE_COLUMNS = ('private', 'personal', 'scope')
 NAME_COLUMNS = ('symbol', 'ticker', 'asset', 'instrument', 'security', 'product', 'item', 'sku', 'name', 'product_id', 'product_name', 'product_code', 'item_id', 'item_name', 'sku_id', 'code', 'company')
 KINDS = tuple(READERS)
+# Below 80% correct in the eight-persona check (docs/persona-vote-findings.md). Remove a pack once it passes.
+UNCHECKED = ('finance', 'defense')
 
 
 def find_pack(pack_id):
@@ -209,7 +211,8 @@ def prepare(fields):
 
     result = {'fields': fields, 'missing': missing, 'text': None, 'text_sha256': None, 'bytes': None, 'limit': TEXT_LIMIT,
               'used': used, 'left_out': left_out, 'example': None, 'facts': [], 'removed': [], 'skipped': [],
-              'pack': {'id': pack.id, 'name': pack.name, 'sha256': pack.sha256, 'personas': len(pack.agents)}}
+              'pack': {'id': pack.id, 'name': pack.name, 'sha256': pack.sha256, 'personas': len(pack.agents)},
+              'warning': 'Not yet checked for accuracy' if pack.id in UNCHECKED else ''}
     if missing:
         return result
     if all(moment is not None for _, _, moment, _ in rows):

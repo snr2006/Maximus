@@ -188,6 +188,7 @@
   }
   function showPreview(body) {
     const box = $('pack-check'); box.replaceChildren(); mark(body.missing);
+    if (body.warning) box.append(node('p', body.warning, 'lead-notice'));
     if (body.facts.length || body.removed.length || body.skipped.length) box.append(factList(body));
     if (body.missing.length) box.append(node('h4', 'Missing or unclear'), list(body.missing.map(item => item.message)));
     else {
