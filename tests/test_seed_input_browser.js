@@ -227,6 +227,8 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await send(page, 'the delay is 11');
     await stateSays(page, 'could not complete that');
     assert.deepEqual([await text(page, '.pack-list'), await page.locator('#chat-input').inputValue(), await page.locator('#pack-start').isEnabled()], [steady, 'the delay is 11', true]);
+    await page.click('#pack-start');
+    await stateSays(page, 'was not sent');                 // typed words that were not sent hold the run back
     await send(page, 'stock 65 and sales 250');
     await listSays('Stock: was 60 days, now 65 days.*Sales: was 200 units a day, now 250 units a day');
     assert.deepEqual(await crossedOut(), ['60 days', '200 units a day', '10 days'], 'earlier corrections stay visible');

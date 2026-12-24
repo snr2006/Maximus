@@ -38,7 +38,7 @@ NEXT_ORDER = re.compile(r"\s*(?:[,;]|\band\b|\bthen\b)\s*(?:(?:and|then)\s+)*(?=
 
 # ---- the words a sentence may hold besides figures, rows, numbers and units. With any other word its change is only offered.
 SAFE = set('a an the my our your their its it this that these those there is are was be been should must needs need to of on in for at and but with by as so also just only please now currently actually really '
-           'today exactly change changed set make update correct corrected correction fix put replace use instead from into we you i us have has hold sell sells take takes cost costs more extra higher late behind '
+           'today exactly time times they normally can while change changed set make update correct corrected correction fix put replace use instead from into we you i us have has hold sell sells take takes cost costs more extra higher late behind '
            'normal usual regular standard main last lasts supplier suppliers vendor vendors figure number value amount day days right real true mean meant left still say read s re m ll ve d'.split())
 SAFE_OUT = SAFE | set('leave out remove drop ignore exclude delete skip forget don t do not send count add back bring include tick again too list figures values'.split())
 ODD_SIGNS = re.compile(r'[~<>≈≤≥±*^?|{}\[\]\\]')
@@ -66,12 +66,13 @@ MONTH = r'(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Au
 DATE = re.compile(rf'\b(?:\d{{1,2}}(?:st|nd|rd|th)?\s+(?:of\s+)?{MONTH}|{MONTH}\s+\d{{1,2}}(?:st|nd|rd|th)?)\b(?:,?\s+\d{{4}}\b)?|\b\d{{4}}-\d\d-\d\d\b', re.I)
 ROW = re.compile(r'\brow\s+(\d{1,3})\b', re.I)
 LAST = re.compile(r'\b(?:last|latest|newest|most\s+recent|final|current)\b(?!\s+(?:year|month|week|quarter|supplier))', re.I)
-FIRST = re.compile(r'\b(?:first|oldest|earliest|starting|opening)\b', re.I)
+OURS = re.compile(r'\b(?:normal|normally|usual|usually|current|regular|standard|main|existing|our)\b', re.I)
+FIRST = re.compile(r'\b(?:first|oldest|earliest|starting)\b', re.I)
 LEAVE = re.compile(r"(?:leave\b(?=.*\bout\b)|remove|drop|ignore|exclude|delete|skip|forget|take)\b|(?:don't|do\s+not)\s+(?:use|include|send|count)\b", re.I)
 BRING = re.compile(r'(?:add|include|use|bring|put|tick)\b', re.I)
 IN_UNIT = re.compile(rf'\b(?:in|measured\s+in)\s+({_UNIT})', re.I)
 UP = r'more|longer|higher|extra|additional|another|add(?:ed)?|increase[ds]?|raised?|extend(?:ed)?|plus|up|rose|risen|grew|grown|jumped|gained|slipped|on\s+top\s+of|too\s+(?:short|low|few|little)'
-DOWN = r'less|fewer|shorter|lower|subtract|decreased?|reduced?|cut|shorten(?:ed)?|minus|down|fell|fallen|dropped|lost|used|below|short|off\s+(?:the|of|from)|too\s+(?:long|high|many|much)'
+DOWN = r'less|fewer|shorter|lower|subtract|decreased?|reduced?|cut|shorten(?:ed)?|minus|down|fell|fallen|drop(?:ped)?|remove|lost|used|below|short|off\s+(?:the|of|from)|too\s+(?:long|high|many|much)'
 PER_OTHER = re.compile(r'(?:/|\b(?:per|an?|each|every)\b)\s*(?P<unit>week|fortnight|month|quarter|year|hour)\b|\b(?P<word>weekly|monthly|quarterly|yearly|annual(?:ly)?|hourly)\b', re.I)
 OTHER_SUPPLIER = re.compile(r'\b(?:second|other|new|another|different|alternative|emergency|spare)\s+(?:supplier|vendor|provider)\b|\b(?:supplier|vendor)\s+[b-z2-9]\b|\bair\s*freight\b', re.I)
 RELATIVE = re.compile(rf'\b(?P<word>{UP}|{DOWN})\b|\bby\s+(?=[$€£¥₹]?\d)', re.I)
@@ -156,6 +157,7 @@ def _blank(text, start, end):
 class _Message:
     def __init__(self, result, text):
         self.result, self.fields, self.text = result, result['fields'], text
+        self.earlier = []                                      # the sentences before the one that is read
         self.pack, self.metrics = self.fields['pack'], self.fields['metrics']
         self.rows = [at for at, row in enumerate(self.fields['rows']) if row['use']]
         if len(self.rows) > 1:
@@ -191,6 +193,8 @@ class _Message:
             return False
         if ASIDE.search(part) or any(ASKS.match(clause) for clause in re.split(r'\s*[,;:–—]\s*', part)[1:] if not re.match(r"(?:do\s+not|don't|(?:should|would|will)\s+be|is\s+(?:now\s+)?\d)\b", clause, re.I)):
             return True
+        if re.match(r'(?:has|have|had|was|were|may|might|shall)\s+(?:the|it|they|we|you|our|my|this|that|there)\b', part, re.I):
+            return True
         return part.rstrip(' .!"”').endswith('?') or bool(ASKS.match(part)) and not re.match(r"(?:do\s+not|don't|should\s+be|would\s+be|will\s+be)\b", part, re.I)
 
     def _orders(self, clause):
@@ -222,6 +226,7 @@ class _Message:
                 self._part(part, steps, unclear)
             except _Unclear as ask:
                 unclear.append(ask.args)
+            self.earlier.append(part)
         values = {}
         for step in steps:
             values.setdefault(step['key'], {})[step['change']['new']] = step
@@ -303,11 +308,14 @@ class _Message:
             rest = re.sub(rf'\b{re.escape(label(metric["name"]))}s?\b', ' ', rest, flags=re.I)
         odd = ODD_SIGNS.search(rest) or [word for word in re.findall(r'[^\W\d_]+', rest.casefold()) if word not in safe]
         done = {step['key'].split(':', 1)[-1].removeprefix('use ') for step in steps}
-        named = {self.metrics[at]['name'] for piece in BREAK.split(part) for at in self._used(self._named(piece))}
+        pieces = BREAK.split(part)
+        decision = [piece for piece in pieces if not re.search(r'\d', piece) and DECISION.match(piece) and not self._named(piece)]        # "sell now, the last price is 98"
+        named = {self.metrics[at]['name'] for piece in pieces for at in self._used(self._named(piece))
+                 if not ('backup_lead_time' in done and SECOND.search(part) and not OURS.search(piece) and translator._canonical(self.metrics[at]['name']) == 'normal_lead_time')}       # "it takes 6 days"
         now = {_plain_number(match.group()) for step in steps for match in translator.NUMBER.finditer(step['change']['old'])}
         strange = [old for old in olds if _plain_number(old) not in now]
-        partly = named - done or strange
-        if asked and (odd or strange):
+        partly = named - done or strange or decision
+        if asked and (odd or partly) or len({step['key'] for step in steps}) < len(steps) and (odd or partly):
             raise _Said(f'Not every part is clear. Type one correction at a time, for example “delay 12 days”. {NOTHING}')
         if not asked and (odd or partly):
             told = '; '.join(f'{step["change"]["label"]}: {step["change"]["old"] or "added"} → {step["change"]["new"]}' for step in steps)
@@ -329,9 +337,13 @@ class _Message:
         if not how and re.fullmatch(r"(?:(?:looks?|seems?)\s+)?(?:good|right|fine|ok(?:ay)?|correct)[\s.!]*", text, re.I):
             raise _Said(START)
         quoted = how in (':', '=') or re.fullmatch(r'\s*[“"\'].*[”"\'][\s.]*', text, re.S)
-        old = re.search(r',?\s*(?:and\s+)?\b(?:not|instead\s+of|rather\s+than)\s+(.+)$', text, re.I | re.S)
-        if old and re.sub(r'\W+', ' ', old[1]).strip().casefold() in re.sub(r'\W+', ' ', self.fields['statement']).casefold():
+        # "..., not <the whole statement as it is now>" names the old one. Any other "not" belongs to the new statement.
+        old = re.search(r'\s*,\s*(?:and\s+)?(?:not|instead\s+of|rather\s+than)\s+(.+)$', text, re.I | re.S)
+        if old and re.sub(r'\W+', ' ', old[1]).strip().casefold() == re.sub(r'\W+', ' ', self.fields['statement']).strip().casefold():
             text = text[:old.start()]
+        order = NEXT_ORDER.search(text)
+        if order and not re.match(r'\s*[“"]', text) and (self._named(text[order.end():]) or self._rows_named(text[order.end():])[0]):
+            raise _Said(f'Type the statement and the other changes as separate sentences. {NOTHING}')
         text = ' '.join(text.split()).strip(' “”"\'')
         if text.endswith('?'):
             self._offer(ask, [item for item in plain_words.suggestions(self.pack, text) if item not in plain_words.STATEMENTS.get(self.pack, ())])
@@ -385,7 +397,9 @@ class _Message:
         raise _Said(HELP)
 
     def _leave(self, part):
-        steps = []
+        steps, said = [], LEAVE.match(part)
+        if re.search(r"\b(?:not|keep|use|but|except|only|instead)\b|n't\b", part[said.end() if said else 0:], re.I):
+            raise _Said(f'Type only what to leave out, for example “leave out the sales”. {NOTHING}')
         for piece in BREAK.split(part):
             rows, text = self._rows_named(piece)
             at = self._used(self._named(text))
@@ -446,6 +460,10 @@ class _Message:
             said = [translator._stem(word) for word in re.findall(r'[a-z]+', label(metric['name']).casefold())]
             if metric['use'] == used and name not in translator.KNOWN.get(self.pack, ()) and said and set(said) <= words:
                 others[name] = len(said)
+        if re.search(r'\bopen(?:ing|ed)?\b', text, re.I):
+            others.update({name: 1 for metric in self.metrics if (name := translator._canonical(metric['name'])) == 'open' and metric['use'] == used})
+        if others.keys() & {'open', 'high', 'low'} and not re.search(r'\bclos', text, re.I):          # "the opening price" is not the price
+            return set(others)
         longer = {name for name, size in others.items() if size > 1}
         return longer or set(others) | self._names(text)
 
@@ -561,7 +579,7 @@ class _Message:
             # "It was 12 days" may be about the past, so it is confirmed first.
             sure = clean.get(number.start()) is not None and not re.search(r'\bwas\s*$', text[:number.start()], re.I)
             try:
-                steps.append(self._one(text[starts[at]:end], number.start() - starts[at], number.group(), sure, mine[0] if mine else None, here.pop() if len(here) == 1 else only))
+                steps.append(self._one(text[starts[at]:end], number.start() - starts[at], number.group(), sure, mine[0] if mine else None, here.pop() if len(here) == 1 else only, before=part[:starts[at]]))
             except _Unclear as ask:
                 unclear.append(ask.args)
         return [old for _, old, _ in olds]
@@ -581,11 +599,11 @@ class _Message:
         fact = next((fact for fact in self.result['facts'] if value in _written(fact['text'])), None)
         return f'{_worked(fact)} It is calculated, so correct the figure it comes from. {NOTHING}' if fact else ''
 
-    def _one(self, scope, place, raw, clean, old, row):
+    def _one(self, scope, place, raw, clean, old, row, before=''):
         """One number with the words around it -> a step, or _Unclear with buttons."""
         after = UNIT_AFTER.match(scope, place + len(raw))
-        before = re.search(r'([$€£¥₹]|\b(?:USD|EUR|INR|GBP|Rs\.?))\s*$', scope[:place], re.I)
-        unit = _unit(after[1] if after else before[1].rstrip('.') if before else '')
+        sign = re.search(r'([$€£¥₹]|\b(?:USD|EUR|INR|GBP|Rs\.?))\s*$', scope[:place], re.I)
+        unit = _unit(after[1] if after else sign[1].rstrip('.') if sign else '')
         value = _plain_number(raw)
         big = translator.MAGNITUDE.match(scope, place + len(raw))
         if value is None or big or len(value) > 32:
@@ -600,8 +618,10 @@ class _Message:
             stop = match.start() if match else len(scope)
             pieces.append((start, scope[start:stop]))
             start = match.end() if match else stop
-        own = next((text for begin, text in pieces if begin <= place <= begin + len(text)), scope)
+        at, own = next(((begin, text) for begin, text in pieces if begin <= place <= begin + len(text)), (0, scope))
         names = self._named(own)
+        if self.pack == 'supply_chain' and len(names) == 1 and not SECOND.search(own):
+            names = self._whose(names, own, before + scope[:at], value)
         if not names:
             names = {name for _, text in pieces if text != own and self._only_names(text) for name in self._named(text)}
         found = self._used(names)
@@ -641,6 +661,25 @@ class _Message:
                     return self._which_row(mine or self.rows, index, value)
                 row = mine[0]
         return self._checked(row, index, value, unit, scope, place, raw, clean)
+
+    def _whose(self, names, own, before, value):
+        """Which supplier "takes 6 days" or "costs 20% more" is about, from the supplier that was named last."""
+        name, told = next(iter(names)), ' '.join([*self.earlier, before])
+        backup, ours = ([match.start() for match in pattern.finditer(told)][-1:] for pattern in (SECOND, OURS))
+        about_backup = bool(backup) and (not ours or backup > ours)
+        if name == 'normal_lead_time' and not OURS.search(own):
+            if about_backup:
+                return {'backup_lead_time'} if SECOND.search(before) else {'backup_lead_time', name}
+            late = self._used({'current_delay'})
+            index = self._used(names)
+            if late and index and not before.strip() and not re.search(r'\blead[\s-]*time', own, re.I) and len(self.rows) == 1 and _plain_number(self.fields['rows'][self.rows[0]]['values'][late[0]]) not in (None, '0'):
+                # The facts say "delivery takes 24 days" for the normal time and the delay together.
+                now = _plain_number(self.fields['rows'][self.rows[0]]['values'][index[0]])
+                steps = [self._set(self.rows[0], index[0], value)] + ([self._set(self.rows[0], late[0], show(Decimal(value) - Decimal(now)))] if now and Decimal(value) > Decimal(now) else [])
+                raise _Unclear(f'Is {value} the normal delivery time{", or the time with the delay" if len(steps) > 1 else ""}?', '', [(f'{step["change"]["label"]}: {step["change"]["old"]} → {step["change"]["new"]}', [step]) for step in steps])
+        if name == 'current_delay' and about_backup and not re.search(r'\bdelay\b', own, re.I):
+            return {'backup_lead_time', name}
+        return names
 
     def _which(self, places, asked, value, row):
         cells = [cell for place in places for cell in ([place] if isinstance(place, tuple) else [(at, place) for at in (self.rows if row is None else [row])])]

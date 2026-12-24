@@ -167,6 +167,7 @@
     }
     const crossed = new Map(marks);
     for (const {key, label, old, new: now} of said?.changes || []) {
+      if (/^\d+:/.test(key)) crossed.delete(`use ${key.replace(/^\d+:/, '')}`);           // it is on the list again
       const first = crossed.has(key) ? crossed.get(key).old : old;          // several corrections still show what was read first
       if (first === now) crossed.delete(key); else crossed.set(key, {label, old: first, now});
       if (key.startsWith('use ')) for (const other of [...crossed.keys()]) if (other.replace(/^\d+:/, '') === key.slice(4)) crossed.delete(other);     // a figure that is left out has no other line
@@ -194,12 +195,12 @@
   // ---- a correction or a question typed while the list is open
   async function correct() {
     if (asking || starting || job) return;
-    const text = question.value.trim(), at = ticket;
+    const text = question.value.trim(), at = ticket, sent = fields;
     if (!text) return say('Type a correction, or press “Yes, run it”.', 'error');
     asking = true;
     try {
       const body = await api('POST', '/api/packs/correct', {fields, text});
-      if (at !== ticket) { if (listed) say('The list changed while this was read. Send it again.', 'error'); return; }
+      if (at !== ticket || sent !== fields) { if (listed) say('The list changed while this was read. Send it again.', 'error'); return; }
       const done = () => { if (question.value.trim() === text) write(''); };
       if (body.kind === 'answer') { done(); return say(body.text, 'answer'); }
       if (body.kind === 'change') { if (await apply(body.edits, body)) done(); return; }          // refused: the words stay in the bar
@@ -359,6 +360,7 @@
   async function start() {
     if (!preview || starting || job) return;
     if (asking) return say('Your correction is still being read. Press “Yes, run it” again.', 'error');
+    if (listed && question.value.trim()) return say('You typed something that was not sent. Press Send, or empty the bar, and then run.', 'error');
     const approved = preview, sent = fields, file = attached;
     starting = runBox.dataset.starting = true; ready();       // the chat script warns before this chat is left
     try {

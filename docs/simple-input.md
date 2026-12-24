@@ -30,6 +30,7 @@ tool. It never changes anything itself. It answers with one of these, and the pa
 
 - **a change** ("The delay is 12 days, not 10", several at once, "vote on: Stay with the current supplier", "leave out the sales",
   "the price on 2 March is 104"). The old value is crossed out beside the new one and the facts are calculated again.
+  Data changes at once only when every word, name and number of the sentence is understood; any other sentence gets a button first.
 - **a question with buttons** when the figure, day, unit or number is not plain: "make it 12", "about 12", "2 days longer", "2 weeks".
 - **an answer** to a question such as "why 24 days?", which changes nothing. "Yes, run it" typed as words starts nothing either.
 - **undo**, one step at a time, steps made in Details included.

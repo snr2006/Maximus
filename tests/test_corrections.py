@@ -66,6 +66,8 @@ class ChangeTests(Typed):
                 ('the backup costs 20% more', {'backup_extra_cost': '20'}), ('make it 20%', {'backup_extra_cost': '20'}), ('we sell 1,500 units a day', {'daily_sales': '1500'}),
                 ('10 should be 12 and 14 should be 16', {'current_delay': '12', 'normal_lead_time': '16'}), ('stock is 25 days and delay should be 12 days', {'stock_on_hand': '25', 'current_delay': '12'}),
                 ('stock 25 and 10 should be 12', {'stock_on_hand': '25', 'current_delay': '12'}), ('the delay is too long, make it 8', {'current_delay': '8'}),
+                ('the backup costs 20% more and takes 6 days', {'backup_extra_cost': '20', 'backup_lead_time': '6'}), ('backup supplier: cost 20%, delivery 6 days', {'backup_extra_cost': '20', 'backup_lead_time': '6'}),
+                ('the backup takes 6 days and normal delivery takes 15', {'backup_lead_time': '6', 'normal_lead_time': '15'}),
                 ('increase the stock to 65 days', {'stock_on_hand': '65'}), ('65 days of stock', {'stock_on_hand': '65'})):
             with self.subTest(text=text):
                 answer = self.say(text)
@@ -81,7 +83,9 @@ class ChangeTests(Typed):
 
     def test_the_statement(self):
         for text, wanted in ((f'Vote on: {STAY}', STAY), ('change the statement to stay with the current supplier', STAY), (f'the statement should be “{STAY}”', STAY), (STAY, STAY),
-                             ('Do not switch to the backup supplier now.', 'Do not switch to the backup supplier now.')):
+                             ('Do not switch to the backup supplier now.', 'Do not switch to the backup supplier now.'), ('vote on: Do not switch to the backup supplier now.', 'Do not switch to the backup supplier now.'),
+                             ('vote on: We should not switch to the backup supplier.', 'We should not switch to the backup supplier.'), (f'vote on: {STAY[:-1]}, not switch to the backup supplier now', STAY),
+                             (f'vote on: {STAY[:-1]}, do not switch to the backup supplier now', f'{STAY[:-1]}, do not switch to the backup supplier now.')):
             with self.subTest(text=text):
                 answer = self.say(text)
                 self.assertEqual((answer['kind'], answer['edits']), ('change', [{'field': 'statement', 'value': wanted}]))
@@ -144,18 +148,29 @@ class UnclearTests(Typed):
                      'air freight takes 7 days', 'lead time from the second supplier is 7', 'the backup is faster than the 14 days, it takes 4', 'we have 4200 units', 'leave the delay as it is', 'leave the delay',
                      "don't change the delay", 'stock should not be in units', 'undo and set the delay to 13', 'the statement looks good', 'change the statement to the opposite', 'statement ok delay 12',
                      'the statement should not be switch, it should be stay with the current supplier', 'the delay is 12 days, not 11', 'the delay is ~12', 'the delay may be 12 days', 'leave out the delay because it is unknown',
-                     'the delay is 48 hours', 'last month the stock was at 12 days', 'unless the delay is 12 days', 'their delay is 12 days, ours differs', 'nobody said the delay is 12'):
+                     'the delay is 48 hours', 'last month the stock was at 12 days', 'unless the delay is 12 days', 'their delay is 12 days, ours differs', 'nobody said the delay is 12',
+                     'the backup costs 20% more. It takes 6 days.', 'the backup is wrong, it takes 7 days', 'remove the sales, not the stock', "don't use the sales, use the stock", 'leave out sales but keep the stock', 'remove everything except the delay',
+                     'delivery takes 26 days', 'drop sales by 50', 'switch now, the delay is 12', 'vote on: sell now and leave out the stock'):
             with self.subTest(text=text):
                 answer = self.say(text)
                 self.assertIn(answer['kind'], ('ask', 'answer'), answer)
                 for option in answer.get('options', ()):
                     self.values(option)
-        for text in ('the last price is up 3', 'the price before 3 March is 104', 'the last two prices are 98', 'first, the price is 98', 'leave out the price on 2 March', 'highest price is 110, not 103'):
+        for text in ('the last price is up 3', 'the price before 3 March is 104', 'the last two prices are 98', 'first, the price is 98', 'leave out the price on 2 March', 'highest price is 110, not 103',
+                     'leave out row 1, not row 2', 'sell now, the last price is 98', 'the last price is 98 and sell now', 'the opening price is 98'):
             with self.subTest(text=text):
                 self.assertIn(self.say(text, self.prices)['kind'], ('ask', 'answer'))
+        self.assertEqual([item['label'] for item in self.say('delivery takes 26 days')['options']], ['Normal delivery time: 14 days → 26 days', 'Delay: 10 days → 12 days'])
         self.assertEqual([item['label'] for item in self.say('second supplier takes 7 days')['options']], ['Normal delivery time (now 14 days)', 'Backup delivery time (now 5 days)'])
         self.assertEqual([item['label'] for item in self.say('sales are 1400 per week')['options']], ['200 units a day (1400 ÷ 7)', '1400 units a day'])
         self.assertEqual([item['label'] for item in self.say('the delay is 12 days, not 11')['options']], ['Delay: 10 days → 12 days'])
+
+    def test_an_opening_price_is_not_the_closing_price(self):
+        table = 'timestamp,open (USD),high (USD),low (USD),close (USD),volume (shares)\n2026-03-01T09:00:00Z,99,104,95,100,5200\n2026-03-02T09:00:00Z,97,105,96,101,8800\n'
+        fields = attached(table, 'day.csv', 'Buy now.', 'finance')['fields']
+        for text, column in (('the opening price on 2 March is 98', 0), ('the high on 2 March is 106', 1), ('the last close is 102', 3)):
+            answer = self.say(text, fields)
+            self.assertEqual({edit['field'] for edit in (answer.get('options') or [answer])[0]['edits']}, {f'rows.1.values.{column}'}, text)
 
     def test_the_two_orders_in_one_sentence_are_both_followed(self):
         answer = self.say('ignore the delay and set stock to 25')
@@ -191,7 +206,7 @@ class QuestionTests(Typed):
                              ('how long will this take?', 'about 30 minutes'), ('can I trust this?', 'Do not rely on votes'), ('What was left out?', 'Nothing was left out'),
                              ('why 24 days? it should be 12 days late', 'I only answered the question'), ('The current wait is 26 days, not 24', 'correct the figure it comes from'),
                              ('tell me why delivery takes 24 days', 'normal lead time 14 + delay 10 = 24'), ('hey maximus, why is delivery 24 days', '14 + delay 10'), ('quick question, is the delay 12 days', 'Delay is 10 days'),
-                             ('the delay is 12 days, is that right', 'Delay is 10 days'), ('explain the 12 days delay', 'Delay is 10 days'), ('Delivery arrives with 36 days of stock left', 'It is calculated'),
+                             ('the delay is 12 days, is that right', 'Delay is 10 days'), ('explain the 12 days delay', 'Delay is 10 days'), ('has the delay changed to 12', 'Delay is 10 days'), ('was the delay 12 days', 'Delay is 10 days'), ('Delivery arrives with 36 days of stock left', 'It is calculated'),
                              ('9' * 1000, 'too long'), ('hello', 'Type what is wrong'), ('delay is 10', 'already 10 days')):
             with self.subTest(text=text):
                 answer = self.say(text)
