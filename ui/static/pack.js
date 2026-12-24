@@ -129,11 +129,11 @@
   details.id = 'pack-details';
   function write(text) { question.value = text; question.dispatchEvent(new Event('input')); }
   function clear() {
-    if (listed && !question.value) write(readText);                // the data comes back, so it can be read again or changed
+    if (listed) write(readText);                // the data comes back, so it can be read again or changed
     listed = direct = asking = false; marks = new Map(); steps = []; showMode();
     clearTimeout(timer); fields = preview = null; top.replaceChildren(); details.replaceChildren(); details.hidden = true; card.replaceChildren(); layout();
   }
-  function closeCard() { ticket += 1; if (listed) question.value = ''; clear(); say(''); question.focus(); }
+  function closeCard() { ticket += 1; clear(); say(''); question.focus(); }
   function openCard(body, keepOpen) {
     fields = body.fields; preview = null; details.replaceChildren(); buildCard(); details.hidden = !keepOpen;
     card.replaceChildren(top, details); showPreview(body); layout(); panel.scrollTop = 0; heading()?.focus();

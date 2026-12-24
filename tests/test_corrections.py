@@ -84,7 +84,7 @@ class ChangeTests(Typed):
     def test_the_statement(self):
         for text, wanted in ((f'Vote on: {STAY}', STAY), ('change the statement to stay with the current supplier', STAY), (f'the statement should be “{STAY}”', STAY), (STAY, STAY),
                              ('Do not switch to the backup supplier now.', 'Do not switch to the backup supplier now.'), ('vote on: Do not switch to the backup supplier now.', 'Do not switch to the backup supplier now.'),
-                             ('vote on: We should not switch to the backup supplier.', 'We should not switch to the backup supplier.'), (f'vote on: {STAY[:-1]}, not switch to the backup supplier now', STAY),
+                             ('vote on: We should not switch to the backup supplier.', 'We should not switch to the backup supplier.'), (f'change the statement to: {STAY}', STAY), (f'vote on: {STAY[:-1]}, not switch to the backup supplier now', STAY),
                              (f'vote on: {STAY[:-1]}, do not switch to the backup supplier now', f'{STAY[:-1]}, do not switch to the backup supplier now.')):
             with self.subTest(text=text):
                 answer = self.say(text)
@@ -126,6 +126,9 @@ class UnclearTests(Typed):
     def test_what_is_unclear_is_asked_with_buttons(self):
         everything = ['Stock (now 60 days)', 'Sales (now 200 units a day)', 'Normal delivery time (now 14 days)', 'Delay (now 10 days)', 'Backup delivery time (now 5 days)', 'Backup extra cost (now 15%)']
         for text, buttons in (
+                ('delivery takes 26 days with the delay', ['Normal delivery time: 14 days → 26 days', 'Delay: 10 days → 12 days']), ('the current supplier takes 26 days', ['Normal delivery time: 14 days → 26 days', 'Delay: 10 days → 12 days']),
+                ('we sell $250 a day', ['250 units a day', '250 USD']), ('the statement should say stay instead of switch', ['Stay instead of switch.', STAY, 'Order from both suppliers now.']),
+                ('our supplier takes 26 days and the backup costs 20% more', ['Normal delivery time: 14 days → 26 days', 'Delay: 10 days → 12 days']),
                 ('make it 12', everything), ('Stock is fine, make it 12', everything), ('12 trucks', everything), ('make it 12 days', [everything[0], *everything[2:5]]),
                 ('backup is 6', everything[4:]), ('the stock is 12, not 10', [everything[0], everything[3]]), ('about 12 days late', ['Yes, 12 days']), ('the delay was 12 days', ['Yes, 12 days']),
                 ('10-12 days late', ['10 days', '12 days']), ('between 10 and 12 days late', ['10 days', '12 days']), ('the delay is 2 days longer', ['12 days (10 + 2)', '2 days']),
@@ -150,7 +153,9 @@ class UnclearTests(Typed):
                      'the statement should not be switch, it should be stay with the current supplier', 'the delay is 12 days, not 11', 'the delay is ~12', 'the delay may be 12 days', 'leave out the delay because it is unknown',
                      'the delay is 48 hours', 'last month the stock was at 12 days', 'unless the delay is 12 days', 'their delay is 12 days, ours differs', 'nobody said the delay is 12',
                      'the backup costs 20% more. It takes 6 days.', 'the backup is wrong, it takes 7 days', 'remove the sales, not the stock', "don't use the sales, use the stock", 'leave out sales but keep the stock', 'remove everything except the delay',
-                     'delivery takes 26 days', 'drop sales by 50', 'switch now, the delay is 12', 'vote on: sell now and leave out the stock'):
+                     'delivery takes 26 days', 'drop sales by 50', 'switch now, the delay is 12', 'The current supplier costs 5% more', 'our supplier costs 20% more', 'shipping costs 20% more', 'the delay is 12 days and our supplier costs 5% more',
+                     'delivery arrives with 30 days of stock left', 'Current supplier: delivery takes 26 days', 'stock left is 30 days', 'the stock arrives in 6 days', 'our stock takes 14 days to arrive', 'wait a minute',
+                     "don't start the run", 'approve and run it', 'switch the stock and the delay', 'order the rows by date', 'withdraw my last correction', 'change the statement to a better one', 'we have 12000 in stock', 'vote on: sell now and leave out the stock'):
             with self.subTest(text=text):
                 answer = self.say(text)
                 self.assertIn(answer['kind'], ('ask', 'answer'), answer)
@@ -161,6 +166,8 @@ class UnclearTests(Typed):
             with self.subTest(text=text):
                 self.assertIn(self.say(text, self.prices)['kind'], ('ask', 'answer'))
         self.assertEqual([item['label'] for item in self.say('delivery takes 26 days')['options']], ['Normal delivery time: 14 days → 26 days', 'Delay: 10 days → 12 days'])
+        for text in ('Supplies arrive in 5 days', 'supplies are 5 days late', 'the disruption costs 5'):
+            self.assertEqual(self.say(text, self.defense)['kind'], 'ask', text)
         self.assertEqual([item['label'] for item in self.say('second supplier takes 7 days')['options']], ['Normal delivery time (now 14 days)', 'Backup delivery time (now 5 days)'])
         self.assertEqual([item['label'] for item in self.say('sales are 1400 per week')['options']], ['200 units a day (1400 ÷ 7)', '1400 units a day'])
         self.assertEqual([item['label'] for item in self.say('the delay is 12 days, not 11')['options']], ['Delay: 10 days → 12 days'])
