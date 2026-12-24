@@ -66,7 +66,7 @@ search bar  ->  read the format  ->  find the figures  ->  calculate facts  ->  
   alternative, but it is not what runs now.
 - **Code does the arithmetic.** In a pack run, the model only finds figures in free text and writes the votes.
 - **Your data is only data.** Text in a file or a correction cannot start a tool or a run.
-- **Built for 16 GB.** The model takes about 9 GB, so at most a few requests run at a time and the model is unloaded after 20 idle minutes at the latest.
+- **Built for 16 GB.** The model takes about 9 GB, so at most a few requests run at a time and the model is unloaded after about 20 idle minutes at the latest.
 - **Two local services.** An assistant process and a FastAPI page on `127.0.0.1`, with a native window around the same page.
 
 | Folder | What is in it |
@@ -104,15 +104,17 @@ For the native Mac app as well (it expects the project in the folder used above)
 ```bash
 .venv/bin/pip install -r requirements-desktop.txt
 bash scripts/install_desktop_app.sh
+open /Applications/Maximus.app
 ```
 
 ## Tests
 
 1,123 automated tests pass on my Mac (December 25, 2026). They use stand-ins for the model and for Mac actions, so they never take
-over the desktop. The browser tests also need Node, Playwright and a Chrome-type browser.
+over the desktop. The browser tests also need Playwright and a Chrome-type browser.
 
 ```bash
-.venv/bin/pip install -r requirements-dev.txt -r requirements-desktop.txt numpy webrtcvad-wheels
+brew install portaudio node
+.venv/bin/pip install -r requirements.txt -r requirements-dev.txt -r requirements-desktop.txt webrtcvad-wheels
 MAXIMUS_SILENT=1 MAXIMUS_TTS=0 MAXIMUS_DUCK=0 .venv/bin/python -m unittest discover -s tests -q
 ```
 
@@ -128,7 +130,8 @@ MAXIMUS_SILENT=1 MAXIMUS_TTS=0 MAXIMUS_DUCK=0 .venv/bin/python -m unittest disco
 
 ## Status
 
-Version 1.0 is text only. Speech input exists in the code but is off, because it has not passed testing in a real room.
+Version 1.0 is text only. Speech input exists in the code but is off, because its acceptance test with a real microphone
+is not finished.
 
 More detail: [how the search bar reads data](docs/simple-input.md) ·
 [full documentation](docs/FULL_README.md) · [design decisions and checks](docs/PROJECT_STATE.md)
