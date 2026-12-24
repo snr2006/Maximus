@@ -169,8 +169,24 @@
     });
   }
   function showProblem(message) { const box = $('pack-check'); if (box) box.replaceChildren(node('h4', 'Needs fixing'), list([message])); ready(); }
+  const reasoned = fact => `${fact.formula}${fact.assumption ? ` · assumes ${fact.assumption}` : ''}`;
+  function factList(body) {
+    // Code did this arithmetic. Each result can be removed; editing an input recalculates it.
+    const box = node('div', null, 'lead-section'), items = node('ul', null, 'lead-reasons pack-facts');
+    const line = (fact, text, label, action) => {
+      const item = node('li'), row = node('span', null, 'lead-actions'), control = button(label, action);
+      control.setAttribute('aria-label', `${label}: ${fact.text}`); row.append(node('span', text), control);
+      item.append(row, node('small', reasoned(fact))); items.append(item);
+    };
+    body.facts.forEach(fact => line(fact, fact.text, 'Remove', () => { fields.removed = [...(fields.removed || []), fact.id]; changed(); }));
+    body.removed.forEach(fact => line(fact, `Removed: ${fact.text}`, 'Put back', () => { fields.removed = fields.removed.filter(id => id !== fact.id); changed(); }));
+    box.append(node('h4', 'Calculated facts (done in code, not by the model)'), items);
+    if (body.skipped.length) box.append(fold(`Not calculated (${body.skipped.length})`, list(body.skipped.map(item => `${item.item}: ${item.reason}`)), true));
+    return box;
+  }
   function showPreview(body) {
     const box = $('pack-check'); box.replaceChildren(); mark(body.missing);
+    if (body.facts.length || body.removed.length || body.skipped.length) box.append(factList(body));
     if (body.missing.length) box.append(node('h4', 'Missing or unclear'), list(body.missing.map(item => item.message)));
     else {
       preview = body;
@@ -279,6 +295,7 @@
       const box = node('div', null, 'pack-scroll'); box.append(list); quotes.append(fold(`${name[0].toUpperCase() + name.slice(1)} (${said.length})`, box));
     }
     resultBox.append(fold('Persona quotes (shown here only, never sent to Chat)', quotes, true), fold('Exactly what the personas received', node('pre', doc.text, 'pack-text')));
+    if (doc.facts?.length) resultBox.append(fold(`Calculated facts given to the personas (${doc.facts.length})`, list(doc.facts.map(fact => `${fact.text} (${reasoned(fact)})`))));
     if (doc.left_out.length) resultBox.append(fold(`Left out (${doc.left_out.length})`, list(doc.left_out.map(item => `${item.item}: ${item.reason}`))));
     const actions = node('div', null, 'lead-actions');
     if (doc.run_id) actions.append(button('Replay', () => replay(doc.run_id)));
@@ -299,6 +316,7 @@
       const body = await api('POST', '/api/packs/preview', {fields: saved});
       if (mine !== ticket) return;
       resultBox.replaceChildren(); select.value = body.fields.pack; stateLine.textContent = ''; showMode(); openCard(body);
+      if (!saved.removed && body.facts.length) say('This run was made before calculated facts existed, so the text now includes them.', 'error');
       if (version && version !== body.pack.sha256) say('This pack has changed since that run, so the result can differ.', 'error');
     } catch (error) { if (mine === ticket) say(error.message, 'error'); }
   }

@@ -82,6 +82,16 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await field('metrics.1.unit').fill('shares');
     await page.waitForFunction(() => document.querySelector('.pack-text')?.textContent.includes('price (USD) | volume (shares)'));
     assert.match(await text(page, '#pack-check'), /Left out \(1\)Column "note": its values are not numbers/);
+    // Calculated facts: Remove takes one out of the text the personas get, Put back returns it.
+    const change = 'price change, first to last row';
+    const inText = wanted => page.waitForFunction(([fact, want]) => { const shown = document.querySelector('.pack-text')?.textContent;
+      return Boolean(shown) && shown.includes(fact) === want; }, [change, wanted]);
+    await inText(true);
+    await page.getByRole('button', {name: new RegExp('^Remove: ' + change)}).click();
+    await inText(false);
+    assert.match(await text(page, '#pack-check'), /Calculated fact: price change, first to last row.*you removed it/);
+    await page.getByRole('button', {name: new RegExp('^Put back: ' + change)}).click();
+    await inText(true);
     assert.match(await text(page, '#pack-check'), /Row 3: 2026-03-03T09:00:00Z, price 97 USD, volume 8800 shares/);
     await field('rows.0.values.0').fill('101');
     await page.waitForFunction(() => document.querySelector('.pack-text')?.textContent.includes('2026-03-01T09:00:00Z | 101 | 5200'));
@@ -163,6 +173,12 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.getByRole('button', {name: 'Close', exact: true}).click();
     await page.selectOption('#pack-select', 'finance');
     await page.locator('#pack-saved > summary').click();
+    // A run saved before calculated facts existed says that running it again adds them.
+    await page.route('**/api/packs/saved/*', async route => {
+      const response = await route.fetch(), saved = await response.json();
+      delete saved.fields.removed; delete saved.facts;
+      await route.fulfill({response, json: saved});
+    });
     await page.locator('#pack-saved-list button').first().click();
     await page.waitForFunction(() => /No persona was run again/.test(document.getElementById('pack-result').textContent));
     assert.equal(await text(page, '#pack-result dl'), votes);
@@ -171,6 +187,8 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.getByRole('button', {name: 'Run again'}).click();
     await page.waitForFunction(() => document.getElementById('pack-start')?.disabled === false);
     assert.deepEqual([runs(), requests.filter(item => item.path === '/api/packs/read').length], [before, reads]);
+    assert.match(await text(page, '#pack-state'), /made before calculated facts existed/);
+    await page.unroute('**/api/packs/saved/*');
 
     // Leaving the chat cancels a run. An Incognito result is shown in that chat and never saved.
     fs.unlinkSync(GATE);
@@ -189,6 +207,16 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     assert.equal(await page.getByRole('button', {name: 'Replay'}).count(), 0);
     await setPrivate(false);
     await page.waitForFunction(() => document.getElementById('pack-panel').hidden);
+
+    // Two symbols in one file: nothing is calculated, and the card says why without anything being opened.
+    await page.selectOption('#pack-select', 'finance');
+    await page.fill('#chat-input', 'Buy now.');
+    await page.fill('#pack-data', 'timestamp,symbol,price\n2026-03-01T09:00:00Z,AAA,100\n2026-03-01T09:00:01Z,BBB,7\n2026-03-02T09:00:00Z,AAA,101\n');
+    await page.click('#pack-review');
+    await page.locator('#pack-card').waitFor();
+    await page.locator('[data-field="metrics.0.unit"]').fill('USD');
+    await page.getByText('the rows are about different things', {exact: false}).waitFor();
+    await page.getByRole('button', {name: 'Back', exact: true}).click();
 
     const phone = await open({width: 390, height: 844});
     assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scrolling on a phone width');

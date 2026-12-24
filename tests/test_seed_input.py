@@ -232,7 +232,12 @@ Data (oldest first, all 3 of 3 rows):
 timestamp | price (USD) | volume (shares)
 2026-03-01T09:00:00Z | 100 | 5200
 2026-03-02T09:00:00Z | 103 | 6100
-2026-03-03T09:00:00Z | 97 | 8800''')
+2026-03-03T09:00:00Z | 97 | 8800
+Calculated facts (already correct, do not recalculate):
+- price change, first to last row: -3 USD (-3.0%).
+- price change, previous to last row: -6 USD (-5.8%).
+- Highest price: 103 USD.
+- Lowest price: 97 USD.''')
         self.assertEqual(result['used'], ['Statement', 'Question', 'Brief', 'Row 1: 2026-03-01T09:00:00Z, price 100 USD, volume 5200 shares',
             'Row 2: 2026-03-02T09:00:00Z, price 103 USD, volume 6100 shares', 'Row 3: 2026-03-03T09:00:00Z, price 97 USD, volume 8800 shares'])
         self.assertEqual(result['left_out'], [])
@@ -525,6 +530,149 @@ class PrivacyTests(unittest.TestCase):
         self.assertIn('data/pack_replay.db*', (PROJECT_ROOT / '.gitignore').read_text().splitlines())
         result = subprocess.run(['git', 'check-ignore', *names], cwd=PROJECT_ROOT, capture_output=True, text=True)
         self.assertEqual(result.stdout.split(), names)
+
+
+# ====================================================================== part 3B: the arithmetic is done in code
+
+
+SUPPLY = 'stock_on_hand,daily_sales,normal_lead_time,current_delay,backup_lead_time,backup_extra_cost\n21,200,14,10,5,15'
+SUPPLY_UNITS = ('days', 'units/day', 'days', 'days', 'days', 'percent')
+
+
+def supply(values=None, units=SUPPLY_UNITS, names=None, **changes):
+    header, row = SUPPLY.split('\n')
+    text = (','.join(names) if names else header) + '\n' + (values or row)
+    fields = dict(read(text, pack='supply_chain'), statement='Switch now.', **changes)
+    for metric, unit in zip(fields['metrics'], units):
+        metric['unit'] = unit
+    return seed_input.prepare(fields)
+
+
+def facts(result):
+    return {fact['id']: fact['text'] for fact in result['facts']}
+
+
+class CalculatorTests(unittest.TestCase):
+    def test_the_supply_chain_answers(self):
+        result = supply()
+        self.assertEqual(facts(result), {
+            'wait': 'Current supplier: delivery takes 24 days.',
+            'current': 'Current supplier: stock runs out 3 days before the delivery arrives.',
+            'current_units': 'Current supplier: 600 units of demand cannot be met.',
+            'backup': 'Backup supplier: delivery arrives with 16 days of stock left.'})
+        self.assertIn('Calculated facts (already correct, do not recalculate):\n- Current supplier: delivery takes 24 days.', result['text'])
+        self.assertIn('21 days of stock − 24 days to wait = -3', [fact['formula'] for fact in result['facts']])
+        self.assertIn('order placed today', result['facts'][0]['assumption'])
+        for word in ('should', 'recommend', 'switch to', 'must'):
+            self.assertNotIn(word, ' '.join(facts(result).values()).casefold(), 'facts, never advice')
+        self.assertLessEqual(result['bytes'], seed_input.TEXT_LIMIT)
+
+    def test_the_finance_answers(self):
+        result = seed_input.prepare(ready())
+        self.assertEqual(facts(result), {'change': 'price change, first to last row: -3 USD (-3.0%).',
+                                         'last_change': 'price change, previous to last row: -6 USD (-5.8%).',
+                                         'high': 'Highest price: 103 USD.', 'low': 'Lowest price: 97 USD.'})
+        two = seed_input.prepare(ready('timestamp,price\n2026-03-01T09:00:00Z,0\n2026-03-02T09:00:00Z,2.5', ('USD',)))
+        self.assertEqual(facts(two)['change'], 'price change, first to last row: 2.5 USD.', 'no percentage from zero')
+        self.assertNotIn('last_change', facts(two), 'two rows have one change')
+        negative = seed_input.prepare(ready('timestamp,price\n2026-03-01T09:00:00Z,-10.5\n2026-03-02T09:00:00Z,-12', ('USD',)))
+        self.assertEqual((facts(negative)['change'], facts(negative)['high']),
+                         ('price change, first to last row: -1.5 USD.', 'Highest price: -10.5 USD.'))
+
+    def test_defense_compares_supply_with_the_disruption(self):
+        for values, expected in (('10,14', 'Supply runs out 4 days before the disruption ends.'),
+                                 ('14,14', 'Supply runs out on the day the disruption ends.'),
+                                 ('15,14', 'Supply lasts 1 day beyond the disruption.')):
+            result = seed_input.prepare(ready('days_of_supply,disruption_days\n' + values, ('days', 'days'), pack='defense'))
+            self.assertEqual(facts(result), {'cover': expected})
+        missing = seed_input.prepare(ready('days_of_supply\n10', ('days',), pack='defense'))
+        self.assertEqual((missing['facts'], missing['skipped'][0]['reason']), ([], 'needs one metric named disruption_days or disruption_length or disruption_duration'))
+
+    def test_a_missing_field_or_a_different_unit_is_skipped_never_converted(self):
+        result = supply(units=('days', 'units/day', 'weeks', 'days', 'days', 'percent'))
+        self.assertEqual(set(facts(result)), {'backup'}, 'the backup check needs no lead time')
+        self.assertIn('"normal_lead_time" must be in days, not "weeks"', result['skipped'][0]['reason'])
+        no_sales = supply(units=('days', 'units', 'days', 'days', 'days', 'percent'))
+        self.assertNotIn('current_units', facts(no_sales))
+        self.assertIn('current', facts(no_sales))
+        stock_in_units = supply(units=('units', 'units/day', 'days', 'days', 'days', 'percent'))
+        self.assertEqual(set(facts(stock_in_units)), {'wait'})
+        unnamed = supply(names=['a', 'b', 'c', 'd', 'e', 'f'])
+        self.assertEqual((unnamed['facts'], unnamed['skipped']), ([], []), 'unknown names are never guessed')
+        self.assertNotIn('Calculated facts', unnamed['text'])
+        twice = seed_input.prepare(ready('timestamp,price,close\n2026-03-01T09:00:00Z,1,2\n2026-03-02T09:00:00Z,2,3', ('USD', 'USD')))
+        self.assertEqual(twice['facts'], [], 'two columns could be the price')
+
+    def test_zero_negative_and_decimal_values(self):
+        self.assertEqual(facts(supply('24,200,14,10,5,15'))['current'], 'Current supplier: stock runs out on the day the delivery arrives.')
+        empty = facts(supply('0,200,14,10,5,15'))
+        self.assertEqual(empty['current_units'], 'Current supplier: 4800 units of demand cannot be met.')
+        self.assertIn('backup_units', empty)
+        self.assertEqual(facts(supply('21.5,200.5,14,10,5,15'))['current_units'], 'Current supplier: 501.25 units of demand cannot be met.')
+        self.assertEqual(facts(supply('21,200,14,-2,5,15'))['current'], 'Current supplier: delivery arrives with 9 days of stock left.', 'early delivery')
+        self.assertEqual(set(facts(supply('-1,200,14,10,5,15'))), {'wait'}, 'negative stock is not guessed about')
+        self.assertEqual(set(facts(supply('21,-200,14,10,5,15'))), {'wait', 'current', 'backup'})
+
+    def test_editing_an_input_recalculates_and_a_removed_fact_is_listed_not_sent(self):
+        self.assertEqual(facts(supply('30,200,14,10,5,15'))['current'], 'Current supplier: delivery arrives with 6 days of stock left.')
+        result = supply(removed=['current_units'])
+        self.assertNotIn('600', result['text'])
+        self.assertEqual([fact['id'] for fact in result['removed']], ['current_units'])
+        self.assertIn({'item': 'Calculated fact: Current supplier: 600 units of demand cannot be met.', 'reason': 'you removed it'}, result['left_out'])
+        self.assertIn('600', supply(removed=[])['text'])
+        old = dict(result['fields'])
+        old.pop('removed')
+        self.assertIn('600', seed_input.prepare(old)['text'], 'fields saved before facts existed still work')
+
+    def test_mixed_products_repeated_times_and_extreme_numbers_give_no_facts(self):
+        mixed = ready('timestamp,symbol,price\n2026-03-01T09:00:00Z,AAA,100\n2026-03-01T09:00:01Z,BBB,7\n2026-03-02T09:00:00Z,AAA,101', ('USD',))
+        twice = ready('timestamp,price\n2026-03-01T09:00:00Z,100\n2026-03-01T09:00:00Z,90', ('USD',))
+        huge = ready('timestamp,price\n2026-03-01T09:00:00Z,1e-99\n2026-03-02T09:00:00Z,1e99', ('USD',))
+        for fields, reason in ((mixed, 'different things'), (twice, 'same time'), (huge, 'too large')):
+            result = seed_input.prepare(fields)
+            self.assertEqual((result['missing'], result['facts']), ([], []), reason)
+            self.assertIn(reason, result['skipped'][0]['reason'])
+        one = seed_input.prepare(ready('timestamp,symbol,price\n2026-03-01T09:00:00Z,AAA,1\n2026-03-02T09:00:00Z,AAA,2', ('USD',)))
+        self.assertIn('change', facts(one))
+
+    def test_two_columns_for_the_same_thing_give_no_facts(self):
+        result = seed_input.prepare(ready('stock_on_hand,stock_days,normal_lead_time,current_delay\n21,5,14,10',
+                                          ('days',) * 4, 'supply_chain'))
+        self.assertEqual(result['facts'], [])
+        self.assertIn('several products', result['skipped'][0]['reason'])
+
+    def test_supply_figures_from_several_rows_say_they_use_the_newest(self):
+        fields = ready('timestamp,stock_on_hand,normal_lead_time,current_delay\n2026-03-01T09:00:00Z,30,14,0\n'
+                       '2026-03-02T09:00:00Z,21,14,10', ('days',) * 3, 'supply_chain')
+        self.assertTrue(all('newest row' in fact['assumption'] for fact in seed_input.prepare(fields)['facts']))
+
+    def test_personas_are_told_the_assumption(self):
+        self.assertIn('- Current supplier: delivery takes 24 days. (assumes order placed today, delay does not grow)', supply()['text'])
+
+    def test_facts_stay_inside_the_brief_limit_and_nothing_is_dropped_silently(self):
+        rows = [f'2026-{month:02}-{day:02}T09:00:00Z,{month}{day},5200' for month in range(1, 5) for day in range(1, 29)]
+        result = seed_input.prepare(ready('timestamp,price,volume\n' + '\n'.join(rows)))
+        self.assertLessEqual(result['bytes'], seed_input.TEXT_LIMIT)
+        self.assertEqual(len(result['facts']), 4)
+        for fact in result['facts']:
+            self.assertIn(fact['text'], result['text'])
+        self.assertIn('first to last row: 417 USD', result['text'], 'from all the rows, not only those that fit')
+        self.assertEqual(len(result['data']['rows']) + sum(item['item'].startswith('Row ') for item in result['left_out']), 112)
+        full = supply(brief='x' * 1390)
+        self.assertEqual([item['field'] for item in full['missing']], ['brief'])
+        self.assertIn('remove a calculated fact', full['missing'][0]['message'])
+
+
+class CalculatorReplayTests(RunBoundary):
+    def test_the_facts_are_saved_and_replayed_unchanged(self):
+        fields = supply()['fields']
+        doc = self.finished(self.submit(fields))['result']
+        self.assertEqual([fact['id'] for fact in doc['facts']], ['wait', 'current', 'current_units', 'backup'])
+        self.assertIn('600 units', json.loads(self.heard[0].split('\n', 1)[1])['brief'])
+        with patch('core.calculator.calculate', side_effect=AssertionError('replay must not recalculate')), \
+                patch.object(seed_input, 'calculate', side_effect=AssertionError('replay must not recalculate')):
+            saved = self.get('/api/packs/saved/' + doc['run_id'], session_id=self.session).json()
+        self.assertEqual((saved['facts'], saved['text']), (doc['facts'], doc['text']))
 
 
 # ====================================================================== the actual page, in headless Chrome

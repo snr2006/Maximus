@@ -8,6 +8,7 @@ import math
 import re
 
 from core import ballots
+from core.calculator import HEADING, MIXED, calculate
 from core.ingestion import canonical, timestamp
 from core.live_replay import digest
 from core.swarm_packs import available_packs
@@ -23,6 +24,7 @@ UNIT = re.compile(r'[^\W_][\w%°/.^ -]{0,15}|[%°$€£¥₹][\w%°/.^ -]{0,15}'
 TIME_COLUMNS = ('timestamp', 'observed_at', 'datetime', 'time', 'date')
 ANSWER_COLUMNS = ('actual', 'outcome', 'target', 'outcome_timestamp')
 PRIVATE_COLUMNS = ('private', 'personal', 'scope')
+NAME_COLUMNS = ('symbol', 'ticker', 'asset', 'instrument', 'security', 'product', 'item', 'sku', 'name', 'product_id', 'product_name', 'product_code', 'item_id', 'item_name', 'sku_id', 'code', 'company')
 KINDS = tuple(READERS)
 
 
@@ -45,7 +47,7 @@ def translate(text, kind, pack_id, question=''):
     question = ' '.join(question.split())
     statement = '' if question.endswith('?') else question
     fields = dict(version=VERSION, pack=pack_id, input_type=kind, question=question if question != statement else '',
-                  statement=statement, brief='', cutoff='', seed=DEFAULT_SEED, **_table(READERS[kind](raw)))
+                  statement=statement, brief='', cutoff='', seed=DEFAULT_SEED, removed=[], **_table(READERS[kind](raw)))
     return fields
 
 
@@ -69,6 +71,8 @@ def _table(table):
             left_out.append({'item': label, 'reason': 'it only marks which rows are private'})
         elif names[index] in TIME_COLUMNS:
             left_out.append({'item': label, 'reason': f'dates are read from "{columns[time_at]}"'})
+        elif names[index] in NAME_COLUMNS and len({cell.casefold() for cell in cells if cell}) > 1:
+            left_out.append({'item': label, 'reason': MIXED})
         elif not any(cells):
             left_out.append({'item': label, 'reason': 'it is empty'})
         elif not any(cell and NUMBER.fullmatch(cell) for cell in cells):
@@ -102,9 +106,11 @@ def _shape(fields):
         if type(value) is not bool:
             raise SeedError('The review card is out of date. Review the data again.')
         return value
-    only(fields, 'version', 'pack', 'input_type', 'question', 'statement', 'brief', 'cutoff', 'seed', 'metrics', 'rows', 'left_out')
+    if isinstance(fields, dict) and 'removed' not in fields:
+        fields = dict(fields, removed=[])          # fields saved before calculated facts existed
+    only(fields, 'version', 'pack', 'input_type', 'question', 'statement', 'brief', 'cutoff', 'seed', 'metrics', 'rows', 'left_out', 'removed')
     if (type(fields['version']) is not int or fields['version'] != VERSION or fields['input_type'] not in KINDS
-            or any(not isinstance(fields[key], list) for key in ('metrics', 'rows', 'left_out'))
+            or any(not isinstance(fields[key], list) for key in ('metrics', 'rows', 'left_out', 'removed')) or len(fields['removed']) > 32
             or not 1 <= len(fields['metrics']) <= MAX_METRICS or not 1 <= len(fields['rows']) <= MAX_ROWS or len(fields['left_out']) > 64):
         raise SeedError('The review card is out of date. Review the data again.')
     metrics = [{'name': text(only(item, 'name', 'unit', 'use')['name'], 64), 'unit': text(item['unit'], 64), 'use': flag(item['use'])}
@@ -120,6 +126,7 @@ def _shape(fields):
             'question': ' '.join(text(fields['question'], MAX_QUESTION, 'The question').split()),
             'statement': ' '.join(text(fields['statement'], MAX_STATEMENT, 'The statement to vote on').split()), 'brief': text(fields['brief'], MAX_BRIEF, 'The brief'),
             'cutoff': text(fields['cutoff'], 64), 'seed': text(fields['seed'], 32), 'metrics': metrics, 'rows': rows,
+            'removed': [text(item, 64) for item in fields['removed']],
             'left_out': [{'item': text(only(item, 'item', 'reason')['item'], 200), 'reason': text(item['reason'], 200)}
                          for item in fields['left_out']]}
 
@@ -201,23 +208,30 @@ def prepare(fields):
             ask(f'rows.{wrong[0] - 1}.values.{index}', f'"{name}" is not a plain number in {_numbers(wrong)}. Write it like 1234.5.')
 
     result = {'fields': fields, 'missing': missing, 'text': None, 'text_sha256': None, 'bytes': None, 'limit': TEXT_LIMIT,
-              'used': used, 'left_out': left_out, 'example': None,
+              'used': used, 'left_out': left_out, 'example': None, 'facts': [], 'removed': [], 'skipped': [],
               'pack': {'id': pack.id, 'name': pack.name, 'sha256': pack.sha256, 'personas': len(pack.agents)}}
     if missing:
         return result
     if all(moment is not None for _, _, moment, _ in rows):
         rows.sort(key=lambda item: (item[2], item[0]))
+    facts, skipped = calculate(fields['pack'], [fields['metrics'][index] for index in chosen],
+                               [{'moment': moment, 'values': [row['values'][index] for index in chosen]} for _, row, moment, _ in rows],
+                               mixed=any(item['reason'] == MIXED for item in fields['left_out']))
+    removed = [fact for fact in facts if fact['id'] in fields['removed']]
+    facts = [fact for fact in facts if fact['id'] not in fields['removed']]
+    result.update(facts=facts, removed=removed, skipped=skipped)
+    left_out += [{'item': f'Calculated fact: {fact["text"]}', 'reason': 'you removed it'} for fact in removed]
     kept = len(rows)
-    while kept and _size(_compose(fields, chosen, rows[-kept:], len(rows))) > TEXT_LIMIT:
+    while kept and _size(_compose(fields, chosen, rows[-kept:], len(rows), facts)) > TEXT_LIMIT:
         kept -= 1
     if not kept:
-        over = _size(_compose(fields, chosen, rows[-1:], len(rows))) - TEXT_LIMIT
-        ask('brief', f'The text is {over} bytes over the {TEXT_LIMIT}-byte limit. Shorten the brief or question, or use fewer metrics.')
+        over = _size(_compose(fields, chosen, rows[-1:], len(rows), facts)) - TEXT_LIMIT
+        ask('brief', f'The text is {over} bytes over the {TEXT_LIMIT}-byte limit. Shorten the brief or question, use fewer metrics, or remove a calculated fact.')
         return result
     for number, row, _, _ in rows[:-kept]:
         left_out.append({'item': f'Row {number}' + (f' ({row["timestamp"]})' if row['timestamp'] else ''),
                          'reason': f'no room: the engine reads at most {TEXT_LIMIT} bytes, so the newest rows are kept'})
-    text = _compose(fields, chosen, rows[-kept:], len(rows))
+    text = _compose(fields, chosen, rows[-kept:], len(rows), facts)
     used += ['Statement'] + ['Question'] * bool(fields['question']) + ['Brief'] * bool(fields['brief'])
     used += [f'Row {number}: ' + ', '.join(([row['timestamp']] if row['timestamp'] else [])
              + [f'{fields["metrics"][index]["name"]} {row["values"][index]} {fields["metrics"][index]["unit"]}' for index in chosen])
@@ -239,7 +253,7 @@ def _size(text):
     return len(canonical(text).encode())
 
 
-def _compose(fields, chosen, rows, total):
+def _compose(fields, chosen, rows, total, facts):
     metrics = fields['metrics']
     lines = ['Statement to vote on: ' + fields['statement']]
     if fields['question']:
@@ -254,4 +268,6 @@ def _compose(fields, chosen, rows, total):
         lines.append(f'Data (oldest first, {"all" if len(rows) == total else "newest"} {len(rows)} of {total} rows):')
         lines.append(' | '.join(['timestamp'] + [f'{metrics[index]["name"]} ({metrics[index]["unit"]})' for index in chosen]))
         lines += [' | '.join([row['timestamp']] + [row['values'][index] for index in chosen]) for _, row, _, _ in rows]
+    if facts:
+        lines += [HEADING] + [f'- {fact["text"]}' + (f' (assumes {fact["assumption"]})' if fact['assumption'] else '') for fact in facts]
     return '\n'.join(lines)

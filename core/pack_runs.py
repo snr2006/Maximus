@@ -38,7 +38,7 @@ def document(report, prepared):
         'schema_version': 1, 'created': datetime.now(timezone.utc).isoformat(timespec='seconds').replace('+00:00', 'Z'),
         'status': 'complete' if not unavailable else 'partial' if answered else 'failed',
         'pack': prepared['pack'], 'fields': prepared['fields'], 'data': prepared['data'], 'text': prepared['text'],
-        'used': prepared['used'], 'left_out': prepared['left_out'], 'seed': prepared['fields']['seed'],
+        'used': prepared['used'], 'left_out': prepared['left_out'], 'facts': prepared['facts'], 'seed': prepared['fields']['seed'],
         'result': 'none' if not total else 'tie' if report['consensus']['tied'] else report['consensus']['position'],
         'votes': votes, 'invalid': len(report['results']) - len(answered) - unavailable, 'unavailable': unavailable,
         'answered': len(answered), 'personas': len(report['results']),
