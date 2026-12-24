@@ -171,22 +171,47 @@ ACTION_REQUEST = re.compile(
     r"^\s*(?:(?:maximus|hey|hi)[,\s]+)?(?:(?:can|could|would|will) you\s+)?"
     r"(?:please\s+)?(?:open|launch|visit|browse|go to|play|start playing|listen to|watch|search|google|look up)\b", re.I)
 # In a chat that holds a vote, these direct requests also get tools (and no chat history); everything else gets neither.
+_MEDIA = r"(?: (?:the |this |my )?(?:music|song|track|video|playback|audio|sound|podcast|spotify|youtube|mac|it))?$"
 DIRECT_ACTION = re.compile(
-    r"(?:close|quit|exit|hide|minimi[sz]e|maximi[sz]e|pause|resume|mute|unmute|stop|(?:skip|next|previous)(?: (?:the |this )?(?:song|track|video))?$|install|uninstall|(?:update|upgrade) (?!me\b|us\b|the (?:result|table|vote))|"
-    r"enable|disable|toggle|restart|reboot|shut ?down|log ?out|lock|sleep|suspend|remember|forget|"
-    r"turn (?:on|off|up|down|the|my|it)|switch (?:on|off|to (?:dark|light))|set (?:the |my )?(?:volume|brightness|dark|light|appearance)|"
-    r"(?:raise|lower|increase|decrease|change) (?:the |my )?(?:volume|brightness|appearance)|(?:put|send) (?:my |the |this )?(?:mac|computer|system)|"
-    r"(?:run|execute) (?:the |this |a )?(?:shell |terminal )?(?:command|script)|(?:run|execute) .+ in (?:the |my )?(?:terminal|shell)|"
-    r"(?:check|show|get) (?:the |my )?(?:system|mac|battery|disk|memory) (?:status|usage|level|space)|"
-    r"(?:list|show|what are) (?:all )?(?:my |the )?(?:saved |personal )?(?:facts|memories)|what do you (?:remember|know) about me)\b", re.I)
-NO_TOOLS_CLAIM = re.compile(
-    r"\bI(?:'ve| have| just| already| successfully| will|'ll| am|'m)*\s+(?:now\s+)?"
-    r"(?:clos(?:ed|ing)|quit|paus(?:ed|ing)|resum(?:ed|ing)|(?:un)?mut(?:ed|ing)|stopp(?:ed|ing)|(?:un)?install(?:ed|ing)|updat(?:ed|ing)|"
-    r"enabl(?:ed|ing)|disabl(?:ed|ing)|turn(?:ed|ing) (?:on|off|up|down)|switch(?:ed|ing)|restart(?:ed|ing)|remember(?:ed)?|saved?|"
-    r"forg[eo]t(?:ten)?|delet(?:e|ed|ing)|remov(?:e|ed|ing)|sent|ran|execut(?:ed|ing))\b|"
-    r"\b(?:is|are) now (?:closed|muted|unmuted|paused|installed|uninstalled|on|off|asleep)\b", re.I)
-NO_TOOLS_REPLY = ("Nothing was done. This chat holds a vote result, so I only act on a direct request that starts with the action, "
-                  "such as \u201cClose Safari\u201d. You can also ask in a new chat.")
+    r"(?:close|quit|exit|hide|minimi[sz]e|maximi[sz]e|install|uninstall|enable|disable|toggle) \S|"
+    rf"(?:pause|resume|stop|mute|unmute|skip|next|previous){_MEDIA}|(?:update|upgrade) (?!me\b|us\b)\S+(?: app)?$|"
+    r"(?:restart|reboot|shut ?down|log ?out|lock|sleep|suspend)(?: (?:the |my |this )?[\w ]{1,30})?$|"
+    r"turn (?:on|off|up|down)\b|turn (?:the |my )?[\w -]{1,30} (?:on|off|up|down)$|switch (?:on|off|to (?:dark|light))\b|"
+    r"set (?:the |my )?(?:volume|brightness|dark|light|appearance)\b|(?:raise|lower|increase|decrease|change) (?:the |my )?(?:volume|brightness|appearance)\b|"
+    r"(?:put|send) (?:my |the |this )?(?:mac|computer|system)\b|(?:run|execute) (?:the |this |a )?(?:shell |terminal )?(?:command|script)\b|"
+    r"(?:run|execute) .+ in (?:the |my )?(?:terminal|shell)\b|(?:check|show|get) (?:the |my )?(?:system|mac|battery|disk|memory) (?:status|usage|level|space)\b|"
+    r"remember (?:that|my|i|to|this)\b|forget (?:that|my|about|everything)\b", re.I)
+MEMORY_LIST = re.compile(r"(?:list|show|what are) (?:all )?(?:my |the )?(?:saved |personal )?(?:facts|memories)$|what do you (?:remember|know) about me$", re.I)
+ABOUT_RESULT = re.compile(r"\b(?:results?|votes?|voted|facts?|personas?|pack|table|expla\w+|summar\w+|statement|numbers?|figures?|calculat\w+|answers?|jargon|guess\w*|words?)\b", re.I)
+QUESTION = re.compile(r"(?:what|why|how|which|who|whom|whose|when|where|is|are|was|were|do (?:you|the|they|we|i|these|those|any)|does|did|should|explain|describe|summari[sz]e|compare|tell|show|give|list|"
+                      r"rewrite|rephrase|translate|thanks|thank|hello|hi)\b", re.I)
+# Words that can claim an action. Loose on purpose: the reply is kept, and a true line is put before it.
+MAY_CLAIM = re.compile(
+    r"\b(?:closed|closing|opened|launched|played|quit|(?:un)?muted|paused|resumed|(?:un)?installed|deleted|removed|emptied|enabled|disabled|locked|restarted|"
+    r"shut down|turned (?:on|off|up|down)|switched|executed|asleep|to sleep|dark mode|light mode|trash|reminder|remember(?:ed)?|noted|done|"
+    r"(?:I|I've|I have|I'll|I will) (?:just |now |also )?(?:set|sent|ran|run|saved?|add(?:ed)?|moved?|changed?))\b", re.I)
+NO_ACTION = "No action was taken on this Mac."
+NO_ACTION_HERE = (NO_ACTION + " This chat holds a vote result, so I only act on a request that starts with the action, such as \u201cClose Safari\u201d.")
+
+
+def _direct_action(text: str) -> bool:
+    """Whether the user plainly asks for an action, not something about the result ("Stop. Explain it again")."""
+    request = _request_text(text)
+    if MEMORY_LIST.match(request):
+        return True
+    if ABOUT_RESULT.search(request) or text.rstrip().endswith("?") and not re.match(r"\s*(?:(?:maximus|hey|hi)[,\s]+)?(?:can|could|would|will) you\b", text, re.I):
+        return False
+    return DIRECT_ACTION.match(request) is not None
+
+
+def _with_truth(reply: str, user_input: str, read_only: bool) -> str:
+    """Put a true line before a reply that may claim an action, when no tool ran in a chat that holds a vote."""
+    asked = "?" in user_input or QUESTION.match(_request_text(user_input))
+    if reply and (MAY_CLAIM.search(reply.replace("\u2019", "'")) or ACTION_CLAIM.search(reply) or read_only and not asked):
+        return f"{NO_ACTION_HERE if read_only else NO_ACTION}\n\n{reply}"
+    return reply
+
+
 ACTION_CLAIM = re.compile(
     r"\bI(?:'ve| have| just| already| successfully| am|'m| will|'ll)*\s+"
     r"(?:opened|launched|played|searched|browsed|started playing)\b|"
@@ -548,8 +573,9 @@ class MaximusAssistant:
         # A vote statement is data. No turn may hold both it (or an answer repeating it) and a tool: a question about
         # the chat gets no tools, and a request for an action gets no chat history.
         read_only = False
-        if holds_vote(session_id, history):
-            if action_required or DIRECT_ACTION.match(_request_text(user_input)):
+        vote_held = holds_vote(session_id, history)
+        if vote_held:
+            if action_required or _direct_action(user_input):
                 messages = [item for item in messages if item["role"] == "system"] + [{"role": "user", "content": user_input}]
             else:
                 tools, read_only = None, True
@@ -602,11 +628,11 @@ class MaximusAssistant:
 
                 if not tool_calls:
                     content = (response.get("content") or "").strip()
-                    if read_only and (NO_TOOLS_CLAIM.search(content) or ACTION_CLAIM.search(content)):
-                        return deliver(NO_TOOLS_REPLY)
+                    if read_only and (reply := _with_truth(content, user_input, True)) != content:
+                        return deliver(reply)
                     reply = _verified_action_reply(content, action_required, action_results, expected_tools)
                     if reply is not None:
-                        return deliver(reply)
+                        return deliver(_with_truth(reply, user_input, False) if vote_held and not action_results else reply)
                     if repair_requested:
                         return deliver("I couldn't complete that action. No action was confirmed.")
                     repair_requested = True

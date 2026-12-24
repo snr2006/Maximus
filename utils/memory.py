@@ -115,10 +115,22 @@ def prune_old_sessions() -> int:
             "DELETE FROM sessions WHERE julianday(updated_at) < julianday(?)", (cutoff,)
         ).rowcount
         for session_id in expired:
-            pack_ledger.forget(session_id, conn)    # same transaction: a failure keeps every chat and every result
+            pack_ledger.forget(session_id, conn)    # same transaction: an error keeps every chat and every result
     if removed:
         LOG.info("Session retention removed %d saved chat(s) with %d message(s), idle for more than %d days.",
                  removed, messages, days)
+    return removed
+
+
+def remove_orphaned_results() -> int:
+    """Finish a deletion that a crash cut short: saved pack results whose chat is already gone."""
+    results = pack_ledger.attachable()
+    if results is None:
+        return 0
+    with db.write_connection(results) as conn:
+        removed = pack_ledger.forget_orphans(conn, [row[0] for row in conn.execute("SELECT session_id FROM sessions")])
+    if removed:
+        LOG.info("Removed %d saved pack result(s) whose chat was already deleted.", removed)
     return removed
 
 
@@ -237,7 +249,7 @@ def delete_session(session_id: str) -> bool:
         messages = conn.execute("SELECT COUNT(*) FROM messages WHERE session_id=?", (session_id,)).fetchone()[0]
         removed = conn.execute("DELETE FROM sessions WHERE session_id=?", (session_id,)).rowcount > 0
         if removed:
-            pack_ledger.forget(session_id, conn)    # same transaction: both are deleted, or both are kept
+            pack_ledger.forget(session_id, conn)    # same transaction: an error keeps both
     if removed:
         LOG.info("A saved chat with %d message(s) was deleted on request.", messages)
     return removed

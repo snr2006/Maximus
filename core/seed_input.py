@@ -24,10 +24,13 @@ UNIT = re.compile(r'[^\W_][\w%°/.^ -]{0,15}|[%°$€£¥₹][\w%°/.^ -]{0,15}'
 TIME_COLUMNS = ('timestamp', 'observed_at', 'datetime', 'time', 'date')
 ANSWER_COLUMNS = ('actual', 'outcome', 'target', 'outcome_timestamp')
 PRIVATE_COLUMNS = ('private', 'personal', 'scope')
+# Any text column whose rows differ means the rows are about different things, unless it only describes them.
+DESCRIBING = {'note', 'notes', 'comment', 'comments', 'remark', 'remarks', 'description', 'detail', 'details', 'status', 'event', 'reason', 'source',
+              'author', 'analyst', 'weather', 'trend', 'direction', 'signal', 'season', 'holiday', 'weekend', 'weekday', 'day', 'month', 'quarter', 'year', 'week'}
 NAME_COLUMNS = ('symbol', 'ticker', 'asset', 'instrument', 'security', 'product', 'item', 'sku', 'name', 'code', 'company', 'store', 'shop',
-                'branch', 'warehouse', 'depot', 'site', 'plant', 'supplier', 'vendor', 'customer', 'brand', 'model', 'category', 'region',
-                'location', 'city', 'country', 'market', 'exchange', 'isin', 'metric')
-UNIT_COLUMNS = ('currency', 'unit', 'units', 'uom', 'ccy')
+                'branch', 'warehouse', 'depot', 'site', 'plant', 'supplier', 'vendor', 'customer', 'region')          # also when they are numbers
+UNIT_COLUMNS = re.compile(r'(?:.*_)?(?:currency|currencies|curr|cur|ccy|uom|unit_of_measure|measure|denomination)'
+                          r'|(?:(?:price|cost|sales|value|amount|volume|weight|quantity|qty|stock|base)_)?units?')
 KINDS = (*READERS, 'text')
 MODEL_ROOM = 3000            # bytes of pasted text the local model reads; the rest is listed as not read
 # Measured in docs/persona-vote-findings.md: Finance and Defense with eight personas, Supply chain with all 256.
@@ -73,12 +76,21 @@ def _from_text(text, pack_id, question):
             'rows': [{'timestamp': '', 'available_at': '', 'values': values, 'use': True}]}
 
 
-def _is(name, known, cells):
-    """Whether a column holds one of the known kinds: "store", "Store ID" and "storeName" do. A column that is not numbers
-    may also say more ("home_store"); a numeric one may not, because "sales_per_store" is a figure."""
-    words = re.sub(r'(?<=[a-z])(?=[A-Z])', '_', name).casefold()
-    words = re.sub(r'_(?:id|name|code|number|no)$', '', re.sub(r'[^a-z0-9]+', '_', words).strip('_'))
-    return words in known or words.rpartition('_')[2] in known and not any(cell and NUMBER.fullmatch(cell) for cell in cells)
+def _words(name):
+    return re.sub(r'[^a-z0-9]+', '_', re.sub(r'(?<=[a-z])(?=[A-Z])', '_', name).casefold()).strip('_')
+
+
+def _identifies(name, numeric, kinds):
+    """Why a column that is not a measurement is left out, or None. Rows about different things are never calculated together."""
+    words = _words(name)
+    thing = re.sub(r'_(?:id|name|code|number|no)$', '', words)
+    if numeric:
+        if words in ('id', 'row_id', 'record_id', 'entry_id', 'line_id'):
+            return 'it numbers the rows, so it is not a measurement'
+        if thing in NAME_COLUMNS or words in {known + 'id' for known in NAME_COLUMNS} or words.endswith('_id'):
+            return MIXED if len(kinds) > 1 else 'it identifies something, so it is not a measurement' if words.endswith('id') else None
+        return None
+    return MIXED if len(kinds) > 1 and not DESCRIBING & set(words.split('_')) else None
 
 
 def _table(table):
@@ -95,6 +107,7 @@ def _table(table):
             continue
         label = f'Column "{name[:40]}"'
         kinds = {cell.casefold() for cell in cells if cell}
+        numeric = any(cell and NUMBER.fullmatch(cell) for cell in cells)
         if names[index] in ANSWER_COLUMNS:
             left_out.append({'item': label, 'reason': 'it holds the answer, so personas must not see it'})
         elif names[index] in PRIVATE_COLUMNS:
@@ -102,14 +115,15 @@ def _table(table):
             left_out.append({'item': label, 'reason': 'it only marks which rows are private'})
         elif names[index] in TIME_COLUMNS:
             left_out.append({'item': label, 'reason': f'dates are read from "{columns[time_at]}"'})
-        elif _is(name, UNIT_COLUMNS, cells) and not any(cell and NUMBER.fullmatch(cell) for cell in cells) and len(kinds) > 1:
-            raise SeedError(f'The rows use different units or currencies ({", ".join(sorted(kinds)[:4])[:80]} in "{name[:40]}"), so one unit cannot '
+        elif kinds and not numeric and UNIT_COLUMNS.fullmatch(_words(name)) and len(kinds) + (not all(cells)) > 1:
+            shown = sorted(kinds)[:4] + ['nothing'] * (not all(cells))
+            raise SeedError(f'The rows use different units or currencies ({", ".join(shown)[:80]} in "{name[:40]}"), so one unit cannot '
                             'be right for all of them. Paste only the rows that share one.')
-        elif _is(name, NAME_COLUMNS, cells) and len(kinds) > 1:
-            left_out.append({'item': label, 'reason': MIXED})
+        elif reason := _identifies(name, numeric, kinds):
+            left_out.append({'item': label, 'reason': reason})
         elif not any(cells):
             left_out.append({'item': label, 'reason': 'it is empty'})
-        elif not any(cell and NUMBER.fullmatch(cell) for cell in cells):
+        elif not numeric:
             left_out.append({'item': label, 'reason': 'its values are not numbers. Add it to the brief if it matters'})
         else:
             positions.append(index)

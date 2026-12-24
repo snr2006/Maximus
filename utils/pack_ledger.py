@@ -42,15 +42,28 @@ def _forget(connection, table, session_id):
 def forget(session_id, connection=None):
     """Remove every saved run of one chat, overwriting its bytes. Raises sqlite3.Error or OSError if it cannot.
 
-    With a ``connection`` from ``db.write_connection(attach=attachable())`` the runs go in that transaction, so a chat and
-    its results are deleted together or both are kept."""
+    With a ``connection`` from ``db.write_connection(attach=attachable())`` the runs go in that transaction, so an error
+    keeps both. A crash between the two files can still leave a result without its chat; ``forget_orphans`` removes it."""
     if connection is not None:
-        attached = any(row[1] == 'attached' for row in connection.execute('PRAGMA database_list'))
-        return _forget(connection, 'attached.pack_runs', session_id) if attached else 0
+        if any(row[1] == 'attached' for row in connection.execute('PRAGMA database_list')):
+            return _forget(connection, 'attached.pack_runs', session_id)
+        if path().is_file():
+            raise sqlite3.OperationalError('The results file appeared while this chat was being deleted')       # keep the chat; try again
+        return 0
     if not path().is_file():
         return 0
     with closing(sqlite3.connect(path(), timeout=5)) as own, own:
         return _forget(own, 'pack_runs', session_id)
+
+
+def forget_orphans(connection, sessions):
+    """Remove results whose chat no longer exists. With no chat at all nothing is removed: the chat file may have been moved away."""
+    if not sessions or not connection.execute("SELECT 1 FROM attached.sqlite_master WHERE type='table' AND name='pack_runs'").fetchone():
+        return 0
+    kept = {owner(session_id) for session_id in sessions}
+    lost = [row for row in connection.execute('SELECT DISTINCT owner FROM attached.pack_runs') if row[0] not in kept]
+    connection.execute('PRAGMA attached.secure_delete=ON')
+    return sum(connection.execute('DELETE FROM attached.pack_runs WHERE owner=?', row).rowcount for row in lost)
 
 
 def damaged():

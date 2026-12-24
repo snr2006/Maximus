@@ -24,7 +24,7 @@ def write_guard(lock=WRITE_LOCK):
 @contextmanager
 def write_connection(attach=None):
     with write_guard(), closing(_connect()) as conn, conn:
-        if attach is not None:          # a second database in the same transaction: both change, or neither does
+        if attach is not None:          # a second database in the same transaction: an error changes neither
             conn.execute("ATTACH DATABASE ? AS attached", (str(attach),))
         # Reserve before read/modify/write, avoiding deferred transaction upgrades.
         conn.execute("BEGIN IMMEDIATE")

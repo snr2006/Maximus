@@ -603,6 +603,25 @@ class RunTests(RunBoundary):
         self.assertEqual([[run['run_id'] for run in self.runs(session)] for session in (self.session, self.other)], [[mine], [theirs]])
         self.assertIsNotNone(self.memory.get_session(self.session))
 
+    def test_a_deletion_cut_short_by_a_crash_is_finished_at_the_next_start(self):
+        mine = self.finished(self.submit())['result']['run_id']
+        self.finished(self.submit(session=self.other), session=self.other)
+        with closing(sqlite3.connect(self.memory.db.DB_PATH)) as connection, connection:
+            connection.execute('DELETE FROM sessions WHERE session_id=?', (self.other,))        # the chat went, its result did not
+        self.assertEqual(self.memory.remove_orphaned_results(), 1)
+        self.assertEqual(self.memory.remove_orphaned_results(), 0)
+        self.assertEqual([[run['run_id'] for run in pack_runs.saved(session)] for session in (self.session, self.other)], [[mine], []])
+        with closing(sqlite3.connect(self.memory.db.DB_PATH)) as connection, connection:
+            connection.execute('DELETE FROM sessions')
+        self.assertEqual(self.memory.remove_orphaned_results(), 0, 'no chat at all may mean that the chat file was moved')
+
+    def test_a_results_file_that_appears_during_a_delete_keeps_the_chat(self):
+        self.finished(self.submit())
+        with patch.object(pack_ledger, 'attachable', return_value=None), self.assertRaises(sqlite3.OperationalError):
+            self.memory.delete_session(self.session)
+        self.assertIsNotNone(self.memory.get_session(self.session))
+        self.assertEqual(len(self.runs(self.session)), 1)
+
     def test_an_empty_results_file_blocks_nothing_and_a_damaged_one_can_be_reset(self):
         self.path.write_bytes(b'')
         self.assertEqual(self.http.delete(f'/api/sessions/{self.other}', headers=self.headers).status_code, 204)
@@ -782,12 +801,21 @@ class StatementIsDataTests(RunBoundary):
             self.assertFalse(self.said(messages), command)
         from core import assistant
         for claim, honest in (("I've closed Safari.", False), ("I'll remember that.", False), ('Dark mode is now on.', False),
+                              ('Safari has been closed.', False), ('Closed Safari.', False), ('I\u2019ve set the volume to 50%.', False),
                               ('Most personas opposed it because the wait is long.', True)):
             with patch.object(assistant, 'query_ollama', return_value={'role': 'assistant', 'content': claim}), \
                     patch.object(assistant, 'recall_facts', return_value=''), patch('memory.graph_context.conversational_context', return_value=''):
                 reply = object.__new__(assistant.MaximusAssistant).process_input('So, what about Safari then?', session_id=self.session)
-            self.assertEqual(reply == claim, honest, reply)
-            self.assertEqual(reply == assistant.NO_TOOLS_REPLY, not honest)
+            self.assertEqual(reply, claim if honest else assistant.NO_ACTION_HERE + '\n\n' + claim)
+        for vague in ('Okay, please go ahead with that.', 'Do it now.'):
+            self.assertIsNone(self.ask(vague)[1])
+            self.assertTrue(assistant._with_truth('Sure.', vague, True).startswith(assistant.NO_ACTION), vague)
+        for about in ('Turn the result into a table', 'Turn it into a short summary', 'Stop using jargon and explain the result again',
+                      'Stop. Explain the result in simpler words.', 'Resume the explanation', 'Update the explanation with shorter words',
+                      'Forget the votes, what do the calculated facts say?', 'Remember what the votes were?', 'Quit guessing, which number is right?'):
+            messages, tools = self.ask(about)
+            self.assertIsNone(tools, about)
+            self.assertIn(pack_ledger.NOTE, [item['content'] for item in messages], about)
 
 
 class CalculatorTests(unittest.TestCase):
@@ -886,14 +914,21 @@ class CalculatorTests(unittest.TestCase):
         self.assertIn('change', facts(one))
 
     def test_rows_about_different_places_give_no_facts_and_different_currencies_are_refused(self):
-        for name in ('store', 'Warehouse ID', 'supplierName', 'home region', 'market'):
+        for name in ('store', 'Warehouse ID', 'supplierName', 'home region', 'market', 'Stores', 'state', 'factory', 'supplier (main)', 'business_unit'):
             mixed = ready(f'timestamp,{name},price\n2026-03-01T09:00:00Z,A,100\n2026-03-02T09:00:00Z,B,8300', ('USD',))
             result = seed_input.prepare(mixed)
             self.assertEqual((result['missing'], result['facts']), ([], []), name)
             self.assertIn('different things', result['skipped'][0]['reason'])
-        for name in ('currency', 'Price Currency', 'unit'):
+        for name in ('currency', 'Price Currency', 'unit', 'curr', 'unit_of_measure'):
             with self.assertRaisesRegex(SeedError, 'different units or currencies'):
                 read(f'timestamp,{name},price\n2026-03-01T09:00:00Z,USD,100\n2026-03-02T09:00:00Z,INR,8300')
+        with self.assertRaisesRegex(SeedError, 'usd, nothing in'):
+            read('timestamp,currency,price\n2026-03-01T09:00:00Z,USD,100\n2026-03-02T09:00:00Z,,101')
+        for name, kept in (('home_store_id', False), ('store', False), ('STOREID', False), ('id', False), ('market', True)):
+            fields = read(f'timestamp,{name},price\n2026-03-01T09:00:00Z,1,100\n2026-03-02T09:00:00Z,2,101')
+            self.assertEqual([metric['name'] for metric in fields['metrics']], [name, 'price'] if kept else ['price'])
+        described = ready('timestamp,Status note,price\n2026-03-01T09:00:00Z,calm,100\n2026-03-02T09:00:00Z,busy,101', ('USD',))
+        self.assertTrue(seed_input.prepare(described)['facts'], 'words that only describe a row do not stop the arithmetic')
         same = 'timestamp,currency,sales_per_store\n2026-03-01T09:00:00Z,USD,100\n2026-03-02T09:00:00Z,usd,8300'
         self.assertEqual([metric['name'] for metric in read(same)['metrics']], ['sales_per_store'], 'a figure is not a name')
 
@@ -1057,11 +1092,19 @@ class TextTests(unittest.TestCase):
     def test_a_cheaper_backup_never_becomes_a_dearer_one(self):
         for sentence in ('The backup supplier is 15 percent cheaper.', 'The backup costs 15 percent less than our supplier.',
                          'The backup supplier is not 15 percent more expensive.', 'Our supplier costs 15 percent more than the backup.',
-                         'The backup price differs by 15 percent.'):
+                         'The backup price differs by 15 percent.', 'Our supplier costs 15 percent more.',
+                         'Our supplier costs 15 percent more than the standby supplier.', 'Staying with our supplier costs 15 percent extra.',
+                         'Our current supplier costs 15 percent more than our reliable local backup supplier.', 'The backup has 15 percent more capacity.',
+                         'Our supplier is late. It costs 15 percent more.', 'The backup is 15 percent faster and more reliable.', 'The backup supplier costs 15 percent more than the backup supplier we had.'):
             fields = story((found('backup_extra_cost', '15', 'percent', sentence),), text=sentence)
             self.assertEqual(values(fields)['backup_extra_cost'], ('', 'percent'), sentence)
             self.assertIn('rows.0.values.0', asked(fields))
-            self.assertTrue(any('does not clearly say the backup costs more' in item['reason'] for item in fields['left_out']))
+            self.assertTrue(any('enter' in item['reason'] and 'yourself' in item['reason'] for item in fields['left_out']))
+        for sentence in ('The backup supplier costs 15 percent more than the current supplier.', 'The backup costs 15% more and delivers in 5 days with no delay.',
+                         'The backup supplier is 15 percent more expensive.', 'The backup\u2019s price is 15 percent higher.',
+                         'The alternative supplier charges 15 percent extra, not including shipping.', 'Using the backup adds 15 percent to the cost.'):
+            fields = story((found('backup_extra_cost', '15', 'percent', sentence),), text=sentence)
+            self.assertEqual(values(fields)['backup_extra_cost'], ('15', 'percent'), sentence)
 
     def test_limits_estimates_and_split_numbers_are_asked_about(self):
         for sentence, value in (('We have less than 21 days of stock.', '21'), ('We have at most 21 days of stock.', '21'),
@@ -1073,6 +1116,17 @@ class TextTests(unittest.TestCase):
             self.assertEqual(values(fields)['stock_on_hand'][0], '', sentence)
             self.assertIn('rows.0.values.0', asked(fields))
             self.assertTrue(any('enter it yourself' in item['reason'] for item in fields['left_out']), sentence)
+        for limited in ('Maximum stock: 21 days.', '21 days of stock, at most.', '21 days of stock on hand or less.', '21 days at the very least.',
+                        'Fewer than the usual 21 days.', 'Upwards of 21 days.', 'Upto 21 days.', '21 days tops.', '21 days plus.', 'We estimate 21 days.',
+                        '21 days (approx).', '21 days, roughly.', '21ish days.', 'It is c. 21 days.', 'Probably 21 days.', 'Not quite 21 days.',
+                        'We do not have 21 days of stock.', 'We don\u2019t have 21 days.', '21 and a half days.', '21 dozen days.'):
+            self.assertEqual(translator._numbers(limited), [], limited)
+        for text in ('We have less than 21 days of stock. The backup takes 21 days.', 'Stock lasts up to 21 days. Normal delivery takes 21 days.'):
+            fields = story((found('stock_on_hand', '21', 'days', text.split('. ')[0] + '.'),), text=text)
+            self.assertEqual(values(fields)['stock_on_hand'][0], '', 'never filled in from another sentence')
+        for text, kept in (('We have 21 days of stock and sell 200 units a day.', ['21', '200']), ('14 days, but it is 10 days late.', ['14', '10']),
+                           ('No delay, and 21 days of stock.', ['21']), ('It takes 5 days and costs at most 9 USD.', ['5'])):
+            self.assertEqual(translator._numbers(text), kept, text)
         plain = 'Delivery takes 14 days, 10 days late.'
         self.assertEqual(translator._numbers(plain), ['14', '10'], 'two figures side by side are not one number')
 

@@ -196,11 +196,14 @@ card shows the calculated facts above the votes; Chat receives them; new accurac
 a run that is still starting. Then: Chat is told the voted statement and the accuracy warning, never with a tool
 available; the result card shows each fact as a box, the votes as a bar, and says results are deleted with the chat.
 
-After an independent review, eight faults were fixed: Incognito keeps the Chat protection when the service restarts; a
-cheaper backup is never written as a dearer one; rows about different stores, suppliers or places are not calculated
-together and mixed currencies are refused; a chat and its results are deleted in one transaction; direct requests
-("Close Safari") work in a chat with a result, and an answer without tools cannot claim to have acted; a damaged results
-file can be reset instead of blocking every delete; Supply chain says 57%; limits and split numbers are asked about.
+After two independent reviews, these faults were fixed: Incognito keeps the Chat protection when the service restarts;
+a cheaper backup is never written as a dearer one, and only plain wordings that name the backup are accepted; rows
+with a differing name in any text column are not calculated together (columns that only describe, such as "note" or
+"status", are ignored) and mixed currencies are refused; an error while deleting keeps both the chat and its results,
+and a deletion cut short by a crash is finished at the next start; direct requests ("Close Safari") work in a chat
+with a result, and when no tool ran an answer that may claim an action is preceded by "No action was taken on this
+Mac."; a damaged results file can be reset instead of blocking every delete; Supply chain says 57%; limits and split
+numbers are asked about.
 
 Not done, each needing the owner's word: building the Word, Excel, Markdown and PDF readers; any change to
 `core/ballots.py`. The web app answers on `http://127.0.0.1:8000` only.

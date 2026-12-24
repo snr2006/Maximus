@@ -49,7 +49,7 @@ function drawSessions() {
         const path = `/api/sessions/${encodeURIComponent(session.session_id)}`;
         try { await api(path, {method: 'DELETE'}); }
         catch (error) {        // 409: the results file is unreadable, so nothing in it can be saved or shown any more
-          if (error.status !== 409 || !confirm('The file of saved pack results is damaged and cannot be read. Delete that file, which holds the saved pack results of every chat, and then delete this chat? Messages in other chats stay.')) throw error;
+          if (error.status !== 409 || !/is damaged/.test(error.message) || !confirm('The file of saved pack results is damaged and cannot be read. Delete that file, which holds the saved pack results of every chat, and then delete this chat? Messages in other chats stay.')) throw error;
           await api(path + '?reset_results=true', {method: 'DELETE'});
         }
         if (activeId === session.session_id) activeId = null;
