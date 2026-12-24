@@ -81,6 +81,18 @@ again "Switch to the backup supplier now." The expected answer is **oppose**, be
 Together the two runs were right 358 times out of 512 (70%). The second score flatters the personas: they lean towards
 "oppose" and here that was the right answer. The calculated facts were right both times.
 
+## Third full run: wrong again
+
+The example in the README, through the real page on an empty store, all 256 personas (2026-12-25): stock for 30 days, sales of 150
+units a day, normal delivery 20 days, supplier 14 days late, backup supplier 8 days and 12% dearer. The statement was again
+"Switch to the backup supplier now." The expected answer is **support**: stock runs out 4 days before the current
+delivery, and the backup arrives with 22 days of stock left.
+
+- **Votes: 17 support, 239 oppose, 0 uncertain** (7% right), in 29 min 34 s. The reasons were not judged.
+
+Over the three runs the personas were right 375 times out of 768 (49%), which is no better than tossing a coin. The calculated facts were
+right all three times.
+
 ## Finance and Defense
 
 8 personas, two scenarios per pack, one clearly true and one clearly false statement per scenario, using the product's own
