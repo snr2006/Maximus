@@ -1,6 +1,7 @@
 """Bounded session-owned background simulations; private jobs exist only in RAM."""
 from collections import OrderedDict
 import json
+import sqlite3
 import threading
 import time
 import uuid
@@ -16,6 +17,8 @@ COMPARISON_TTL = 3600.          # a finished comparison stays readable (and expo
 PRIVATE_COMPARISON_TTL = 300.   # an Incognito comparison lives only in RAM and only briefly
 LEAD_TTL = 3600.                 # a finished lead persona simulation stays readable for an hour
 PRIVATE_LEAD_TTL = 300.          # an Incognito one, with its RAM-only replay ledger, only briefly
+PACK_TTL = 3600.                 # a finished search-bar pack run stays readable for an hour
+PRIVATE_PACK_TTL = 300.          # an Incognito one only briefly
 
 
 def validate_session(session_id, incognito):
@@ -32,6 +35,7 @@ class SwarmJobs:
     def __init__(self, factory=None, lead_factory=None):
         self.factory = factory
         self.lead_factory = lead_factory
+        self.pack_worker = None      # tests replace the local model for search-bar pack runs here
         self.lock = threading.RLock()
         self.jobs = OrderedDict()
         self.workers = set()
@@ -223,6 +227,52 @@ class SwarmJobs:
                         return {'replay_id': replay_id, 'verified': False, 'reason': 'The recorded trace failed its integrity check.'}
         raise LookupError('Unknown simulation replay for this session')
 
+    # -- Search-bar pack runs: the same bounded queue, workers and admission as every background job.
+
+    def submit_pack(self, session_id, incognito, prepared, pack):
+        """Queue a reviewed request on its pack snapshot. One pack run at a time per chat; results stay in RAM."""
+        validate_session(session_id, incognito)
+        from utils.seed_readers import SeedError
+        with self.lock:
+            self._prune()
+            active = [job for job in self.jobs.values() if job['state'] in ('queued', 'running')]
+            if any(job.get('kind') == 'pack' and job['session_id'] == session_id for job in active):
+                raise SeedError('A pack run is already going in this chat. Wait for it or cancel it first.')
+            if self.closed or len(active) >= MAX_PENDING:
+                raise SeedError('Too many background runs are waiting. Try again shortly.')
+            while len(self.jobs) >= MAX_JOBS:
+                self._drop(next(key for key, job in self.jobs.items() if job['state'] not in ('queued', 'running')))
+            key = uuid.uuid4().hex
+            self.jobs[key] = dict(id=key, kind='pack', state='queued', session_id=session_id, incognito=incognito,
+                envelope=None, request=prepared, snapshot=pack, stop=threading.Event(), updated=time.monotonic(),
+                response=None, report=None, persist=False, on_done=None,
+                progress={'completed': 0, 'failed': 0, 'total': len(pack.agents)},
+                ttl=PRIVATE_PACK_TTL if incognito else PACK_TTL)
+            while len(self.workers) < min(WORKERS, sum(j['state'] in ('queued', 'running') for j in self.jobs.values())):
+                worker = threading.Thread(target=self._work, name='maximus-swarm-job', daemon=True)
+                self.workers.add(worker)
+                try:
+                    worker.start()
+                except RuntimeError:
+                    self.workers.discard(worker)
+                    self._drop(key)
+                    raise SeedError('The run could not be started. Try again shortly.') from None
+            return self._public(self.jobs[key])
+
+    def pack_run(self, key, session_id, incognito=False, *, cancel=False):
+        """(public job, result) for a pack run this session owns; ``cancel`` stops one that is queued or running."""
+        validate_session(session_id, incognito)
+        with self.lock:
+            self._prune()
+            job = self.jobs.get(key)
+            if job is None or job.get('kind') != 'pack' or (job['session_id'], job['incognito']) != (session_id, incognito):
+                raise LookupError('Unknown pack run for this session')
+            if cancel and job['state'] in ('queued', 'running'):
+                job['stop'].set()
+                if job['state'] == 'queued':
+                    job.update(state='cancelled', request=None, snapshot=None, updated=time.monotonic())
+            return self._public(job), job['report']
+
     @staticmethod
     def _public(job, result=False):
         value = {key: job[key] for key in ('id', 'state', 'session_id', 'incognito')}
@@ -231,6 +281,9 @@ class SwarmJobs:
             return value
         if job.get('kind') == 'lead':
             value.update(kind='lead', progress=dict(job['progress']))
+            return value
+        if job.get('kind') == 'pack':
+            value.update(kind='pack', progress=dict(job['progress']))
             return value
         if result and job['state'] in ('complete', 'failed', 'cancelled'):
             value['response'] = job['response']
@@ -268,6 +321,9 @@ class SwarmJobs:
                     continue
                 if job.get('kind') == 'lead':
                     self._work_lead(job)
+                    continue
+                if job.get('kind') == 'pack':
+                    self._work_pack(job)
                     continue
                 marker = events.JOB_ID.set(job['id'])
                 try:
@@ -372,6 +428,60 @@ class SwarmJobs:
                 state = 'cancelled' if job['stop'].is_set() else report['status']
                 job.update(state=state, report=report, response=None)
         except Exception:
+            # Neither inputs nor private exception details reach logs or other sessions.
+            with self.lock:
+                job.update(state='cancelled' if job['stop'].is_set() else 'failed', report=None)
+        finally:
+            with self.lock:
+                job.update(updated=time.monotonic(), request=None, snapshot=None)
+            try:
+                events.emit(session_id, 'stage_end', stage='idle')
+            except ValueError:
+                pass
+            events.JOB_ID.reset(marker)
+
+    def _work_pack(self, job):
+        marker = events.JOB_ID.set(job['id'])
+        session_id = job['session_id']
+        try:
+            import asyncio
+            from core import pack_runs
+            from core.pipeline import strategic_activity
+            from core.swarm import publish
+
+            def progress(state):
+                with self.lock:
+                    job['progress'].update({key: state[key] for key in ('completed', 'failed') if key in state})
+                publish(session_id, state)
+            try:
+                events.emit(session_id, 'stage_update', stage='swarm', pack=job['request']['pack']['id'])
+            except ValueError:
+                pass
+            with strategic_activity():
+                document = asyncio.run(pack_runs.execute(job['request'], job['snapshot'], worker=self.pack_worker,
+                    incognito=job['incognito'], cancelled=job['stop'].is_set, progress=progress))
+            if document['status'] == 'complete' and not job['stop'].is_set():
+                chat = pack_runs.chat_summary(document)
+                if job['incognito']:
+                    from utils import pack_ledger
+                    pack_ledger.told.add(session_id)
+                if not job['incognito']:
+                    from utils import pack_ledger
+                    from utils.memory import add_message, get_session
+                    try:
+                        if get_session(session_id) is not None:      # a deleted chat keeps no result
+                            document = pack_runs.save(document, session_id)
+                        if get_session(session_id) is None:          # deleted while it was being saved
+                            pack_ledger.forget(session_id)
+                    except (OSError, ValueError, sqlite3.Error):
+                        pass             # the result is still shown; without a run ID the screen says it was not saved
+                    if get_session(session_id) is not None:
+                        add_message(session_id, 'assistant', chat, 'text')
+                document = dict(document, chat=chat)
+            with self.lock:
+                stopped = job['stop'].is_set()
+                job.update(state='cancelled' if stopped else document['status'], report=None if stopped else document)
+        except (Exception, asyncio.CancelledError):
             # Neither inputs nor private exception details reach logs or other sessions.
             with self.lock:
                 job.update(state='cancelled' if job['stop'].is_set() else 'failed', report=None)
@@ -514,3 +624,58 @@ def handle_lead(payload, *, ledger_path=None):
     if operation == 'lead_status' or public['state'] in ('queued', 'running'):
         return public
     return dict(public, simulation=json.loads(json.dumps(lead_persona.document(report, public), allow_nan=False)))
+
+
+PACK_OPERATIONS = ('pack_list', 'pack_read', 'pack_preview', 'pack_submit', 'pack_status', 'pack_result', 'pack_cancel',
+                   'pack_saved', 'pack_replay', 'pack_delete')
+
+
+def handle_pack(payload, *, ledger_path=None):
+    """The daemon side of the search-bar packs. Reading and previewing pasted data starts nothing and saves nothing.
+
+    Raises LookupError (404), SeedError (422 with a safe message) or ValueError (422).
+    """
+    operation = payload.get('operation')
+    if operation not in PACK_OPERATIONS:
+        raise ValueError('Unknown pack operation')
+    if operation == 'pack_list':
+        from core.swarm_packs import catalog
+        return catalog()
+    from core import seed_input
+    if operation == 'pack_read':
+        return seed_input.prepare(seed_input.translate(payload.get('text'), payload.get('input_type'),
+                                                       payload.get('pack'), payload.get('question', '')))
+    if operation == 'pack_preview':
+        return seed_input.prepare(payload.get('fields'))
+    from core import pack_runs
+    sid, private = payload.get('session_id'), payload.get('incognito', False)
+    validate_session(sid, private)
+    if operation == 'pack_submit':
+        return _submit_pack(payload, sid, private)
+    if operation == 'pack_saved':
+        return {'runs': [] if private else pack_runs.saved(sid, ledger_path)}
+    if operation in ('pack_replay', 'pack_delete'):
+        run_id = payload.get('run_id')
+        if private or not isinstance(run_id, str):
+            raise LookupError('Unknown pack run for this session')
+        return (pack_runs.replay if operation == 'pack_replay' else pack_runs.delete)(run_id, sid, ledger_path)
+    public, document = JOBS.pack_run(payload.get('job_id'), sid, private, cancel=operation == 'pack_cancel')
+    return dict(public, result=document) if operation == 'pack_result' else public
+
+
+def _submit_pack(payload, session_id, private):
+    """Start exactly what the review card showed: the text is rebuilt here and must match what was approved."""
+    from core import seed_input
+    from models.runtime import inspect_ollama_runtime
+    from utils.seed_readers import SeedError
+    prepared = seed_input.prepare(payload.get('fields'))
+    pack = seed_input.find_pack(prepared['fields']['pack'])
+    if prepared['missing']:
+        raise SeedError('Something is still missing: ' + prepared['missing'][0]['message'])
+    if payload.get('pack_sha256') != pack.sha256 or prepared['pack']['sha256'] != pack.sha256:
+        raise SeedError('This pack changed after you reviewed it. Check the review card again.')
+    if payload.get('text_sha256') != prepared['text_sha256']:
+        raise SeedError('The text no longer matches what you reviewed. Check the review card again.')
+    if JOBS.pack_worker is None and not inspect_ollama_runtime()['available']:
+        raise SeedError('Ollama is not running, so the personas cannot answer. Open Ollama, then press Run again.')
+    return JOBS.submit_pack(session_id, private, prepared, pack)

@@ -1,0 +1,97 @@
+# Persona vote findings (supply chain pack, 2026-12-24)
+
+## The problem
+
+All personas in a pack use one local model (`qwen2.5:14b`) with temperature 0. On the first full run through the new
+input path, with the figures sent as `name: value unit` lines, all 256 personas opposed "Switch to the backup supplier
+now." The figures show the opposite: 21 days of stock against a current wait of 24 days, with a backup that delivers in 5.
+
+## Tests
+
+The same 8 personas in every small test. A "wrong reason" contradicts the figures. Reasons were judged by hand.
+
+| Test | Text the personas received | Result |
+|---|---|---|
+| Step 1 | A brief written out by hand | Switch: 8 of 8 support. Opposite statements: 2 of 8 and 0 of 8 support. 9 wrong reasons out of 16 on the opposites |
+| Step 3, 256 personas | Product card, `name: value unit` | 0 support, 256 oppose, at least 212 wrong reasons, 32 distinct reasons |
+| Step 3B | Hand-written sentences plus calculated facts | Switch 8 of 8 support, "Do not switch" 7 of 8 support, 4 wrong out of 24 |
+| Step 3B | Product card plus calculated facts | Switch 0 of 8 support, 15 wrong out of 24 |
+
+The wider test used made-up scenarios, each with "Switch" and "Do not switch": 16 votes per scenario. A vote is correct
+if it supports the right statement or opposes the wrong one.
+
+| Version (scenarios A to D, 64 votes) | Correct | Wrong reasons |
+|---|---|---|
+| 1. Product text as it was | 39 | 41 |
+| 2. Plain sentences | 59 | 14 |
+| 3. Calculated facts first | 50 | 43 |
+| 4. Sentences, facts first | 52 | 22 |
+| 5. Version 4, reason asked before the vote | 36 | 21 |
+
+Version 2 was then run on two scenarios it had not seen: E 16 of 16, F 14 of 16. Over all six it was correct on 89 of 96
+(93%), with 17 wrong reasons. Scenarios A to D were judged without knowing the version; E and F were not.
+
+## The fix
+
+`core/seed_input.py` now writes the six known supply figures as plain sentences ("Stock on hand will last 21 days.").
+The product text matched the tested wording byte for byte. Other figure names, other units, tables and other packs are
+unchanged. `core/swarm.py`, `core/backtest.py` and `core/ballots.py` are unchanged.
+
+## Plain text
+
+Because wording changes votes, only the figures from pasted text reach the personas, in a fixed order with fixed unit
+spellings. With the real model, three differently worded texts with the same four facts gave byte-identical final text,
+after one fault was fixed ("daily sales are 200 units" was first read with another unit). Three wordings of one example do
+not show that every wording will work. The model once took "The warehouse holds 4200 units" as days of stock; code then
+asked which of the two stock values to use.
+
+## Full run after the fix
+
+Scenario A through the real page, all 256 personas: "Switch to the backup supplier now." (run `3c2e95bd7b5e45ba871b059676e99fff`).
+
+- **Votes: 145 support, 111 oppose, 0 uncertain** (before the fix: 0, 256, 0). All 256 answered, no retries, 27 min 37 s.
+- **Reasons of the 111 who opposed:** 76 contradict the figures (for example "only marginally quicker" for 5 days
+  against 24). The other 35 talk about climate or cost and ignore the shortage. None is sound.
+- **Reasons of the 145 who supported:** all agree with the figures.
+- **Variety:** 38 different reasons among 256. The most common one was used 63 times. Confidence was 0.9 for 247.
+- **The role decides a lot:** support came from 76 of 86 logistics personas, 43 of 85 climate risk personas and 26 of 85
+  procurement personas, all reading the same figures.
+
+The vote is now mostly right, but 43% of personas are still wrong on an easy case. The small tests (93%) were better than
+this full run, so they were not a good guide to all 256.
+
+## Finance and Defense
+
+8 personas, two scenarios per pack, one clearly true and one clearly false statement per scenario, using the product's own
+card text. Nothing was tuned.
+
+| Pack | Correct | True statements supported | False statements opposed |
+|---|---|---|---|
+| Finance | 19 of 32 (59%) | 3 of 16 | 16 of 16 |
+| Defense | 22 of 32 (69%) | 6 of 16 | 16 of 16 |
+
+The personas lean heavily to "oppose", so the false statements score well and the overall figure flatters them: only 9 of
+32 true statements were supported. Two clear failures, all 8 opposing: "The last price is the highest price" when it is,
+and "Supplies will run out before the disruption ends" with 10 days of supply against 30 days, although the calculated
+fact said "Supply runs out 20 days before the disruption ends." No fix was tried. The review card now says
+"Low accuracy in a small test (59%). Do not rely on votes." for Finance, the same with 69% for Defense, and
+"Low accuracy in one full run (57%). Do not rely on votes. Check the calculated facts first." for Supply chain (145 of
+256 in the full run above). The result card puts the
+calculated facts above the votes, and the summary sent to Chat includes them, the statement that was voted on and the accuracy warning. The statement is
+data: in a chat that holds a result, a question gets no tools and a request for an action gets no chat history. For an
+Incognito chat the page tells the service so with every message, because a restarted service has forgotten it.
+
+## Remaining limits
+
+- Votes are one model's opinion repeated by many personas, not 256 independent judgements. Personas differ in a small
+  part of the prompt.
+- Wording changes votes. The fix covers six supply figures with fixed names and units; a typed Brief or statement can
+  still tip the result.
+- The random seed does not change votes at temperature 0.
+- Confidence (usually 0.9 or 0.95) is written before any reasoning, so it is not evidence of certainty.
+- The tests are small: 8 personas, made-up scenarios, one model, one person judging the reasons.
+- The sentences are read by the same model that was used to choose them. A different model may need different wording.
+- "Daily sales are 200 units." does not say "per day". It is kept because it is the wording that was tested.
+- Limits and estimates ("less than 21 days", "about 5"), split numbers ("1 234") and a backup that is cheaper, or whose
+  direction is unclear, are left blank and asked about. This is a list of known wordings, not an understanding of the text.
+- Plain text relies on the model finding the figures. A missed number is listed on the card, but the card must be read.

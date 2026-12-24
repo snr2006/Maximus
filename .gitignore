@@ -20,6 +20,8 @@ data/personas/*
 !data/personas/finance_pack.json
 !data/personas/defense_pack.json
 !data/personas/supply_chain_pack.json
+# Pasted seed data and pack results (also covered by data/* and *.db)
+data/pack_replay.db*
 logs/
 *.db
 *.db-*

@@ -4,6 +4,7 @@ import html
 import asyncio
 import json
 import secrets
+import sqlite3
 import sys
 import threading
 from contextlib import asynccontextmanager, contextmanager
@@ -23,7 +24,7 @@ from pygments.lexers import get_lexer_by_name
 from pygments.util import ClassNotFound
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from utils import evaluation_reports, memory
+from utils import evaluation_reports, memory, pack_ledger
 from utils.ipc import send_session_command
 from utils.logging_config import setup_service_logging
 
@@ -131,6 +132,7 @@ class ChatInput(BaseModel):
     command: str = Field(min_length=1, max_length=16000)
     incognito: StrictBool = Field(default=False, description="Strict amnesia: no saved history or personal memory; RAM chat only.")
     history: list[ContextMessage] | None = Field(default=None, max_length=6)
+    vote_held: StrictBool = False      # Incognito only: this private chat was given a pack result
     structured_data: dict | list | str | None = None
     source_path: str | None = Field(default=None, max_length=1024)
     provider: dict | None = None
@@ -221,9 +223,17 @@ def messages(session_id: str):
 
 
 @app.delete("/api/sessions/{session_id}", status_code=204)
-def remove_session(session_id: str):
+def remove_session(session_id: str, reset_results: bool = False):
     with chat_slot():
-        if not memory.delete_session(session_id):
+        try:
+            if reset_results:
+                pack_ledger.reset()
+            removed = memory.delete_session(session_id)
+        except (OSError, sqlite3.Error):
+            if pack_ledger.damaged():
+                raise HTTPException(409, "The chat was not deleted: the file of saved pack results is damaged.") from None
+            raise HTTPException(500, "The chat was not deleted: its saved pack results could not be removed.") from None
+        if not removed:
             raise HTTPException(404, "Chat session does not exist.")
     return Response(status_code=204)
 
@@ -260,6 +270,8 @@ def chat(session_id: str, payload: ChatInput):
         try:
             data_options = {key: value for key in ('structured_data', 'source_path', 'provider', 'as_of')
                             if (value := getattr(payload, key)) is not None}
+            if payload.incognito and payload.vote_held:
+                data_options['vote_held'] = True
             mode = payload.prediction_mode()
             if mode != 'inline':
                 data_options['execution_mode'] = mode
@@ -272,13 +284,13 @@ def chat(session_id: str, payload: ChatInput):
             "incognito": payload.incognito}
 
 
-def _job_exchange(payload):
+def _job_exchange(payload, wait=None):
     from utils.ipc import exchange, MAX_REQUEST_BYTES
     encoded = json.dumps(payload, allow_nan=False).encode() + b'\n'
     if len(encoded) >= MAX_REQUEST_BYTES:
         raise HTTPException(422, 'Job payload exceeds the input budget')
     try:
-        result = json.loads(exchange(encoded))
+        result = json.loads(exchange(encoded) if wait is None else exchange(encoded, response_timeout=wait))
     except (ValueError, RuntimeError, OSError) as error:
         raise HTTPException(503, 'Prediction service unavailable') from error
     if 'error' in result:
@@ -435,6 +447,82 @@ def cancel_lead_simulation(session_id: str, job_id: str = JOB_ID, incognito: boo
 @app.get('/api/lead/replays/{replay_id}')
 def lead_simulation_replay(session_id: str, replay_id: str = PathParam(pattern=r'^[0-9a-f]{64}$'), incognito: bool = False):
     return _lead_exchange('lead_replay', session_id, incognito, replay_id=replay_id)
+
+
+# -- Search-bar packs. The web process relays; the daemon owns the pack list. No `core` import here.
+
+class PackText(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    text: str
+    input_type: Literal['auto', 'text', 'csv', 'json'] = 'auto'
+    pack: str = Field(min_length=1, max_length=64)
+    question: str = ''
+
+
+class PackFields(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    fields: dict
+
+
+@app.get('/api/packs')
+def pack_list():
+    return _job_exchange({'operation': 'pack_list'})
+
+
+@app.post('/api/packs/read')
+def pack_read(payload: PackText):
+    return _job_exchange(dict(payload.model_dump(), operation='pack_read'), wait=200)   # plain text waits for the local model
+
+
+@app.post('/api/packs/preview')
+def pack_preview(payload: PackFields):
+    return _job_exchange({'operation': 'pack_preview', 'fields': payload.fields})
+
+
+class PackSubmit(PackFields):
+    session_id: str = Field(min_length=1, max_length=128)
+    incognito: StrictBool = False
+    text_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+    pack_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
+
+
+@app.post('/api/packs/runs', status_code=202)
+def submit_pack_run(payload: PackSubmit):
+    return _lead_exchange('pack_submit', payload.session_id, payload.incognito, fields=payload.fields,
+                          text_sha256=payload.text_sha256, pack_sha256=payload.pack_sha256)
+
+
+@app.get('/api/packs/runs/{job_id}')
+def pack_run_status(session_id: str, job_id: str = JOB_ID, incognito: bool = False):
+    return _lead_exchange('pack_status', session_id, incognito, job_id=job_id)
+
+
+@app.get('/api/packs/runs/{job_id}/result')
+def pack_run_result(session_id: str, job_id: str = JOB_ID, incognito: bool = False):
+    body = _lead_exchange('pack_result', session_id, incognito, job_id=job_id)
+    if body.get('result') and body['result'].get('chat'):
+        body['rendered_chat'] = MARKDOWN.render(body['result']['chat'])
+    return body
+
+
+@app.delete('/api/packs/runs/{job_id}')
+def cancel_pack_run(session_id: str, job_id: str = JOB_ID, incognito: bool = False):
+    return _lead_exchange('pack_cancel', session_id, incognito, job_id=job_id)
+
+
+@app.get('/api/packs/saved')
+def saved_pack_runs(session_id: str, incognito: bool = False):
+    return _lead_exchange('pack_saved', session_id, incognito)
+
+
+@app.get('/api/packs/saved/{run_id}')
+def replay_pack_run(session_id: str, run_id: str = PathParam(pattern=r'^[0-9a-f]{32}$'), incognito: bool = False):
+    return _lead_exchange('pack_replay', session_id, incognito, run_id=run_id)
+
+
+@app.delete('/api/packs/saved/{run_id}')
+def delete_pack_run(session_id: str, run_id: str = PathParam(pattern=r'^[0-9a-f]{32}$'), incognito: bool = False):
+    return _lead_exchange('pack_delete', session_id, incognito, run_id=run_id)
 
 
 @app.get("/api/sessions/{session_id}/swarm")

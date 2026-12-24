@@ -10,7 +10,7 @@ from pathlib import Path
 
 from utils.lifecycle import ShutdownManager
 from utils.instance_lock import InstanceLock
-from utils.memory import prune_old_sessions
+from utils.memory import prune_old_sessions, remove_orphaned_results
 
 
 DAEMON_LOCK_PATH = Path(f"/tmp/maximus_daemon_{os.getuid()}.lock")
@@ -22,7 +22,13 @@ def start_session_retention(response_lock) -> threading.Thread:
         try:
             with response_lock:
                 prune_old_sessions()
+                remove_orphaned_results()
         except (sqlite3.Error, OSError, ValueError, OverflowError):
+            from utils import pack_ledger
+            if pack_ledger.damaged():
+                logging.getLogger(__name__).warning(
+                    "Session retention skipped: the file of saved pack results is damaged. Delete any chat to be offered a reset.")
+                return
             # No chat contents, titles, facts or raw database errors in daemon logs.
             logging.getLogger(__name__).warning(
                 "Session retention skipped; check database access and SESSION_RETENTION_DAYS."

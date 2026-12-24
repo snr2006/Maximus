@@ -14,7 +14,7 @@ async function api(path, options = {}) {
     let detail = 'Maximus could not complete the request.';
     if (response.status === 403) detail = 'The service restarted. Refresh this page to reconnect.';
     else { try { const data = await response.json(); if (typeof data.detail === 'string') detail = data.detail; } catch (_) {} }
-    throw new Error(detail);
+    throw Object.assign(new Error(detail), {status: response.status});
   }
   return response.status === 204 ? null : response.json();
 }
@@ -25,6 +25,12 @@ function closeMenu() {
   el('sidebar').classList.remove('open'); el('scrim').hidden = true; el('menu').setAttribute('aria-expanded', 'false');
   updateMenuAccess(); if (restoreFocus) el('menu').focus();
 }
+// A pack, lead or stress run ends when its chat is left. Each shows this element only while it runs; a pack run also
+// marks it while it is still starting.
+const runGoing = () => Boolean(document.getElementById('pack-run')?.dataset.starting)
+  || ['pack-run', 'lead-cancel', 'stress-cancel'].some(id => document.getElementById(id)?.hidden === false);
+const mayLeave = () => !runGoing() || confirm('A run is still going. Leaving cancels it. Leave anyway?');
+window.addEventListener('beforeunload', event => { if (runGoing()) { event.preventDefault(); event.returnValue = ''; } });
 function drawSessions() {
   el('sessions').replaceChildren();
   for (const session of incognito ? [] : sessions) {
@@ -32,14 +38,20 @@ function drawSessions() {
     const select = document.createElement('button'); select.className = 'session-select'; select.textContent = session.title; select.title = session.title;
     select.disabled = busy;
     select.setAttribute('aria-current', !incognito && session.session_id === activeId ? 'true' : 'false');
-    select.onclick = () => selectSession(session.session_id).catch(showError);
+    select.onclick = () => { if (session.session_id === activeId || mayLeave()) selectSession(session.session_id).catch(showError); };
     const remove = document.createElement('button'); remove.className = 'session-delete'; remove.textContent = '×'; remove.disabled = busy;
     remove.setAttribute('aria-label', `Delete ${session.title}`);
     remove.onclick = async () => {
-      if (!confirm(`Delete “${session.title}” and its messages?`)) return;
+      const warning = session.session_id === activeId && runGoing() ? ' A run is still going in it and will be cancelled.' : '';
+      if (!confirm(`Delete “${session.title}” and its messages? Its saved pack results are deleted too.${warning}`)) return;
       const version = viewVersion;
       try {
-        await api(`/api/sessions/${encodeURIComponent(session.session_id)}`, {method: 'DELETE'});
+        const path = `/api/sessions/${encodeURIComponent(session.session_id)}`;
+        try { await api(path, {method: 'DELETE'}); }
+        catch (error) {        // 409: the results file is unreadable, so nothing in it can be saved or shown any more
+          if (error.status !== 409 || !/is damaged/.test(error.message) || !confirm('The file of saved pack results is damaged and cannot be read. Delete that file, which holds the saved pack results of every chat, and then delete this chat? Messages in other chats stay.')) throw error;
+          await api(path + '?reset_results=true', {method: 'DELETE'});
+        }
         if (activeId === session.session_id) activeId = null;
         sessions = sessions.filter(item => item.session_id !== session.session_id);
         if (version !== viewVersion || incognito) { drawSessions(); return; }
@@ -138,6 +150,7 @@ function privateContext() {
 }
 el('incognito-toggle').onchange = async () => {
   if (busy) return;
+  if (!mayLeave()) { el('incognito-toggle').checked = incognito; return; }
   if (el('incognito-toggle').checked) startPrivateChat();
   else {
     el('input').value = ''; el('input').style.height = 'auto';
@@ -154,6 +167,8 @@ el('composer').onsubmit = async event => {
     submittedId = incognito ? privateId : activeId;
     const payload = {session_id: submittedId, command, incognito, background_prediction: el('background-swarm').checked};
     if (incognito) payload.history = privateContext();
+    // The service forgets private chats when it restarts, so the page says that this one was given a vote result.
+    if (incognito && privateMessages.some(message => message.vote)) payload.vote_held = true;
     const userMessage = {role: 'user', content: command};
     el('welcome').hidden = true; appendMessage(userMessage);
     if (incognito) privateMessages.push(userMessage);
@@ -184,8 +199,8 @@ el('composer').onsubmit = async event => {
 };
 el('input').onkeydown = event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); el('composer').requestSubmit(); } };
 el('input').oninput = () => { el('input').style.height = 'auto'; el('input').style.height = Math.min(el('input').scrollHeight, 180) + 'px'; };
-el('new-chat').onclick = () => newChat().catch(showError);
-document.addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); if (!busy) newChat().catch(showError); } if (event.key === 'Escape') closeMenu(); });
+el('new-chat').onclick = () => { if (mayLeave()) newChat().catch(showError); };
+document.addEventListener('keydown', event => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); if (!busy && mayLeave()) newChat().catch(showError); } if (event.key === 'Escape') closeMenu(); });
 el('menu').onclick = () => {
   const open = el('sidebar').classList.toggle('open'); el('scrim').hidden = !open; el('menu').setAttribute('aria-expanded', String(open));
   updateMenuAccess(); if (open) el('new-chat').focus();

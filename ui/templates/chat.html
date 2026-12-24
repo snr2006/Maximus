@@ -190,6 +190,20 @@
       <div id="chat-log" class="messages"></div>
     </section>
     <div class="composer-area">
+      <section id="pack-panel" class="pack-panel" aria-label="Pack run" hidden>
+        <p id="pack-state" role="status" aria-live="polite"></p>
+        <fieldset id="pack-entry" class="lead-controls" hidden>
+          <legend>Seed data</legend>
+          <label for="pack-data" class="wide">Paste text, CSV or JSON: the facts the personas reason about<textarea id="pack-data" rows="5" spellcheck="false" placeholder="timestamp,price,volume"></textarea></label>
+          <label for="pack-file" class="wide">Or choose a file, or drop one here (.txt, .csv, .json)<input id="pack-file" type="file" accept=".txt,.csv,.json"></label>
+          <label for="pack-type">Input type<select id="pack-type"><option value="auto">Detect automatically</option><option value="text">Plain text</option><option value="csv">CSV</option><option value="json">JSON</option></select></label>
+          <div class="lead-actions wide"><button id="pack-review" type="button">Review</button></div>
+        </fieldset>
+        <section id="pack-card" class="pack-card" aria-label="Review before running" hidden></section>
+        <div id="pack-run" class="lead-actions" hidden><span id="pack-progress" role="status" aria-live="polite"></span><button id="pack-cancel" type="button">Cancel</button></div>
+        <section id="pack-result" class="pack-card" aria-label="Pack result" hidden></section>
+        <details id="pack-saved" class="pack-card" hidden><summary>Saved runs in this chat</summary><div id="pack-saved-list" class="lead-actions"></div></details>
+      </section>
       <form id="composer">
         <div class="command-line">
           <span class="terminal-prompt" aria-hidden="true">✦</span>
@@ -197,7 +211,7 @@
           <textarea id="chat-input" placeholder="Ask, explore, or make a plan…" rows="1" maxlength="16000"></textarea>
           <button id="send-btn" type="submit" aria-label="Send message"><span>Send</span> <span aria-hidden="true">↑</span></button>
         </div>
-        <div class="composer-bottom"><span id="compose-status" role="status">Ready when you are</span><label class="prediction-control" for="background-swarm"><input id="background-swarm" type="checkbox" autocomplete="off"> Background prediction</label></div>
+        <div class="composer-bottom"><span id="compose-status" role="status">Ready when you are</span><label class="pack-control" for="pack-select"><span class="sr-only">Send to</span><select id="pack-select" autocomplete="off"><option value="">Chat</option></select><span id="pack-note" class="pack-note" role="status"></span></label><label class="prediction-control" for="background-swarm"><input id="background-swarm" type="checkbox" autocomplete="off"> Background prediction</label></div>
       </form>
       <p class="input-note">Enter to send · Shift + Enter for a new line <span>Always local. Always silent.</span></p>
     </div>
@@ -209,5 +223,6 @@
 <script src="/assets/stress.js" defer></script>
 <script src="/assets/lead.js" defer></script>
 <script src="/assets/actions.js" defer></script>
+<script src="/assets/pack.js" defer></script>
 </body>
 </html>

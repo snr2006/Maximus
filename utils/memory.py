@@ -7,6 +7,7 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 from memory import db
+from utils import pack_ledger
 
 
 SESSION_RETENTION_DAYS = 30  # Whole days since last activity; 0 disables pruning.
@@ -101,19 +102,35 @@ def prune_old_sessions() -> int:
     if days == 0:
         return 0
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
-    with db.write_connection() as conn:
+    with db.write_connection(pack_ledger.attachable()) as conn:
         # Normalize both legacy SQLite timestamps and timezone-aware ISO timestamps.
         # Foreign keys are enabled by _connect(), so messages cascade atomically.
         messages = conn.execute(
             "SELECT COUNT(*) FROM messages WHERE session_id IN "
             "(SELECT session_id FROM sessions WHERE julianday(updated_at) < julianday(?))", (cutoff,)
         ).fetchone()[0]
+        expired = [row[0] for row in conn.execute(
+            "SELECT session_id FROM sessions WHERE julianday(updated_at) < julianday(?)", (cutoff,))]
         removed = conn.execute(
             "DELETE FROM sessions WHERE julianday(updated_at) < julianday(?)", (cutoff,)
         ).rowcount
+        for session_id in expired:
+            pack_ledger.forget(session_id, conn)    # same transaction: an error keeps every chat and every result
     if removed:
         LOG.info("Session retention removed %d saved chat(s) with %d message(s), idle for more than %d days.",
                  removed, messages, days)
+    return removed
+
+
+def remove_orphaned_results() -> int:
+    """Finish a deletion that a crash cut short: saved pack results whose chat is already gone."""
+    results = pack_ledger.attachable()
+    if results is None:
+        return 0
+    with db.write_connection(results) as conn:
+        removed = pack_ledger.forget_orphans(conn, [row[0] for row in conn.execute("SELECT session_id FROM sessions")])
+    if removed:
+        LOG.info("Removed %d saved pack result(s) whose chat was already deleted.", removed)
     return removed
 
 
@@ -184,6 +201,17 @@ def get_recent_history(limit: int = 5, session_id: str | None = None) -> list[di
     return [{"role": row["role"], "content": row["content"]} for row in reversed(rows)]
 
 
+def holds_vote(session_id: str | None, history: list[dict]) -> bool:
+    """Whether Chat can see a vote result here, or an earlier answer that may repeat its statement."""
+    if session_id in pack_ledger.told or any(pack_ledger.STATEMENT in (item.get("content") or "") for item in history):
+        return True
+    if is_incognito_session(session_id):
+        return False
+    with closing(db._connect()) as conn:
+        return conn.execute("SELECT 1 FROM messages WHERE session_id=? AND instr(content, ?) LIMIT 1",
+                            (session_id, pack_ledger.STATEMENT)).fetchone() is not None
+
+
 def add_message(session_id: str, role: str, content: str, modality: str = "text",
                 *, incognito: bool = False) -> int | None:
     if not isinstance(incognito, bool):
@@ -217,9 +245,11 @@ def add_message(session_id: str, role: str, content: str, modality: str = "text"
 def delete_session(session_id: str) -> bool:
     if is_incognito_session(session_id):
         return False
-    with db.write_connection() as conn:
+    with db.write_connection(pack_ledger.attachable()) as conn:
         messages = conn.execute("SELECT COUNT(*) FROM messages WHERE session_id=?", (session_id,)).fetchone()[0]
         removed = conn.execute("DELETE FROM sessions WHERE session_id=?", (session_id,)).rowcount > 0
+        if removed:
+            pack_ledger.forget(session_id, conn)    # same transaction: an error keeps both
     if removed:
         LOG.info("A saved chat with %d message(s) was deleted on request.", messages)
     return removed

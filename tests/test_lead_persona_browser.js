@@ -14,7 +14,13 @@ const {BASE, SESSION, GATE, SHOT} = {BASE: E.MAXIMUS_LEAD_BASE, SESSION: E.MAXIM
 const LEAD = 'supply_chain-logistics-002';
 const EXAMPLE = 'Our supplier’s delivery slipped from 5 days to 12 days. Propose a response that keeps the next shipment on schedule.';
 const NOTICE = 'Simulated advice from local personas. It is not a decision, and no action was taken.';
-const setPrivate = (page, on) => page.evaluate(value => { const box = document.getElementById('incognito-toggle'); box.checked = value; box.dispatchEvent(new Event('change')); }, on);
+// Leaving a chat with a run going now asks first; these steps are a person saying yes.
+const setPrivate = async (page, on) => {
+  const yes = dialog => dialog.accept();
+  page.on('dialog', yes);
+  await page.evaluate(value => { const box = document.getElementById('incognito-toggle'); box.checked = value; box.dispatchEvent(new Event('change')); }, on);
+  page.off('dialog', yes);
+};
 const waitPanel = (page, ...names) => page.waitForFunction(values => values.includes(document.getElementById('lead-drawer').dataset.panel), names, {timeout: 60000});
 const text = (page, selector) => page.locator(selector).evaluate(node => node.textContent);   // DOM text, not CSS-transformed
 const settle = ms => new Promise(done => setTimeout(done, ms));
