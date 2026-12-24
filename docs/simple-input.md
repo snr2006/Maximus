@@ -23,6 +23,21 @@ list, and run. With Chat selected nothing changed.
 | Word `.docx` | standard library | paragraphs and tables in order |
 | PDF with text | PDFKit, part of macOS | a jumbled table is refused, not guessed |
 
+## Correcting by typing
+
+While "Is this right?" is open, the search bar takes corrections. `core/corrections.py` reads them with plain code: no model and no
+tool. It never changes anything itself. It answers with one of these, and the page applies a change the same way as a button:
+
+- **a change** ("The delay is 12 days, not 10", several at once, "vote on: Stay with the current supplier", "leave out the sales",
+  "the price on 2 March is 104"). The old value is crossed out beside the new one and the facts are calculated again.
+  Data changes at once only when every word, name and number of the sentence is understood; any other sentence gets a button first.
+- **a question with buttons** when the figure, day, unit or number is not plain: "make it 12", "about 12", "2 days longer", "2 weeks".
+- **an answer** to a question such as "why 24 days?", which changes nothing. "Yes, run it" typed as words starts nothing either.
+- **undo**, one step at a time, steps made in Details included.
+
+Known limits: numbers must be digits; a wording it does not know gets the buttons or a short hint, never a guess; other facts for
+the personas go in the note under Details.
+
 ## Rules it follows
 
 - **Never guess.** Asked about: the sheet or table when there are several, a missing unit, a formula without a saved result,

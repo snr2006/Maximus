@@ -626,7 +626,7 @@ def handle_lead(payload, *, ledger_path=None):
     return dict(public, simulation=json.loads(json.dumps(lead_persona.document(report, public), allow_nan=False)))
 
 
-PACK_OPERATIONS = ('pack_list', 'pack_read', 'pack_file', 'pack_preview', 'pack_submit', 'pack_status', 'pack_result', 'pack_cancel',
+PACK_OPERATIONS = ('pack_list', 'pack_read', 'pack_file', 'pack_preview', 'pack_correct', 'pack_submit', 'pack_status', 'pack_result', 'pack_cancel',
                    'pack_saved', 'pack_replay', 'pack_delete')
 
 
@@ -650,6 +650,9 @@ def handle_pack(payload, *, ledger_path=None):
         return seed_files.read(payload)
     if operation == 'pack_preview':
         return seed_input.prepare(payload.get('fields'))
+    if operation == 'pack_correct':
+        from core import corrections
+        return corrections.read(payload)
     from core import pack_runs
     sid, private = payload.get('session_id'), payload.get('incognito', False)
     validate_session(sid, private)

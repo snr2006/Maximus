@@ -499,6 +499,16 @@ def pack_preview(payload: PackFields):
     return _job_exchange({'operation': 'pack_preview', 'fields': payload.fields})
 
 
+class PackCorrection(PackFields):
+    text: str = Field(min_length=1, max_length=1000)
+
+
+@app.post('/api/packs/correct')
+def pack_correct(payload: PackCorrection):
+    """What was typed while "Is this right?" is open. It only says what would change; nothing is changed or started here."""
+    return _job_exchange({'operation': 'pack_correct', **payload.model_dump()})
+
+
 class PackSubmit(PackFields):
     session_id: str = Field(min_length=1, max_length=128)
     incognito: StrictBool = False

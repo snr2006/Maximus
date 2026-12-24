@@ -543,7 +543,7 @@ def read(payload):
     fields = dict({'version': seed_input.VERSION, 'pack': pack_id, 'question': question, 'statement': statement, 'brief': '', 'cutoff': '',
                    'seed': seed_input.DEFAULT_SEED, 'removed': []}, **fields)
     # Words beside the data that are neither the statement nor a question: shown as not used, and offered as the statement.
-    fields['left_out'] = _limited(_notes(rest, 'the file or table is the data. Tap "Change something" to add it') + fields['left_out'])
+    fields['left_out'] = _limited(_notes(rest, 'the file or table is the data. Add it as a note under Details') + fields['left_out'])
     result = dict(seed_input.prepare(fields), source=', '.join(filter(None, (name, part))))
     own = ' '.join(rest)
     if len(rest) == 1 and len(own) <= seed_input.MAX_STATEMENT and len(own.split()) > 2 and not statement and (result['asking'] or {}).get('field') == 'statement':

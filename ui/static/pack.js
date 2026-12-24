@@ -1,6 +1,7 @@
 /* Search-bar packs: choose Chat (the default) or a pack in the dropdown. In Chat this script does nothing. With a pack
    selected, the search bar never reaches the chat: what is typed, pasted or attached is read by the daemon and shown as a
-   short "Is this right?" list, one question at a time if something is missing. Nothing runs until "Yes, run it" is pressed.
+   short "Is this right?" list, one question at a time if something is missing. While the list is open, what is typed is a
+   correction, a question about the list, or "undo"; the daemon only says what would change. Nothing runs until "Yes, run it" is pressed.
    Everything technical, with the exact text the personas would receive, is under Details. The pack list comes from the daemon, so a
    new pack appears by itself. Persona quotes are shown here and never sent to Chat. Everything is rendered with textContent only and nothing is stored in the browser. */
 (() => {
@@ -18,6 +19,8 @@
   let packs = [], fields = null, preview = null, ticket = 0, timer = null, privateNow = false;
   let attached = null, source = '', reading = false, readText = '';          // the file or long paste beside the search bar
   let job = null, starting = false, savedCount = 0, savedTicket = 0;
+  // While the list is open: what is crossed out, the steps "undo" takes back, and whether Details was used since the last step.
+  let listed = false, marks = new Map(), steps = [], direct = false, asking = false;
 
   function node(tag, text, className) {
     const item = document.createElement(tag);
@@ -64,7 +67,7 @@
   function showMode() {
     const pack = packs.find(item => item.id === select.value);
     note.textContent = pack ? `${pack.personas} personas` : '';
-    question.placeholder = pack ? 'Paste data or add a file…' : CHAT_PLACEHOLDER;
+    question.placeholder = !pack ? CHAT_PLACEHOLDER : listed ? 'Type a correction or a question…' : 'Paste data or add a file…';
     layout();
   }
   async function loadPacks() {
@@ -124,7 +127,12 @@
   // ---- the review: one short list, or one question
   const top = node('div', null, 'pack-top'), details = node('div', null, 'pack-details');
   details.id = 'pack-details';
-  function clear() { clearTimeout(timer); fields = preview = null; top.replaceChildren(); details.replaceChildren(); details.hidden = true; card.replaceChildren(); layout(); }
+  function write(text) { question.value = text; question.dispatchEvent(new Event('input')); }
+  function clear() {
+    if (listed) write(readText);                // the data comes back, so it can be read again or changed
+    listed = direct = asking = false; marks = new Map(); steps = []; showMode();
+    clearTimeout(timer); fields = preview = null; top.replaceChildren(); details.replaceChildren(); details.hidden = true; card.replaceChildren(); layout();
+  }
   function closeCard() { ticket += 1; clear(); say(''); question.focus(); }
   function openCard(body, keepOpen) {
     fields = body.fields; preview = null; details.replaceChildren(); buildCard(); details.hidden = !keepOpen;
@@ -150,22 +158,89 @@
     layout();
     if (!quiet) { panel.scrollTop = 0; heading().focus(); }        // someone typing in Details keeps the cursor
   }
-  async function apply(edits) {
-    const next = structuredClone(fields), before = preview;        // a refused answer leaves everything as it was
+  // ``said`` is what a typed correction changes: the values to cross out and one line that says it.
+  async function apply(edits, said) {
+    const next = structuredClone(fields);
     for (const edit of edits) {
       const path = edit.field.split('.'), last = path.pop();
       path.reduce((place, part) => place[part], next)[last] = edit.value;
     }
+    const crossed = new Map(marks);
+    for (const {key, label, old, new: now} of said?.changes || []) {
+      if (/^\d+:/.test(key)) crossed.delete(`use ${key.replace(/^\d+:/, '')}`);           // it is on the list again
+      const first = crossed.has(key) ? crossed.get(key).old : old;          // several corrections still show what was read first
+      if (first === now) crossed.delete(key); else crossed.set(key, {label, old: first, now});
+      if (key.startsWith('use ')) for (const other of [...crossed.keys()]) if (other.replace(/^\d+:/, '') === key.slice(4)) crossed.delete(other);     // a figure that is left out has no other line
+    }
+    if (listed) steps.push({fields: structuredClone(fields), marks});
+    const loaded = await load(next, crossed, said);
+    if (!loaded && listed) steps.pop();
+    return loaded;
+  }
+  async function load(next, crossed, said) {
+    const before = preview;                                        // a refused answer leaves everything as it was
     const mine = ++ticket, open = !details.hidden; clearTimeout(timer); preview = null; top.querySelectorAll('button, input').forEach(item => { item.disabled = true; });
     try {
       const body = await api('POST', '/api/packs/preview', {fields: next});
-      if (mine === ticket) { say(''); openCard(body, open); }
-    } catch (error) { if (mine === ticket) { preview = before; say(error.message, 'error'); top.querySelectorAll('button, input').forEach(item => { item.disabled = false; }); } }
+      if (mine !== ticket) return false;
+      marks = crossed; direct = false; say(''); openCard(body, open);
+      if (said) { say(said.note, 'answer'); question.focus(); }
+      return true;
+    } catch (error) {
+      if (mine === ticket) { preview = before; say(error.message, 'error'); top.querySelectorAll('button, input').forEach(item => { item.disabled = false; }); ready(); }
+      return false;
+    }
   }
-  function line(name, value) { const item = node('li', `${name}: `); item.append(node('strong', value)); return item; }
+
+  // ---- a correction or a question typed while the list is open
+  async function correct() {
+    if (asking || starting || job) return;
+    const text = question.value.trim(), at = ticket, sent = fields;
+    if (!text) return say('Type a correction, or press “Yes, run it”.', 'error');
+    asking = true;
+    try {
+      const body = await api('POST', '/api/packs/correct', {fields, text});
+      if (at !== ticket || sent !== fields) { if (listed) say('The list changed while this was read. Send it again.', 'error'); return; }
+      const done = () => { if (question.value.trim() === text) write(''); };
+      if (body.kind === 'answer') { if (!body.again) done(); return say(body.text, 'answer'); }
+      if (body.kind === 'change') { if (await apply(body.edits, body)) done(); return; }          // refused: the words stay in the bar
+      done();
+      if (body.kind === 'undo') {
+        const last = steps.pop();
+        if (!last) return say('There is nothing to undo.', 'answer');
+        if (!await load(last.fields, last.marks, {note: 'The last change was taken back.'})) steps.push(last);
+        return;
+      }
+      say('');
+      ask({question: body.question, hint: body.hint, back: () => { say(''); if (preview) { showReview(preview); question.focus(); } else changed(); },
+        options: body.options.map(option => ({label: option.label, act: () => apply(option.edits, option)}))});
+    } catch (error) { if (at === ticket) say(error.message, 'error'); }
+    finally { asking = false; }
+  }
+  // Editing in Details is a step of its own for "undo", and what is edited there is no longer shown as crossed out.
+  function touch(...keys) {
+    if (!listed) return;
+    if (!direct) steps.push({fields: structuredClone(fields), marks: new Map(marks)});
+    direct = true; keys.forEach(key => marks.delete(key));
+  }
+
+  function line(name, value, was) { const item = node('li', `${name}: `); item.append(...swapped(value, was)); return item; }
+  function swapped(value, was) {
+    const now = node('strong', value);
+    if (!was) return [now];
+    if (!was.old) return [now, ' (added)'];
+    return [node('span', 'was ', 'sr-only'), node('del', was.old), node('span', ', now', 'sr-only'), ' ', now];
+  }
   function showReview(body) {
-    const facts = node('ul', null, 'pack-list'); facts.append(...body.plain.map(item => line(item.label, item.value)));
-    const vote = node('p', 'The personas vote on: ', 'pack-fact'); vote.append(node('strong', body.fields.statement));
+    if (!listed) { listed = true; if (question.value === readText) write(''); showMode(); }        // from here the search bar takes corrections
+    const left = new Map(marks), facts = node('ul', null, 'pack-list');
+    const crossed = key => { const was = left.get(key); left.delete(key); return was; };
+    facts.append(...body.plain.map(item => {
+      const [, row, , at] = (item.field || '').split('.');
+      return line(item.label, item.value, item.field && crossed(`${row}:${body.fields.metrics[at].name}`));
+    }));
+    const vote = node('p', 'The personas vote on: ', 'pack-fact'); vote.append(...swapped(body.fields.statement, crossed('statement')));
+    left.forEach(was => facts.append(line(was.label, was.now, was)));        // a day in the middle, or a figure that was left out
     top.replaceChildren(title('Is this right?'));
     if (source) top.append(node('p', `From ${source}`, 'pack-hint'));
     top.append(facts, vote);
@@ -176,22 +251,8 @@
     const actions = node('div', null, 'pack-choices'), run = button('Yes, run it', start); run.id = 'pack-start';
     const more = button('Details', () => { details.hidden = !details.hidden; more.setAttribute('aria-expanded', String(!details.hidden)); if (!details.hidden) details.scrollIntoView({block: 'nearest'}); });
     more.id = 'pack-more'; more.setAttribute('aria-expanded', String(!details.hidden)); more.setAttribute('aria-controls', 'pack-details');
-    const other = button('Change something', () => change(body)); other.id = 'pack-change';
-    actions.append(run, other, more);
-    top.append(actions, node('p', 'Takes about 30 minutes. Stay in this chat until it finishes.', 'pack-hint')); ready();
-  }
-  function change(body) {
-    const back = () => { showReview(body); heading().focus(); };
-    const edit = (text, field, value, extra = {}) => ({label: text, act: () => ask({question: text, field, value, typed: 'Type the new answer', back, ...extra})});
-    ask({question: 'What do you want to change?', back, options: [
-      ...body.plain.filter(item => item.field).map(item => {
-        const [, row, , at] = item.field.split('.'), figure = `metrics.${at}.use`;
-        return edit(`${item.label}: ${item.value}`, item.field, fields.rows[row].values[at], {question: `What is the right number for ${item.label.toLowerCase()} (${fields.metrics[at].unit})?`,
-          options: body.plain.length > 1 ? [{label: 'Leave it out', edits: [{field: figure, value: false}]}] : []});
-      }),
-      edit('What they vote on', 'statement', fields.statement, {question: 'What should the personas vote on?', options: body.suggested.map(text => ({label: text, edits: [{field: 'statement', value: text}]}))}),
-      edit('Add a note', 'brief', fields.brief, {question: 'What else should the personas know?', options: fields.brief ? [{label: 'Remove the note', edits: [{field: 'brief', value: ''}]}] : []}),
-      {label: 'Something else', act: () => { back(); if (details.hidden) $('pack-more').click(); }}]});
+    actions.append(run, more, button('Start again', closeCard));
+    top.append(node('p', 'Something wrong? Just type the correction.', 'pack-fact'), actions, node('p', 'Takes about 30 minutes. Stay in this chat until it finishes.', 'pack-hint')); ready();
   }
 
   // ---- Details: every field, the working and the exact text, closed until it is asked for
@@ -212,12 +273,16 @@
     if (options.rows) input.rows = options.rows;
     input.value = value; input.autocomplete = 'off'; input.dataset.field = name;
     if (options.label) input.setAttribute('aria-label', options.label);
-    input.addEventListener('input', () => { set(input.value); changed(); });
+    input.addEventListener('input', () => {
+      const [list, at, , index] = name.split('.');
+      touch(...list === 'rows' ? [`${at}:${fields.metrics[index]?.name}`] : list === 'metrics' ? fields.rows.map((_, row) => `${row}:${fields.metrics[at].name}`) : [name]);
+      set(input.value); changed();
+    });
     return input;
   }
-  function tick(label, value, set) {
+  function tick(label, value, set, key) {
     const input = node('input'); input.type = 'checkbox'; input.checked = value; input.autocomplete = 'off'; input.setAttribute('aria-label', label);
-    input.addEventListener('change', () => { set(input.checked); changed(); });
+    input.addEventListener('change', () => { touch(key); set(input.checked); changed(); });
     return input;
   }
   function labelled(text, input, wide) { const item = node('label', text); if (wide) item.className = 'wide'; item.append(input); return item; }
@@ -230,11 +295,11 @@
       labelled('My question (optional)', control('question', fields.question, value => { fields.question = value; }), true),
       labelled('Note: other facts personas should know (optional)', control('brief', fields.brief, value => { fields.brief = value; }, {tag: 'textarea', rows: 3}), true));
     const group = (name, ...parts) => { const box = node('div', null, 'pack-row wide'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', name); box.append(...parts); form.append(box); };
-    const use = (text, label, value, set) => { const box = node('label', null, 'pack-use'); box.append(tick(label, value, set), node('span', text)); return box; };
-    fields.metrics.forEach((metric, index) => group(`Metric ${index + 1}`, use('Use', `Use metric ${metric.name}`, metric.use, value => { metric.use = value; }),
+    const use = (text, label, value, set, key) => { const box = node('label', null, 'pack-use'); box.append(tick(label, value, set, key), node('span', text)); return box; };
+    fields.metrics.forEach((metric, index) => group(`Metric ${index + 1}`, use('Use', `Use metric ${metric.name}`, metric.use, value => { metric.use = value; }, `use ${metric.name}`),
       labelled('Name', control(`metrics.${index}.name`, metric.name, value => { metric.name = value; }, {label: `Name of metric ${index + 1}`})),
       labelled('Unit', control(`metrics.${index}.unit`, metric.unit, value => { metric.unit = value; }, {label: `Unit of ${metric.name}`}))));
-    fields.rows.forEach((row, at) => group(`Row ${at + 1}`, use(`Row ${at + 1}`, `Use row ${at + 1}`, row.use, value => { row.use = value; }),
+    fields.rows.forEach((row, at) => group(`Row ${at + 1}`, use(`Row ${at + 1}`, `Use row ${at + 1}`, row.use, value => { row.use = value; }, `row ${at}`),
       labelled('Timestamp', control(`rows.${at}.timestamp`, row.timestamp, value => { row.timestamp = value; }, {label: `Timestamp of row ${at + 1}`})),
       ...row.values.map((value, index) => labelled(fields.metrics[index].name,
         control(`rows.${at}.values.${index}`, value, text => { row.values[index] = text; }, {label: `${fields.metrics[index].name}, row ${at + 1}`})))));
@@ -259,8 +324,8 @@
       control.setAttribute('aria-label', `${label}: ${fact.text}`); row.append(node('span', text), control);
       item.append(row, node('small', reasoned(fact))); items.append(item);
     };
-    body.facts.forEach(fact => line(fact, fact.text, 'Remove', () => { fields.removed = [...(fields.removed || []), fact.id]; changed(); }));
-    body.removed.forEach(fact => line(fact, `Removed: ${fact.text}`, 'Put back', () => { fields.removed = fields.removed.filter(id => id !== fact.id); changed(); }));
+    body.facts.forEach(fact => line(fact, fact.text, 'Remove', () => { touch(); fields.removed = [...(fields.removed || []), fact.id]; changed(); }));
+    body.removed.forEach(fact => line(fact, `Removed: ${fact.text}`, 'Put back', () => { touch(); fields.removed = fields.removed.filter(id => id !== fact.id); changed(); }));
     box.append(node('h4', 'Calculated facts (done in code, not by the model)'), items);
     if (body.skipped.length) box.append(fold(`Not calculated (${body.skipped.length})`, list(body.skipped.map(item => `${item.item}: ${item.reason}`)), true));
     return box;
@@ -286,7 +351,7 @@
     }
     ready();
   }
-  function ready() { const run = $('pack-start'); if (run) run.disabled = $('pack-change').disabled = !preview || starting || Boolean(job); }
+  function ready() { const run = $('pack-start'); if (run) run.disabled = !preview || starting || Boolean(job); }
 
   // ---- running. Progress is the engine's own count of finished personas.
   function release(item) {
@@ -294,6 +359,8 @@
   }
   async function start() {
     if (!preview || starting || job) return;
+    if (asking) return say('Your correction is still being read. Press “Yes, run it” again.', 'error');
+    if (listed && question.value.trim()) return say('You typed something that was not sent. Press Send, or empty the bar, and then run.', 'error');
     const approved = preview, sent = fields, file = attached;
     starting = runBox.dataset.starting = true; ready();       // the chat script warns before this chat is left
     try {
@@ -436,7 +503,7 @@
     try {
       const body = await api('POST', '/api/packs/preview', {fields: saved});
       if (mine !== ticket) return;
-      resultBox.replaceChildren(); select.value = body.fields.pack; stateLine.textContent = ''; source = ''; showMode(); openCard(body);
+      resultBox.replaceChildren(); select.value = body.fields.pack; stateLine.textContent = ''; source = readText = ''; showMode(); openCard(body);
       if (!saved.removed && body.facts.length) say('This run was made before calculated facts existed, so the text now includes them.', 'error');
       if (version && version !== body.pack.sha256) say('This pack has changed since that run, so the result can differ.', 'error');
     } catch (error) { if (mine === ticket) say(error.message, 'error'); }
@@ -488,7 +555,7 @@
   document.addEventListener('submit', event => {
     if (event.target !== composer || !select.value) return;
     event.preventDefault(); event.stopImmediatePropagation();
-    review();
+    if (listed && fields) correct(); else review();
   }, true);
   window.addEventListener('maximus-mode', event => {
     // Entering or leaving Incognito starts clean: nothing pasted crosses between private and saved chats.
