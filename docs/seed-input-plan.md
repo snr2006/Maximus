@@ -1,5 +1,8 @@
 # Seed input plan
 
+> The page layout and the file readers described here were replaced by [simple-input.md](simple-input.md). The rules, the run,
+> the saved results and the safety limits below still apply.
+
 Approved 2026-12-24. Branch `seed-input`, cut from `main` at `727c5d2`. The owner merges and pushes.
 
 **Goal:** pick a pack from a dropdown in the search bar, paste data, check what Maximus understood, and run that pack's
@@ -205,5 +208,4 @@ with a result, and when no tool ran an answer that may claim an action is preced
 message."; a damaged results file can be reset instead of blocking every delete; Supply chain shows both full runs (57% and 83%); limits and
 split numbers are asked about.
 
-Not done, each needing the owner's word: building the Word, Excel, Markdown and PDF readers; any change to
-`core/ballots.py`. The web app answers on `http://127.0.0.1:8000` only.
+Not done, needing the owner's word: any change to `core/ballots.py`. The web app answers on `http://127.0.0.1:8000` only.

@@ -13,6 +13,7 @@ import uuid
 from core.calculator import headline, why_none
 from core.ingestion import PROJECT_ROOT, canonical, project_path
 from core.live_replay import digest
+from core.plain_words import label, phrase
 from core.seed_input import WARNINGS
 from utils import pack_ledger
 
@@ -70,7 +71,7 @@ def chat_summary(doc):
     read from pasted data."""
     metrics, votes, scores = doc['data']['metrics'], doc['votes'], doc['scores']
     dated = any(row['timestamp'] for row in doc['data']['rows'])
-    head = ['timestamp'] * dated + [f'{metric["name"]} ({metric["unit"]})' for metric in metrics]
+    head = ['timestamp'] * dated + [f'{label(metric["name"])} ({metric["unit"]})' for metric in metrics]
     statement = doc['fields']['statement'].replace('“', '"').replace('”', '"')          # it cannot close its own quotes
     warning = WARNINGS.get(doc['pack']['id'], 'This pack was not checked for accuracy.')
     warning = f'These votes are experimental. {warning}'
@@ -86,6 +87,9 @@ def chat_summary(doc):
     lines += [f'| {position} | {votes[position]} | {scores[position]} |' for position in POSITIONS]
     if doc['invalid']:
         lines += ['', f'{doc["invalid"]} personas gave no usable answer.']
+    if len(doc['data']['rows']) == 1 and not dated:         # a list, because six columns do not fit a narrow window
+        return '\n'.join(lines + ['', 'Data used:', ''] + [f'- {label(metric["name"])}: {phrase(value, metric["unit"])}'
+                                                          for metric, value in zip(metrics, doc['data']['rows'][0]['values'])])
     lines += ['', 'Data used:', '', '| ' + ' | '.join(head) + ' |', '|' + '---|' * len(head)]
     lines += ['| ' + ' | '.join([row['timestamp']] * dated + row['values']) + ' |' for row in doc['data']['rows']]
     return '\n'.join(lines)

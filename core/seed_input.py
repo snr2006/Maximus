@@ -7,12 +7,12 @@ guessed. Whatever is missing is listed so the user can supply it, and whatever i
 import math
 import re
 
-from core import ballots, translator
+from core import ballots, plain_words, translator
 from core.calculator import HEADING, MIXED, calculate
 from core.ingestion import canonical, timestamp
 from core.live_replay import digest
 from core.swarm_packs import available_packs
-from utils.seed_readers import MAX_BYTES, MAX_ROWS, NUMBER, READERS, SeedError, detect, read_text
+from utils.seed_readers import MAX_BYTES, MAX_ROWS, NUMBER, READERS, SeedError, detect, doubtful, read_text
 
 VERSION = 1
 TEXT_LIMIT = 1600            # core.ballots shortens a longer brief without saying so; a test keeps the two in step
@@ -35,6 +35,29 @@ NAME_COLUMNS = ('symbol', 'ticker', 'asset', 'instrument', 'security', 'product'
 NOT_A_NAME = re.compile(r'[+-]?[$€£¥₹]?\s?\d[\d.,\s]*(?:%|[kmb]n?|cr|lakh|crore)?|\d{1,4}[-/.:]\d{1,2}(?:[-/.:T\s].*)?|yes|no|y|n|true|false', re.I)
 UNIT_COLUMNS = re.compile(r'(?:.*_)?(?:currency|currencies|curr|cur|ccy|uom|unit_of_measure|measure|denomination)'
                           r'|(?:(?:price|cost|sales|value|amount|volume|weight|quantity|qty|stock|base)_)?units?')
+# What people call the figures a pack can calculate with. Finance is left alone: its columns can hold several prices.
+CALLED = {
+    'supply_chain': {'stock_on_hand': ('stock', 'current_stock', 'stock_days', 'days_of_stock', 'stock_left', 'stock_cover', 'inventory', 'inventory_on_hand'),
+                     'daily_sales': ('sales', 'demand', 'daily_demand', 'sales_per_day', 'demand_per_day', 'average_daily_sales'),
+                     'normal_lead_time': ('lead_time', 'delivery_time', 'normal_delivery', 'normal_delivery_time', 'usual_delivery_time', 'supplier_lead_time', 'current_lead_time',
+                                          'current_supplier_lead_time', 'current_supplier_delivery_time'),
+                     'current_delay': ('delay', 'delay_days', 'supplier_delay', 'current_supplier_delay'),
+                     'backup_lead_time': ('backup_delivery', 'backup_delivery_time', 'backup_supplier_lead_time', 'backup_supplier_delivery_time'),
+                     'backup_extra_cost': ('extra_cost', 'backup_supplier_extra_cost')},
+    'defense': {'days_of_supply': ('supply', 'supplies', 'supply_days'), 'disruption_days': ('disruption', 'disruption_length', 'disruption_duration')}}
+# "60 days", "15%", "$ 1234.5": a number and its unit in one cell. "5 million", "5 March" and "9 AM" are not a number and a unit.
+# A comma, or the mark "?" after a doubtful 1.234, stays in the number, so it is asked about and never used as it is.
+CELL = re.compile(r'([$€£¥₹]|[A-Z]{3}(?=\s)|Rs\.?(?=\s?\d))?\s*([+-]?(?:\d+(?:\.\d+)?\??|\d{1,3}(?:,\d+)+(?:\.\d+)?|\d{1,3}(?:\.\d{3})+(?:,\d+)?))\s*'
+                  r'(%|(?<=\s)(?:US\s)?[^\W\d_]+(?:\s?/\s?[A-Za-z]+|\s(?:a|per)\s[A-Za-z]+|\sof\s(?:stock|supply|sales))?|(?<=\d)[$€£¥₹])?')
+# Words that only repeat what the figure is called: "10 days late", "15% more", "60 days left".
+REPEATED = {'current_delay': 'late', 'backup_extra_cost': '(?:more|extra|higher)', 'stock_on_hand': '(?:left|on hand)'}
+SHOWS_DECIMALS = re.compile(r'\D*(?:0\.\d+|\d{4,}|\d+\.(?:\d{1,2}|\d{4,}))(?![\d.,])')
+NOT_A_UNIT = re.compile(r'(?:am|pm|jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december|to|or|and|of|ago|if|but|was|with|from|not|late|early|more|less)\b', re.I)
+UNREADABLE = re.compile(r'\?|(?:[<>~≈≤≥±]=?|about|approx\.?|around|roughly|circa|ca\.?|max\.?|min\.?|est\.?|up to|under|over)\s*[$€£¥₹]?\s?\d.*', re.I)
+HEADING_UNIT = re.compile(r'(.*\S)\s*[(\[]\s*(%|[$€£¥₹]|[A-Z]{3}|percent|days?|weeks?|months?|hours?|units?|pieces|pcs|items|boxes|cases|cartons|crates|bags|bottles|barrels|rolls|packs|pallets|shares|people|kg|g|tonnes?|tons?|lit(?:re|er)s?|km|[a-z]+(?:\s?/\s?| per | a )(?:day|week|month|year))\s*[)\]]')
+# At the end of a known name ("normal_lead_time?"): the text does not say if it is ours or the backup supplier's. It is
+# never a valid name, so the user is asked.
+WHOSE = '?'
 KINDS = (*READERS, 'text')
 MODEL_ROOM = 3000            # bytes of pasted text the local model reads; the rest is listed as not read
 # Measured in docs/persona-vote-findings.md: Finance and Defense with eight personas, Supply chain in two runs with all 256.
@@ -63,8 +86,10 @@ def translate(text, kind, pack_id, question=''):
     fields = dict(version=VERSION, pack=pack_id, input_type=kind, question=question if question != statement else '',
                   statement=statement, brief='', cutoff='', seed=DEFAULT_SEED, removed=[])
     if kind == 'text':
-        return dict(fields, **_from_text(read_text(raw), pack_id, question))
-    return dict(fields, **_table(READERS[kind](raw)))
+        found = _from_text(read_text(raw), pack_id, question)
+        found.pop('read')
+        return dict(fields, **found)
+    return dict(fields, **_table(READERS[kind](raw), pack_id))
 
 
 def _from_text(text, pack_id, question):
@@ -77,12 +102,43 @@ def _from_text(text, pack_id, question):
     left += dropped + translator.left_out(parts, kept, used)
     if len(left) > 64:                     # the review card accepts 64 entries
         left = left[:63] + [{'item': f'{len(left) - 63} more items', 'reason': 'not used'}]
-    return {'brief': '', 'metrics': metrics, 'left_out': left,
-            'rows': [{'timestamp': '', 'available_at': '', 'values': values, 'use': True}]}
+    short = [str(at + 1) for at, part in enumerate(parts) if part in used]
+    return {'brief': '', 'metrics': metrics, 'left_out': left, 'rows': [{'timestamp': '', 'available_at': '', 'values': values, 'use': True}],
+            'read': '' if len(parts) == len(kept) and len(parts) < 12 else
+            f'figures from sentence {", ".join(short[:12])} of {len(parts)}' + (f' ({len(parts) - len(kept)} not read)' if len(parts) > len(kept) else '')}
 
 
 def _words(name):
     return re.sub(r'[^a-z0-9]+', '_', re.sub(r'(?<=[a-z])(?=[A-Z])', '_', name).casefold()).strip('_')
+
+
+def _called(name, pack_id):
+    """The pack's own name for a figure that is written another way, or None."""
+    words = _words(name)
+    return next((known for known, others in CALLED.get(pack_id, {}).items() if words == known or words in others), None)
+
+
+def _figure(cell):
+    """(number, unit) for a cell such as "60 days", "15%" or "$ 1234.5", or None. Nothing is converted."""
+    match = None if plain_words.SLASHED.fullmatch(cell) else CELL.fullmatch(cell)
+    if not match or NOT_A_UNIT.match(match[3] or '') or translator.MAGNITUDE.fullmatch(match[3] or '-') or translator.HEDGED.search(match[3] or '') or match[1] and match[3]:
+        return None
+    return match[2], translator._spelling((match[1] or match[3] or '').strip().removesuffix('.'))
+
+
+def _measured(name, cells, unit):
+    """(name, cells, unit) with the unit taken from the heading or from every cell. Cells that disagree are an error."""
+    heading = HEADING_UNIT.fullmatch(name)
+    if heading:
+        name, unit = heading[1], unit or translator._spelling(heading[2])
+    figures = [_figure(cell) if cell else None for cell in cells]
+    said = {figure[1] for figure in figures if figure and figure[1]}
+    if len(said | ({unit} - {''} if said else set())) > 1:
+        raise SeedError(f'"{name[:40]}" is in different units ({", ".join(sorted(said | ({unit} - {""})))[:80]}), so one unit cannot be right for all of it. '
+                        'Use one unit, or leave the others out.')
+    if said and all(figure and figure[1] for figure, cell in zip(figures, cells) if cell and cell != '?'):
+        cells, unit = [figure[0] if figure else cell for figure, cell in zip(figures, cells)], unit or said.pop()
+    return name, cells, unit
 
 
 def _identifies(name, numeric, cells):
@@ -101,21 +157,36 @@ def _identifies(name, numeric, cells):
     return MIXED if names and (named or not all(NOT_A_NAME.fullmatch(kind) for kind in kinds if kind)) else None
 
 
-def _table(table):
+def _is_date(cell):
+    return bool(cell) and (re.match(r'\d{4}-\d\d-\d\d(?:$|[T ])', cell) or plain_words.SLASHED.fullmatch(cell)) is not None
+
+
+def _table(table, pack_id=''):
     """Sort a reader's columns into timestamps, numeric metrics, and columns that are left out with a reason."""
     columns, rows, left_out = table['columns'], table['rows'], list(table['left_out'])
     names = [name.casefold() for name in columns]
     time_name = next((name for name in TIME_COLUMNS if name in names), None)
     time_at = names.index(time_name) if time_name else None
+    if time_at is None and len(rows) > 1:  # "Order date", "Day": the only column that holds nothing but dates
+        dates = [at for at, name in enumerate(names) if name != 'available_at' and all(_is_date(row[at]) for row in rows)]
+        time_at = dates[0] if len(dates) == 1 else None
     ready_at = names.index('available_at') if 'available_at' in names else None
-    metrics, positions, private = [], [], set()
+    metrics, found, private = [], [], set()
     for index, name in enumerate(columns):
         cells = [row[index] for row in rows]
         if index in (time_at, ready_at):
             continue
+        if not table.get('exact') and not any(cell and SHOWS_DECIMALS.match(cell) for cell in cells):
+            cells = [cell and doubtful(cell) for cell in cells]
         label = f'Column "{name[:40]}"'
         kinds = {cell.casefold() for cell in cells if cell}
-        numeric = any(cell and NUMBER.fullmatch(cell) for cell in cells)
+        plain = HEADING_UNIT.sub(r'\1', name)
+        unclear = plain.endswith(WHOSE) and plain[:-1] in CALLED.get(pack_id, {})
+        known = plain[:-1] if unclear else _called(plain, pack_id)
+        if known in REPEATED:
+            cells = [cell and re.sub(rf'(?<=[a-z%])\s+{REPEATED[known]}$', '', cell, flags=re.I) for cell in cells]
+        # A figure the pack needs is asked about when its only cell is empty or holds words; it is not dropped.
+        numeric = bool(known) and len(rows) == 1 or any(cell and (NUMBER.fullmatch(cell) or _figure(cell) or UNREADABLE.fullmatch(cell) or known and re.search(r'\d', cell)) for cell in cells)
         if names[index] in ANSWER_COLUMNS:
             left_out.append({'item': label, 'reason': 'it holds the answer, so personas must not see it'})
         elif names[index] in PRIVATE_COLUMNS:
@@ -129,21 +200,34 @@ def _table(table):
                             'be right for all of them. Paste only the rows that share one.')
         elif reason := _identifies(name, numeric, cells):
             left_out.append({'item': label, 'reason': reason})
-        elif not any(cells):
+        elif not any(cells) and not (known and len(rows) == 1):
             left_out.append({'item': label, 'reason': 'it is empty'})
         elif not numeric:
             left_out.append({'item': label, 'reason': 'its values are not numbers. Add it to the brief if it matters'})
         else:
-            positions.append(index)
-            metrics.append({'name': re.sub(r'[\s()/-]+', '_', name).strip('_'), 'unit': table['units'].get(name, ''), 'use': True})
+            if known:                       # "60 TBC", "60 North": not a unit, so the cell is asked about as it is
+                cells = [cell if not (figure := cell and _figure(cell)) or not figure[1] or HEADING_UNIT.fullmatch(f'x ({figure[1].casefold()})') else f'{cell} ' for cell in cells]
+            shown, cells, unit = _measured(name, cells, table['units'].get(name, ''))
+            if known == 'daily_sales' and unit in ('days', 'weeks', 'percent'):
+                unit = ''
+            if known == 'daily_sales' and unit.casefold() in ('unit', 'units'):           # 200 units: a day, or in all?
+                unit = 'units/day' if re.search('daily|day', _words(shown)) else ''
+            found.append(cells)
+            metrics.append({'name': (plain if unclear else known or re.sub(r'[\s()/%.?-]+', '_', shown).strip('_') or shown)[:64], 'unit': unit, 'use': True})
     if not metrics:
         raise SeedError('No column contains numbers, so there is nothing to measure.')
     if len(metrics) > MAX_METRICS:
         raise SeedError(f'There are {len(metrics)} number columns. The limit is {MAX_METRICS}. Paste only the ones you need.')
-    return {'metrics': metrics, 'left_out': left_out[:MAX_BYTES // 1024],
+    if len(rows) == 1:                      # the same order as plain text, so the same facts give the same text
+        known = translator.KNOWN.get(pack_id, ())
+        order = sorted(range(len(metrics)), key=lambda at: (known.index(metrics[at]['name'].rstrip(WHOSE)) if metrics[at]['name'].rstrip(WHOSE) in known else len(known), at))
+        metrics, found = [metrics[at] for at in order], [found[at] for at in order]
+    if len(left_out) > 64:
+        left_out = left_out[:63] + [{'item': f'{len(left_out) - 63} more columns', 'reason': 'not used'}]
+    return {'metrics': metrics, 'left_out': left_out,
             'rows': [{'timestamp': (row[time_at] or '') if time_at is not None else '',
                       'available_at': (row[ready_at] or '') if ready_at is not None else '',
-                      'values': [row[index] or '' for index in positions], 'use': at not in private} for at, row in enumerate(rows)]}
+                      'values': [cells[at] or '' for cells in found], 'use': at not in private} for at, row in enumerate(rows)]}
 
 
 def _shape(fields):
@@ -200,9 +284,24 @@ def _numbers(rows):
 
 
 def prepare(fields):
-    """Validate the fields and build the exact text. ``missing`` is empty only when a run may start."""
+    """Validate the fields and build the exact text. ``missing`` is empty only when a run may start.
+
+    ``plain`` and ``fact`` are the short list the user checks; ``asking`` is the one question to put to them first."""
+    result = _prepare(fields)
+    ready = not result['missing']
+    return dict(result, asking=plain_words.asking(result['fields'], result['missing']), plain=plain_words.summary(result) if ready else [],
+                fact=plain_words.important(result['facts']) if ready else None,
+                suggested=plain_words.suggestions(result['fields']['pack'], result['fields']['question']))
+
+
+def _prepare(fields):
     fields = _shape(fields)
     pack = find_pack(fields['pack'])
+    for row in fields['rows']:             # "65 days" typed as an answer: the number, and its unit if that is what was asked for
+        for index, metric in enumerate(fields['metrics']):
+            figure = _figure(row['values'][index]) if len(fields['rows']) == 1 else None
+            if figure and figure[1] and metric['unit'] in ('', figure[1]) and HEADING_UNIT.fullmatch(f'x ({figure[1].casefold()})'):
+                row['values'][index], metric['unit'] = figure[0], '' if metric['name'] == 'daily_sales' and figure[1] in ('unit', 'units') else figure[1]
     missing, used, left_out = [], [], list(fields['left_out'])
 
     def ask(field, message):
@@ -296,7 +395,7 @@ def prepare(fields):
              + [f'{fields["metrics"][index]["name"]} {row["values"][index]} {fields["metrics"][index]["unit"]}' for index in chosen])
              for number, row, _, _ in rows[-kept:]]
     first = min(pack.agents, key=lambda agent: agent.id)
-    result.update(text=text, text_sha256=digest(text), bytes=_size(text),
+    result.update(text=text, text_sha256=digest(text), bytes=_size(text), total=len(rows),
                   data={'metrics': [dict(name=fields['metrics'][index]['name'], unit=fields['metrics'][index]['unit']) for index in chosen],
                         'rows': [{'timestamp': row['timestamp'], 'values': [row['values'][index] for index in chosen]}
                                  for _, row, _, _ in rows[-kept:]]},

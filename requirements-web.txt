@@ -5,3 +5,6 @@ jinja2>=3.1,<4
 watchdog>=6,<7
 markdown-it-py>=3,<5
 pygments>=2.18,<3
+# Attached files in the search bar: Excel, and PDF through the reader that is part of macOS. Word needs nothing.
+openpyxl>=3.1,<4
+pyobjc-framework-Quartz>=10; sys_platform == "darwin"

@@ -138,7 +138,7 @@ def read(text=FINANCE, kind='auto', pack='finance', question=''):
 
 def ready(text=FINANCE, units=('USD', 'shares'), statement='Buy now.', **changes):
     fields = dict(read(text), statement=statement, **changes)
-    for metric, unit in zip(fields['metrics'], units):
+    for metric, unit in zip((metric for metric in fields['metrics'] if not metric['unit']), units):    # a unit in the data stays
         metric['unit'] = unit
     return fields
 
@@ -443,7 +443,7 @@ class RunTests(RunBoundary):
         rest = message.replace(said, '')
         for part in ('Ignore', 'AppleScript', 'marker', 'Finder', 'delete', doc['quotes'][0]['role']):
             self.assertNotIn(part, rest)
-        for part in ('Finance & Capital', 'price (USD)', '| 2026-03-02T09:00:00Z | 103 | 6100 |', f'| support | {doc["votes"]["support"]} | {doc["scores"]["support"]} |'):
+        for part in ('Finance & Capital', 'Price (USD)', '| 2026-03-02T09:00:00Z | 103 | 6100 |', f'| support | {doc["votes"]["support"]} | {doc["scores"]["support"]} |'):
             self.assertIn(part, message)
         # What the chat model would be given as history for the next question.
         history = self.memory.get_recent_history(5, self.session)

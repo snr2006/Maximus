@@ -5,6 +5,7 @@ const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const FINANCE = 'timestamp,price,volume,note\n2026-03-01T09:00:00Z,100,5200,calm\n2026-03-02T09:00:00Z,103,6100,busy\n2026-03-03T09:00:00Z,97,8800,busy\n';
+const PLAN = 'Stock: 60 days\nSales: 200 units/day\nNormal delivery time: 14 days\nDelay: 10 days\nBackup delivery time: 5 days';
 const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_SESSION, GATE = process.env.MAXIMUS_PACK_GATE;
 
 (async () => {
@@ -55,61 +56,90 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.press('#chat-input', 'Enter');
     await page.click('#send-btn');
     assert.equal(chats().length, 1, 'with a pack selected, nothing goes to Chat');
-    assert.match(await text(page, '#pack-state'), /Paste some text, CSV or JSON first/);
+    await page.waitForFunction(() => /No numbers were found/.test(document.getElementById('pack-state').textContent));
+    await page.fill('#chat-input', '');
+    await page.press('#chat-input', 'Enter');
+    await page.waitForFunction(() => /Type or paste your data, or attach a file/.test(document.getElementById('pack-state').textContent));
+    await page.fill('#chat-input', 'This must not reach Chat');
     assert.equal(await page.locator('#chat-input').inputValue(), 'This must not reach Chat', 'what was typed is kept');
 
-    // Broken input: a clear message, and nothing typed is lost.
+    // One search bar: no data box and no type list. A file becomes a chip with its name and a remove button.
+    assert.equal(await page.locator('#pack-entry, #pack-data, #pack-type').count(), 0);
     await page.selectOption('#pack-select', 'finance');
-    await page.fill('#pack-data', 'a,b\n1');
-    await page.selectOption('#pack-type', 'csv');
-    await page.click('#pack-review');
-    await page.waitForFunction(() => /Line 2 has 1 values/.test(document.getElementById('pack-state').textContent));
-    assert.equal(await page.locator('#pack-data').inputValue(), 'a,b\n1');
-    await page.selectOption('#pack-type', 'auto');
+    const file = (name, body) => ({name, mimeType: 'application/octet-stream', buffer: Buffer.from(body)});
+    const attach = async (tab, name, body) => { await tab.setInputFiles('#pack-file', file(name, body)); await tab.waitForFunction(wanted => document.querySelector('#pack-chip span')?.textContent === wanted, name); };
+    const send = async (tab, words) => { await tab.fill('#chat-input', words); await tab.press('#chat-input', 'Enter'); };
+    const stateSays = (tab, wanted) => tab.waitForFunction(said => new RegExp(said).test(document.getElementById('pack-state').textContent), wanted);
+    const asks = (tab, wanted) => tab.waitForFunction(said => new RegExp(said).test(document.querySelector('#pack-card h3')?.textContent || ''), wanted);
 
-    // A chosen or dropped file goes into the box. A refused file, or saying no, changes nothing.
-    const file = (name, body) => ({name, mimeType: 'text/plain', buffer: Buffer.from(body)});
-    const refused = async (given, message) => {
-      await page.setInputFiles('#pack-file', given);
-      await page.waitForFunction(wanted => new RegExp(wanted).test(document.getElementById('pack-state').textContent), message);
-      assert.equal(await page.locator('#pack-data').inputValue(), 'a,b\n1');
-    };
-    await refused(file('a.docx', 'x'), 'not yet Word, Excel or PDF');
-    await refused(file('big.csv', 'a\n' + '1\n'.repeat(40000)), 'The limit is 64 KB');
-    await refused(file('bad.txt', [0xff, 0xfe, 0xfd]), 'could not be read as UTF-8');
-    await refused(file('empty.txt', '  '), 'is empty');
-    page.once('dialog', dialog => dialog.dismiss());
-    await page.setInputFiles('#pack-file', file('prices.csv', FINANCE));
-    await page.waitForTimeout(200);
-    assert.equal(await page.locator('#pack-data').inputValue(), 'a,b\n1');
-    page.once('dialog', dialog => dialog.accept());
-    await page.setInputFiles('#pack-file', file('prices.csv', FINANCE));
-    await page.waitForFunction(wanted => document.getElementById('pack-data').value === wanted, FINANCE);
-    assert.equal(await page.locator('#pack-type').inputValue(), 'csv');
-    page.once('dialog', dialog => dialog.accept());
+    // Broken input: a clear message, and nothing typed or attached is lost.
+    await attach(page, 'broken.csv', 'a,b\n1');
+    await send(page, 'Buy now.');
+    await stateSays(page, 'Line 2 has 1 values');
+    assert.deepEqual([await page.locator('#chat-input').inputValue(), await text(page, '#pack-chip span')], ['Buy now.', 'broken.csv']);
+    for (const [name, body, message] of [['big.csv', 'a\n' + '1\n'.repeat(40000), 'The limit is 64 KB'], ['bad.txt', [0xff, 0xfe, 0xfd], 'not readable UTF-8'],
+      ['photo.png', [0x89, 0x50, 0x4e, 0x47, 1], 'This is a picture'], ['old.xls', Buffer.from('d0cf11e0a1b11ae1', 'hex'), 'older Office file'], ['fake.docx', 'x', 'is broken']]) {
+      await attach(page, name, body); await send(page, 'Buy now.'); await stateSays(page, message);
+      assert.equal(await page.locator('#pack-card').isHidden(), true);
+    }
+    await page.setInputFiles('#pack-file', file('empty.txt', ''));
+    await stateSays(page, 'is empty');
+    await page.setInputFiles('#pack-file', file('huge.pdf', Buffer.alloc(5 * 1024 * 1024 + 1)));
+    await stateSays(page, 'The limit is 5');
+    assert.equal(await text(page, '#pack-chip span'), 'fake.docx', 'a refused file replaces nothing');
+    await page.getByRole('button', {name: 'Remove fake.docx'}).click();
+    assert.equal(await page.locator('#pack-chip').isHidden(), true);
+
+    // A dropped file and a very long paste become a chip too; a short paste stays text. Replacing a paste asks first.
     await page.evaluate(() => {
       const data = new DataTransfer(); data.items.add(new File(['{"price": 1}'], 'price.json'));
       window.dispatchEvent(new DragEvent('drop', {dataTransfer: data, bubbles: true, cancelable: true}));
     });
-    await page.waitForFunction(() => document.getElementById('pack-data').value === '{"price": 1}');
-    assert.equal(await page.locator('#pack-type').inputValue(), 'json');
-    await page.selectOption('#pack-type', 'auto');
+    await page.waitForFunction(() => document.querySelector('#pack-chip span')?.textContent === 'price.json');
+    const paste = words => page.evaluate(said => { const data = new DataTransfer(); data.setData('text/plain', said);
+      return !document.getElementById('chat-input').dispatchEvent(new ClipboardEvent('paste', {clipboardData: data, bubbles: true, cancelable: true})); }, words);
+    assert.equal(await paste('price is 1'), false, 'the browser pastes it as usual');
+    page.once('dialog', dialog => dialog.dismiss());
+    assert.equal(await paste('timestamp,price\n'.padEnd(2000, 'x')), true);
+    assert.equal(await text(page, '#pack-chip span'), 'price.json', 'a paste does not silently replace a file');
+    page.once('dialog', dialog => dialog.accept());
+    assert.equal(await paste('timestamp,price\n'.padEnd(2000, 'x')), true);
+    assert.equal(await text(page, '#pack-chip span'), 'Pasted text');
+    page.once('dialog', dialog => dialog.dismiss());
+    await page.setInputFiles('#pack-file', file('prices.csv', FINANCE));
+    await page.waitForTimeout(200);
+    assert.equal(await text(page, '#pack-chip span'), 'Pasted text');
+    page.once('dialog', dialog => dialog.accept());
+    await attach(page, 'prices.csv', FINANCE);
 
-    // The review card asks for what is missing, then shows the exact text and what is used or left out.
-    await page.fill('#chat-input', 'Buy now.');
-    await page.fill('#pack-data', FINANCE);
-    await page.press('#chat-input', 'Enter');
-    await page.locator('#pack-card').waitFor();
-    const field = name => page.locator(`#pack-card [data-field="${name}"]`);
+    // One short question at a time, with buttons; then the short list. Everything technical stays under Details.
+    const monitor = page.locator('.replay-panel'), starters = page.locator('.suggestions');
+    assert.deepEqual([await monitor.isVisible(), await page.locator('#pack-card').isVisible()], [true, false]);
+    await send(page, 'Buy now.');
+    await asks(page, '^Price is 100\\. 100 what\\?$');
+    const field = name => page.locator(`#pack-details [data-field="${name}"]`);
     assert.equal(await field('statement').inputValue(), 'Buy now.');
     assert.equal(await field('seed').inputValue(), '7');
-    assert.match(await text(page, '#pack-card'), /At the current settings the seed does not change votes\./);
+    assert.match(await text(page, '#pack-details'), /At the current settings the seed does not change votes\./);
     assert.match(await text(page, '#pack-check'), /What unit is "price" in\?/);
-    assert.match(await text(page, '#pack-check'), /Low accuracy in a small test \(59%\)\. Do not rely on votes\./);
     assert.equal(await field('metrics.0.unit').getAttribute('aria-invalid'), 'true');
     assert.equal(await page.locator('.pack-text').count(), 0, 'no final text while something is missing');
-    await field('metrics.0.unit').fill('USD');
-    await field('metrics.1.unit').fill('shares');
+    assert.equal(await page.locator('#pack-start').count(), 0, 'nothing can run while something is missing');
+    assert.deepEqual([await monitor.isVisible(), await starters.isVisible()], [false, false], 'the start cards and the monitor make room');
+    await page.getByRole('button', {name: 'US dollars'}).click();
+    await asks(page, '^Volume is 5200');
+    await page.locator('.pack-answer input').fill('shares');
+    await page.keyboard.press('Enter');
+    await asks(page, '^Is this right\\?$');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Is this right?', 'the new question or list has the focus');
+    assert.deepEqual(await page.$$eval('.pack-list li', nodes => nodes.map(node => node.textContent)),
+      ['Rows: 3', 'Dates: 1 Mar 2026 to 3 Mar 2026', 'Price: first 100 USD, last 97 USD', 'Volume: first 5200 shares, last 8800 shares']);
+    const top = await text(page, '.pack-top');
+    assert.match(top, /From prices\.csv.*The personas vote on: Buy now\..*Price change, first to last row: -3 USD.*Left out: Column "note".*Low accuracy in a small test \(59%\)\. Do not rely on votes\..*Takes about 30 minutes/i);
+    assert.deepEqual(await page.$$eval('.pack-top button', nodes => nodes.map(node => node.textContent)), ['Yes, run it', 'Change something', 'Details']);
+    assert.equal(await page.locator('#pack-details').isHidden(), true, 'Details is closed by default');
+    await page.click('#pack-more');
+    assert.equal(await page.locator('#pack-more').getAttribute('aria-expanded'), 'true');
     await page.waitForFunction(() => document.querySelector('.pack-text')?.textContent.includes('price (USD) | volume (shares)'));
     assert.match(await text(page, '#pack-check'), /Left out \(1\)Column "note": its values are not numbers/);
     // Calculated facts: Remove takes one out of the text the personas get, Put back returns it.
@@ -127,18 +157,69 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.waitForFunction(() => document.querySelector('.pack-text')?.textContent.includes('2026-03-01T09:00:00Z | 101 | 5200'));
     await page.getByLabel('Use row 1', {exact: true}).uncheck();
     await page.waitForFunction(() => /Row 1: not ticked/.test(document.getElementById('pack-check')?.textContent || ''));
-    for (const input of await page.$$('#pack-card input, #pack-card textarea, #pack-card select'))
+    for (const input of await page.$$('#pack-card input, #pack-card textarea'))
       assert.ok(await input.evaluate(node => node.getAttribute('aria-label') || node.labels?.[0]?.textContent), 'every field has a name');
     assert.equal(chats().length, 1);
     assert.deepEqual([...new Set(requests.filter(item => item.path.startsWith('/api/packs')).map(item => item.path))].sort(),
-      ['/api/packs', '/api/packs/preview', '/api/packs/read', '/api/packs/saved'], 'reviewing starts no run');
+      ['/api/packs', '/api/packs/input', '/api/packs/preview', '/api/packs/saved'], 'reviewing starts no run');
 
-    // Back keeps the pasted data; Incognito starts clean.
-    await page.getByRole('button', {name: 'Back', exact: true}).click();
-    assert.equal(await page.locator('#pack-data').inputValue(), FINANCE);
+    // Typing in Details keeps the cursor, also when the answer turns the list into a question.
+    const cell = field('rows.1.values.0'), was = await cell.inputValue();
+    await cell.fill('');
+    await asks(page, '^What is the number for price');
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.field), 'rows.1.values.0', 'the cursor stays in the box');
+    await cell.fill(was);
+    await asks(page, '^Is this right');
+    // An answer that is refused changes nothing: the list comes back and can still be run.
+    await page.getByRole('button', {name: 'Change something'}).click();
+    await page.getByRole('button', {name: 'What they vote on'}).click();
+    await page.locator('.pack-answer input').fill('x'.repeat(301));
+    await page.getByRole('button', {name: 'OK', exact: true}).click();
+    await stateSays(page, 'longer than 300');
+    await page.getByRole('button', {name: 'Go back'}).click();
+    assert.match(await text(page, '.pack-top'), /vote on: Buy now\./);
+    assert.equal(await page.locator('#pack-start').isDisabled(), false);
+    // Another file closes the review of the old one, so the old data can never be run under the new name.
+    await attach(page, 'other.csv', FINANCE);
+    assert.equal(await page.locator('#pack-card').isHidden(), true);
+    await attach(page, 'prices.csv', FINANCE);
+    await send(page, 'Buy now.');
+    await page.getByRole('button', {name: 'US dollars'}).click();
+    await asks(page, '^Volume is');
+    await page.locator('.pack-answer input').fill('shares');
+    await page.keyboard.press('Enter');
+    await asks(page, '^Is this right');
+    // "Change something" asks what, then changes only that. The typed words and the file stay until a run starts.
+    await page.getByRole('button', {name: 'Change something'}).click();
+    await page.getByRole('button', {name: 'What they vote on'}).click();
+    assert.equal(await page.locator('.pack-answer input').inputValue(), 'Buy now.');
+    await page.getByRole('button', {name: 'Sell now.'}).click();
+    await page.waitForFunction(() => /vote on: Sell now\./.test(document.querySelector('.pack-top').textContent));
+    assert.deepEqual([await page.locator('#chat-input').inputValue(), await text(page, '#pack-chip span')], ['Buy now.', 'prices.csv']);
+    // A question, or nothing, gives up to three statements to tap: none is chosen for the user.
+    await page.selectOption('#pack-select', 'supply_chain');
+    assert.equal(await page.locator('#pack-card').isHidden(), true, 'another pack reads the data again');
+    await attach(page, 'plan.txt', PLAN);
+    await send(page, 'Should we pay for air freight?');
+    await asks(page, '^What should the personas vote on\\?$');
+    assert.deepEqual(await page.$$eval('.pack-choices button', nodes => nodes.map(node => node.textContent)), ['Pay for air freight.', 'Switch to the backup supplier now.', 'Stay with the current supplier.']);
+    await page.getByRole('button', {name: 'Pay for air freight.'}).click();
+    await asks(page, '^Is this right');
+    assert.deepEqual(await page.$$eval('.pack-list li', nodes => nodes.map(node => node.textContent)),
+      ['Stock: 60 days', 'Sales: 200 units a day', 'Normal delivery time: 14 days', 'Delay: 10 days', 'Backup delivery time: 5 days']);
+    assert.ok(!/_/.test(await text(page, '.pack-top')), 'no raw names');
+    assert.match(await text(page, '.pack-top'), /Mixed accuracy in two full runs \(57% and 83%\)\. Do not rely on votes\./);
+    await page.getByRole('button', {name: 'Change something'}).click();
+    await page.getByRole('button', {name: 'Delay: 10 days'}).click();
+    await page.locator('.pack-answer input').fill('12');
+    await page.getByRole('button', {name: 'OK', exact: true}).click();
+    await page.waitForFunction(() => /Delay: 12 days/.test(document.querySelector('.pack-top').textContent));
+
+    // Incognito starts clean, and closing the review brings the start cards and the monitor back.
     await page.evaluate(() => { const box = document.getElementById('incognito-toggle'); box.checked = true; box.dispatchEvent(new Event('change')); });
-    await page.waitForFunction(() => document.getElementById('pack-data').value === '' && document.getElementById('pack-select').value === '');
+    await page.waitForFunction(() => document.getElementById('pack-chip').hidden && document.getElementById('chat-input').value === '' && document.getElementById('pack-select').value === '');
     assert.equal(await page.locator('#pack-panel').isHidden(), true, 'Chat mode shows only the dropdown');
+    assert.deepEqual([await monitor.isVisible(), await starters.isVisible(), await page.locator('#pack-attach').isHidden()], [true, true, true]);
     await page.selectOption('#pack-select', '');
     assert.equal(await page.locator('#chat-input').getAttribute('placeholder'), placeholder);
     assert.equal(await text(page, '#pack-note'), '');
@@ -146,21 +227,28 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     // A run: progress is the real count, Chat is selected again and stays usable, and Cancel ends the run.
     const prepare = async (tab, pack, statement) => {
       await tab.selectOption('#pack-select', pack);
-      await tab.fill('#chat-input', statement);
-      await tab.fill('#pack-data', FINANCE);
-      await tab.click('#pack-review');
-      await tab.waitForFunction(() => document.getElementById('pack-start') || document.getElementById('pack-state').dataset.kind === 'error');
+      await attach(tab, 'prices.csv', FINANCE);
+      await send(tab, statement);
+      await asks(tab, '^Price is');
       assert.equal(await text(tab, '#pack-state'), '', 'the data was read');
-      await tab.locator('[data-field="metrics.0.unit"]').fill('USD');
-      assert.equal(await tab.locator('#pack-start').isDisabled(), true, 'Run waits until nothing is missing');
-      await tab.locator('[data-field="metrics.1.unit"]').fill('shares');
-      await tab.waitForFunction(() => !document.getElementById('pack-start').disabled);
+      await tab.locator('.pack-answer input').fill('USD');
+      await tab.keyboard.press('Enter');
+      await asks(tab, '^Volume is');
+      assert.equal(await tab.locator('#pack-start').count(), 0, 'Run waits until nothing is missing');
+      await tab.locator('.pack-answer input').fill('shares');
+      await tab.keyboard.press('Enter');
+      await tab.waitForFunction(() => document.getElementById('pack-start')?.disabled === false);
       await tab.click('#pack-start');
     };
+    // No sideways scrolling, no cut-off labels and no scroll box inside the panel, which scrolls by itself.
+    const tidy = async tab => assert.deepEqual(await tab.evaluate(() => [...document.querySelectorAll('#pack-panel, #pack-panel *, #composer, #composer *')].filter(item => {
+      if (!item.offsetParent || item.classList.contains('sr-only') || /^(SELECT|OPTION|TEXTAREA)$/.test(item.tagName)) return false;
+      const style = getComputedStyle(item);
+      return style.display !== 'inline' && item.clientWidth && item.scrollWidth > item.clientWidth + 1
+        || item.id !== 'pack-panel' && /auto|scroll/.test(style.overflowY) && item.scrollHeight > item.clientHeight + 1;
+    }).map(item => `${item.tagName} ${item.id} ${item.className} ${item.value || item.textContent.slice(0, 30)}`)), []);
     const inWindow = async tab => assert.ok(await tab.evaluate(() => document.getElementById('pack-select').getBoundingClientRect().bottom <= document.querySelector('main').getBoundingClientRect().bottom
       && document.getElementById('pack-panel').clientHeight > 150), 'the dropdown and a usable card both fit in the window');
-    const headline = async tab => assert.ok(await tab.evaluate(() => document.getElementById('replay-empty').getBoundingClientRect().bottom
-      <= document.querySelector('.replay-panel').getBoundingClientRect().bottom + 1), 'the monitor headline is not cut off while a card is open');
     const counting = tab => tab.waitForFunction(() => /^\d+ of 256 personas have answered/.test(document.getElementById('pack-progress').textContent));
     const setPrivate = async on => {
       await page.evaluate(value => { const box = document.getElementById('incognito-toggle'); box.checked = value; box.dispatchEvent(new Event('change')); }, on);
@@ -183,12 +271,14 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await page.waitForFunction(() => document.getElementById('pack-start')?.disabled === false);
     assert.equal(await field('statement').inputValue(), 'Buy now.');
     await inWindow(page);
-    await headline(page);
-    assert.ok(await page.evaluate(() => { const c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(document.getElementById('pack-type')).font;
-      return parseFloat(getComputedStyle(document.getElementById('pack-type')).minWidth) >= c.measureText('Detect automatically').width + 36; }), 'the input type is not cut off');
+    await tidy(page);
+    await page.click('#pack-more');
+    await tidy(page);
     await page.click('#pack-start');
     await page.locator('#pack-result').waitFor();
     const result = await text(page, '#pack-result');
+    await tidy(page);
+    assert.deepEqual([await page.locator('#pack-result > details[open]').count(), await monitor.isVisible()], [0, false], 'quotes and details are closed, and the monitor makes room');
     assert.match(result, /256 of 256/);
     const facts = result.indexOf('Calculated facts (done in code, not by the model)');
     assert.ok(facts > 0 && facts < result.indexOf('Weighted scores') && facts < result.indexOf('The personas '), 'the calculated facts come above the votes');
@@ -219,6 +309,7 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     const runs = () => requests.filter(item => item.path === '/api/packs/runs' && item.method === 'POST').length;
     const before = runs(), votes = await text(page, '#pack-result dl');
     await page.getByRole('button', {name: 'Close', exact: true}).click();
+    assert.equal(await monitor.isVisible(), true, 'the monitor comes back');
     await page.selectOption('#pack-select', 'finance');
     await page.locator('#pack-saved > summary').click();
     // A run saved before calculated facts existed says that running it again adds them.
@@ -233,24 +324,24 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     assert.match(await text(page, '#pack-result'), /This result was saved before calculated facts existed\./);
     assert.equal(await page.locator('.pack-tiles').count(), 0);
     // Run again only reopens the review card, without reading the data a second time.
-    const reads = requests.filter(item => item.path === '/api/packs/read').length;
+    const reads = requests.filter(item => item.path === '/api/packs/input').length;
     await page.getByRole('button', {name: 'Run again'}).click();
     await page.waitForFunction(() => document.getElementById('pack-start')?.disabled === false);
-    assert.deepEqual([runs(), requests.filter(item => item.path === '/api/packs/read').length], [before, reads]);
+    assert.deepEqual([runs(), requests.filter(item => item.path === '/api/packs/input').length], [before, reads]);
     assert.match(await text(page, '#pack-state'), /made before calculated facts existed/);
     await page.unroute('**/api/packs/saved/*');
 
     // Leaving the chat cancels a run. An Incognito result is shown in that chat and never saved.
     fs.unlinkSync(GATE);
-    let send, warned = '';
-    const held = new Promise(done => { send = done; });
+    let go, warned = '';
+    const held = new Promise(done => { go = done; });
     await page.route('**/api/packs/runs', async route => { await held; await route.continue(); });
     await page.click('#pack-start');
     page.once('dialog', dialog => { warned = dialog.message(); dialog.dismiss(); });
     await page.click('#new-chat');
     assert.match(warned, /A run is still going/, 'a run that is still starting is warned about too');
     assert.equal(await page.locator('#pack-run').isHidden(), true, 'it had not started yet');
-    send();
+    go();
     await page.locator('#pack-run').waitFor();
     await page.unroute('**/api/packs/runs');       // the run exists (the progress text of the last one is still there)
     await counting(page);
@@ -288,40 +379,48 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await setPrivate(false);
     await page.waitForFunction(() => document.getElementById('pack-panel').hidden);
 
-    // Two symbols in one file: nothing is calculated, and the card says why without anything being opened.
+    // Two symbols in one file: nothing is calculated, and Details says why.
     await page.selectOption('#pack-select', 'finance');
-    await page.fill('#chat-input', 'Buy now.');
-    await page.fill('#pack-data', 'timestamp,symbol,price\n2026-03-01T09:00:00Z,AAA,100\n2026-03-01T09:00:01Z,BBB,7\n2026-03-02T09:00:00Z,AAA,101\n');
-    await page.click('#pack-review');
-    await page.locator('#pack-card').waitFor();
-    await page.locator('[data-field="metrics.0.unit"]').fill('USD');
-    await page.getByText('the rows are about different things', {exact: false}).waitFor();
-    await page.locator('#pack-card select').first().selectOption('supply_chain');
-    await page.waitForFunction(() => /Mixed accuracy in two full runs \(57% and 83%\)\. Do not rely on votes\./.test(document.getElementById('pack-check').textContent));
-    await page.getByRole('button', {name: 'Back', exact: true}).click();
+    await attach(page, 'two.csv', 'timestamp,symbol,price\n2026-03-01T09:00:00Z,AAA,100\n2026-03-01T09:00:01Z,BBB,7\n2026-03-02T09:00:00Z,AAA,101\n');
+    await send(page, 'Buy now.');
+    await page.getByRole('button', {name: 'US dollars'}).click();
+    await asks(page, '^Is this right');
+    assert.match(await text(page, '#pack-check'), /the rows are about different things/);
+    assert.match(await text(page, '.pack-top'), /Left out: Column "symbol"/);
 
-    // Plain text: one reading however often Review is pressed, and the calculator runs on what was read.
+    // Typed text: data and statement in one bar, one reading however often Send is pressed, and the calculator runs on what was read.
     await page.selectOption('#pack-select', 'supply_chain');
-    await page.selectOption('#pack-type', 'text');
-    await page.fill('#chat-input', 'Switch to the backup supplier now.');
-    await page.fill('#pack-data', 'Normal delivery takes 14 days. Our supplier is 10 days late. We have 21 days of stock and sell 200 units a day.');
-    const readings = () => requests.filter(item => item.path === '/api/packs/read').length;
+    await page.getByRole('button', {name: 'Remove two.csv'}).click();
+    const readings = () => requests.filter(item => item.path === '/api/packs/input').length;
     const earlier = readings();
-    await page.route('**/api/packs/read', async route => { await new Promise(done => setTimeout(done, 600)); await route.continue(); }, {times: 1});
-    await page.click('#pack-review');
-    const waiting = await page.evaluate(() => {
-      const line = document.getElementById('pack-state'), place = line.getBoundingClientRect(), box = document.getElementById('pack-panel').getBoundingClientRect();
-      return {text: line.textContent, inView: place.height > 0 && place.top >= box.top && place.bottom <= box.bottom};
-    });
-    assert.deepEqual(waiting, {text: 'Reading your text. This can take up to a minute.', inView: true});
-    assert.equal(await page.locator('#pack-review').isDisabled(), true);
+    await send(page, 'Normal delivery takes 14 days. Our supplier is 10 days late. We have 21 days of stock and sell 200 units a day. Switch to the backup supplier now.');
+    await page.click('#send-btn');
+    await stateSays(page, '^Reading your text\\. This can take up to a minute\\.$');
+    assert.ok(await page.evaluate(() => {
+      const place = document.getElementById('pack-state').getBoundingClientRect(), box = document.getElementById('pack-panel').getBoundingClientRect();
+      return place.height > 0 && place.top >= box.top && place.bottom <= box.bottom;
+    }), 'the message is in view');
     await page.press('#chat-input', 'Enter');
     await page.waitForFunction(() => document.querySelector('.pack-text')?.textContent.includes('600 units of demand cannot be met'));
-    assert.equal(readings(), earlier + 1, 'one reading, however often Review is pressed');
-    assert.equal(await page.locator('#pack-review').isDisabled(), false);
+    assert.match(await text(page, '#pack-check > .pack-text'), /^Statement to vote on: Switch to the backup supplier now\./);
+    assert.equal(readings(), earlier + 1, 'one reading, however often Send is pressed');
     assert.equal(await page.locator('#pack-state').textContent(), '', 'the message goes away when the text is read');
     assert.equal(chats().length, asksBefore, 'plain text never goes to Chat');
-    await page.getByRole('button', {name: 'Back', exact: true}).click();
+
+    // Leaving a reading on the way ends it on the page: no message stays, no late review opens, and Send works at once.
+    const story = 'Normal delivery takes 14 days. Our supplier is 10 days late. We have 21 days of stock and sell 200 units a day. Switch to the backup supplier now.';
+    await page.selectOption('#pack-select', 'supply_chain');
+    await send(page, story);
+    await stateSays(page, '^Reading your');
+    await page.selectOption('#pack-select', 'finance');
+    assert.match(await text(page, '#pack-state'), /^Press Send to read it with this pack/);
+    await page.selectOption('#pack-select', 'supply_chain');
+    await attach(page, 'story.txt', story);
+    await send(page, 'Hold.');
+    await page.getByRole('button', {name: 'Remove story.txt'}).click();
+    await page.waitForTimeout(3500);
+    assert.deepEqual([await page.locator('#pack-card').isHidden(), await page.locator('#pack-state').textContent()], [true, '']);
+    await page.fill('#chat-input', '');
 
     // Delete asks first, and removes only that saved result.
     await page.selectOption('#pack-select', 'finance');
@@ -343,11 +442,11 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     // Deleting a chat says its saved pack results go too, and a failure is shown.
     const kept = 'The chat was not deleted: its saved pack results could not be removed.';
     await page.route('**/api/sessions/*', route => route.request().method() === 'DELETE' ? route.fulfill({status: 500, json: {detail: kept}}) : route.continue());
-    let asks = '';
-    page.once('dialog', dialog => { asks = dialog.message(); dialog.accept(); });
+    let warning = '';
+    page.once('dialog', dialog => { warning = dialog.message(); dialog.accept(); });
     await page.locator('.session-delete').first().click();
     await page.waitForFunction(wanted => document.getElementById('error').textContent === wanted, kept);
-    assert.match(asks, /Its saved pack results are deleted too\./);
+    assert.match(warning, /Its saved pack results are deleted too\./);
     await page.unroute('**/api/sessions/*');
     // A damaged results file: a second question offers to reset it; saying no deletes nothing.
     const wanted = [], questions = [];
@@ -368,10 +467,17 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     const phone = await open({width: 390, height: 844});
     assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no sideways scrolling on a phone width');
 
-    await prepare(phone, 'supply_chain', 'Hold.');
+    await phone.selectOption('#pack-select', 'supply_chain');
+    await attach(phone, 'plan.txt', PLAN);
+    await send(phone, 'Switch to the backup supplier now.');
+    await asks(phone, '^Is this right');
+    await tidy(phone);
+    await phone.click('#pack-more');
+    await tidy(phone);
+    await prepare(phone, 'finance', 'Hold.');
     await phone.locator('#pack-result').waitFor();
     await inWindow(phone);
-    await headline(phone);
+    await tidy(phone);
     assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'the result fits a phone width');
     assert.deepEqual(errors, []);
     console.log('PASS seed input');
