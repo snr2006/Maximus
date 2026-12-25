@@ -414,7 +414,7 @@ class RunTests(RunBoundary):
                 self.assertIn(value, text.split('Calculated facts:')[0])
             self.assertIn(swarm_packs.load_pack('finance').instructions, text, 'the pack guidance is not cut')
             self.assertIn('\n\nStatement: ' + doc['fields']['statement'] + '\n', text)
-            self.assertTrue(text.startswith('Given: Brief marker. ' + 'long words ' * 60), 'the whole brief')
+            self.assertTrue(text.startswith('Given: ' + fields['brief'] + '\n'), 'the whole brief')
         saved = pack_runs.replay(doc['run_id'], self.session)
         self.assertEqual((saved['fields'], saved['seed'], saved['pack']['id']), (fields, '41', 'finance'))
         self.assertEqual(saved['pack']['sha256'], swarm_packs.load_pack('finance').sha256)
