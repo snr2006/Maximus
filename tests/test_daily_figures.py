@@ -13,12 +13,13 @@ from tests.test_simple_input import SWITCH, attached, typed
 DAILY = ('We sell 150 units a day.', 'We sell 150 units per day.', 'We sell 150 units/day.', 'We sell 150 units / day.', 'We sell 150 units each day.', 'We sell 150 units every day.',
          'We sell 150 units daily.', 'Every day we sell 150 units.', 'Each day we sell 150 units.', 'We sell 150 units (per day).', 'We sell 150 units on average per day.',
          'We sell 150 units to customers every day.', 'We have 16 days of stock and sell 150 units a day.', 'We sell 150 units every single day.',
-         'We sell 150 UNITS A DAY!', 'We hold 150 boxes and sell 150 units a day.', 'Daily sales are 150 units.', 'Our daily demand is 150 units.', 'We sell 150 units a day this week.')
+         'We sell 150 UNITS A DAY!', 'We hold 150 boxes and sell 150 units a day.', 'Daily sales are 150 units.', 'Our daily demand is 150 units.', 'We sell 150 units a day this week.', '150 units are sold every day.',
+         'Daily sales of milk and bread are 150 units.', 'Weekly sales are high, daily sales are 150 units.')
 KEPT = (('We sell 1400 units a week.', '1400', 'units a week'), ('We sell 1400 units per week.', '1400', 'units a week'), ('We sell 1400 units weekly.', '1400', 'units a week'),
         ('Weekly sales are 1400 units.', '1400', 'units a week'), ('We sell 6000 units every month.', '6000', 'units a month'), ('Monthly demand is 6000 units.', '6000', 'units a month'),
         ('We get daily calls and sell 1400 units a week.', '1400', 'units a week'), ('We sell 150 units.', '150', ''), ('We get daily calls and sold 150 units.', '150', ''))
 UNCLEAR = ('We sell 150 units every 2 days.', 'We sell 150 units every other day.', 'We sell 150 units every second day.', 'We sell 150 units per working day.', 'We sell 150 units a working day.',
-           'We sell 150 units in 3 days.', 'We sell 150 units five days a week.', 'We sell 150 units a day per shop.', 'We sell 150 units per shop per day.', 'We sell 150 units a day each.',
+           'We sell 150 units in 3 days.', 'We sell 150 units five days a week.', 'We sell 150 units a day per shop.', 'We sell 150 units per shop per day.', 'We sell 150 units a day each.', 'We sell 150 units per day/shift.', 'We sold 150 units a day ago.',
            'We sell 150 units on weekdays.', 'We sell 150 units every day except Sunday.', 'We sold 150 units last month.', 'We sold 150 units yesterday.', 'Every other day we sell 150 units.',
            'We sell 150 units a day or 150 units a week.', 'Last week we sold 150 units.')
 
