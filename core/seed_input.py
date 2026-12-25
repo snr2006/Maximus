@@ -48,13 +48,13 @@ CALLED = {
 # "60 days", "15%", "$ 1234.5": a number and its unit in one cell. "5 million", "5 March" and "9 AM" are not a number and a unit.
 # A comma, or the mark "?" after a doubtful 1.234, stays in the number, so it is asked about and never used as it is.
 CELL = re.compile(r'([$€£¥₹]|[A-Z]{3}(?=\s)|Rs\.?(?=\s?\d))?\s*([+-]?(?:\d+(?:\.\d+)?\??|\d{1,3}(?:,\d+)+(?:\.\d+)?|\d{1,3}(?:\.\d{3})+(?:,\d+)?))\s*'
-                  r'(%|(?<=\s)(?:US\s)?[^\W\d_]+(?:\s?/\s?[A-Za-z]+|\s(?:a|per)\s[A-Za-z]+|\sof\s(?:stock|supply|sales))?|(?<=\d)[$€£¥₹])?')
+                  r'(%|(?<=\s)(?:US\s)?[^\W\d_]+(?:\s?/\s?[A-Za-z]+|\s(?:a|per)\s[A-Za-z]+|\s(?:each|every)\s(?:day|week|month|year)|\sdaily|\sof\s(?:stock|supply|sales))?|(?<=\d)[$€£¥₹])?')
 # Words that only repeat what the figure is called: "10 days late", "15% more", "60 days left".
 REPEATED = {'current_delay': 'late', 'backup_extra_cost': '(?:more|extra|higher)', 'stock_on_hand': '(?:left|on hand)'}
 SHOWS_DECIMALS = re.compile(r'\D*(?:0\.\d+|\d{4,}|\d+\.(?:\d{1,2}|\d{4,}))(?![\d.,])')
 NOT_A_UNIT = re.compile(r'(?:am|pm|jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december|to|or|and|of|ago|if|but|was|with|from|not|late|early|more|less)\b', re.I)
 UNREADABLE = re.compile(r'\?|(?:[<>~≈≤≥±]=?|about|approx\.?|around|roughly|circa|ca\.?|max\.?|min\.?|est\.?|up to|under|over)\s*[$€£¥₹]?\s?\d.*', re.I)
-HEADING_UNIT = re.compile(r'(.*\S)\s*[(\[]\s*(%|[$€£¥₹]|[A-Z]{3}|percent|days?|weeks?|months?|hours?|units?|pieces|pcs|items|boxes|cases|cartons|crates|bags|bottles|barrels|rolls|packs|pallets|shares|people|kg|g|tonnes?|tons?|lit(?:re|er)s?|km|[a-z]+(?:\s?/\s?| per | a )(?:day|week|month|year))\s*[)\]]')
+HEADING_UNIT = re.compile(r'(.*\S)\s*[(\[]\s*(%|[$€£¥₹]|[A-Z]{3}|percent|days?|weeks?|months?|hours?|units?|pieces|pcs|items|boxes|cases|cartons|crates|bags|bottles|barrels|rolls|packs|pallets|shares|people|kg|g|tonnes?|tons?|lit(?:re|er)s?|km|[a-z]+(?:\s?/\s?| per | a | each | every )(?:day|week|month|year)|[a-z]+ daily)\s*[)\]]')
 # At the end of a known name ("normal_lead_time?"): the text does not say if it is ours or the backup supplier's. It is
 # never a valid name, so the user is asked.
 WHOSE = '?'
@@ -185,6 +185,8 @@ def _table(table, pack_id=''):
         known = plain[:-1] if unclear else _called(plain, pack_id)
         if known in REPEATED:
             cells = [cell and re.sub(rf'(?<=[a-z%])\s+{REPEATED[known]}$', '', cell, flags=re.I) for cell in cells]
+        if known == 'daily_sales':              # "150 a day": the number is plain, so only what is counted is asked about
+            cells = [cell and re.sub(r'(?<=\d)\s*(?:/|\b(?:per|a|each|every)\b)\s*day$|(?<=\d)\s+daily$', '', cell, flags=re.I) for cell in cells]
         # A figure the pack needs is asked about when its only cell is empty or holds words; it is not dropped.
         numeric = bool(known) and len(rows) == 1 or any(cell and (NUMBER.fullmatch(cell) or _figure(cell) or UNREADABLE.fullmatch(cell) or known and re.search(r'\d', cell)) for cell in cells)
         if names[index] in ANSWER_COLUMNS:

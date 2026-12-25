@@ -76,7 +76,25 @@ HINTS = {'supply_chain': 'stock_on_hand (days of stock held), daily_sales (sold 
 # The figures each pack knows, in the order they are sent. Anything else is shown unticked for the user to decide.
 KNOWN = {'supply_chain': ('stock_on_hand', 'daily_sales', 'normal_lead_time', 'current_delay', 'backup_lead_time', 'backup_extra_cost'),
          'finance': ('price',), 'defense': ('days_of_supply', 'disruption_days')}
-DAILY = re.compile(r'\bdaily\b', re.I)
+# The period of a figure, read from the text: the model often answers "units" for "150 units a day".
+_SPAN = r'(?:day|week|fortnight|month|quarter|year|hour)'
+RATE = re.compile(rf'(?:/|\b(?:per|an?|each|every(?:\s+single)?)\b)\s*(?P<unit>{_SPAN})\b|\b(?P<word>daily|weekly|fortnightly|monthly|quarterly|yearly|annual(?:ly)?|hourly)\b', re.I)
+_CALLED = r'(?:sales|demand|sell(?:s|ing)?|orders?|use|usage|consumption|volume|turnover|average|total|figure)'
+PERIOD_BEFORE = re.compile(rf'^[\s(]*(?:on\s+average,?\s+)?{RATE.pattern}'.replace('<unit>', '<unit1>').replace('<word>', '<word1>')
+                           + rf'|{RATE.pattern}(?=(?:\s+\w+){{0,2}}?\s+{_CALLED}\b|\s*$)', re.I)
+CLAUSE = re.compile(r';|,(?!\d)|\n|[.!?](?=\s|$)|\b(?:and|but|while|whereas)\b', re.I)
+# Between a number and its period: a few plain words, not the start of another thought ("150 units to a shop that opens daily").
+_NEW_THOUGHT = re.compile(r'\b(?:that|which|who|where|when|as|because|since|we|they|i|you|it|he|she|is|are|was|were|has|have|had|open\w*|deliver\w*|check\w*|count\w*|visit\w*)\b', re.I)
+_COUNT = r'(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a\s+few|several|some)'
+# "Every other day", "per working day", "a day per shop", "a day ago", "five days a week", "except Sunday": not a plain rate.
+ODD_PERIOD = re.compile(
+    rf'\b(?:other|second|third|alternate|working|business|trading|week|open|odd|even)[\s-]*days?\b|\bdays?\s+(?:an?|per|each|every|in\s+an?|of\s+the)\s+week\b'
+    rf'|\b(?:once|times?|hours?|minutes?|shifts?)\s+(?:an?|per|each|every)\s+{_SPAN}\b|\b{_SPAN}[\s-]+(?:or|ago|earlier|later|before|after|early|late|shifts?|off)\b'
+    rf'|\b(?:in|within|after|for|half)\s+an?\s+{_SPAN}\b|\b(?:per|each|every)\s+(?!(?:single\s+)?{_SPAN}\b)[a-z]+|\beach\s*(?:$|[.,;!)])|\bapiece\b'
+    r'|\ban?\s+(?:shop|store|branch|outlet|site|customer|person|machine|line|warehouse|truck|team)\b', re.I)
+EXCEPT = re.compile(r'\b(?:except|excluding|apart\s+from|other\s+than|only\s+on|weekdays?|weekends?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b', re.I)
+ONCE = re.compile(rf'\b(?:every|each|in|over|within|during|for|per|last|past|next|this|previous)\s+(?:the\s+)?(?:(?:last|past|next|first|previous)\s+)?(?:{_COUNT}\s+)?{_SPAN}s?\b|\b{_COUNT}\s+{_SPAN}\b'
+                  r'|\b(?:yesterday|today|tomorrow|tonight|in\s+(?:january|february|march|april|may|june|july|august|september|october|november|december))\b', re.I)
 SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['metrics'], 'properties': {'metrics': {
     'type': 'array', 'maxItems': MAX_FOUND, 'items': {'type': 'object', 'additionalProperties': False,
         'required': ['name', 'value', 'unit', 'quote'], 'properties': {
@@ -129,13 +147,35 @@ def _canonical(name):
 
 
 def _spelling(unit):
-    folded = unit.casefold()
+    folded = re.sub(r'\s+(?:(?:each|every)\s+day|daily)$', '/day', unit.casefold())
     if folded in ('day', 'days', 'days of stock', 'days of sales', 'days of supply'):
         return 'days'
     if folded in ('%', 'percent', 'per cent'):
         return 'percent'
     match = PER_DAY.fullmatch(folded)
-    return 'units/day' if folded in ('units daily',) or match and match.group(1) == 'unit' else unit
+    return 'units/day' if match and match.group(1) == 'unit' else folded if folded != unit.casefold() else unit
+
+
+def period(sentence, start, end):
+    """The period the text gives the number at start:end: 'day', 'week', ...; '' when it gives none; None when it is not plain."""
+    before, after = CLAUSE.split(sentence[:start]), CLAUSE.split(sentence[end:])
+    head, tail = before[-1], after[0]
+    if len(before) > 1 and not head.strip(' ') or len(before) > 1 and RATE.fullmatch(before[-2].strip()):                    # "Every day, we sell 150 units"
+        head = before[-2] + ' ' + head
+    if len(after) > 1 and RATE.fullmatch(after[1].strip()):                                                                  # "150 units, every day"
+        tail += ' ' + after[1]
+    if ODD_PERIOD.search(head) or ODD_PERIOD.search(tail) or EXCEPT.search(head) or EXCEPT.search(sentence, end):
+        return None
+    near = re.split(r'\d', tail)[0]
+    said = [match for match in RATE.finditer(near) if len(near[:match.start()].split()) <= 6 and not _NEW_THOUGHT.search(near[:match.start()])]
+    said += [] if re.search(r'\d', head) else list(PERIOD_BEFORE.finditer(head))
+    if not said:                                       # "Daily sales of milk and bread are 200 units"
+        said = [match for match in PERIOD_BEFORE.finditer(re.split(r'\d', sentence[:start])[-1]) if match['word']][-1:]
+    found = {_SPANS.get(word, word) for match in said for word in [next(part for part in match.groups() if part).casefold()]}
+    return None if len(found) > 1 or not found and ONCE.search(head + ' 0 ' + tail) else next(iter(found), '')
+
+
+_SPANS = {'daily': 'day', 'weekly': 'week', 'fortnightly': 'fortnight', 'monthly': 'month', 'quarterly': 'quarter', 'yearly': 'year', 'annual': 'year', 'annually': 'year', 'hourly': 'hour'}
 
 
 async def _request(text, pack_id):
@@ -250,6 +290,24 @@ def _unit(unit, sentence):
     return unit if parts and all(_stem(part) in words or (not part.isalnum() and part in sentence) for part in parts) else ''
 
 
+def _timed(given, unit, sentence, value, sales):
+    """The unit with the period the sentence gives it, or None when sales have a period that is not plain."""
+    noun = re.sub(rf'\s*(?:/|\b(?:per|an?|each|every)\b)\s*{_SPAN}$|\s+daily$', '', ' '.join(given.split()), flags=re.I)
+    if _spelling(noun) in ('days', 'percent', 'weeks'):
+        return unit
+    places = [match for match, near in zip([match for match in NUMBER.finditer(sentence) if match.group().replace(',', '').lstrip('+') == value], _beside(sentence, value))
+              if not noun or _unit(noun, near)]
+    said = {period(sentence, *match.span()) for match in places}
+    if len(said) > 1 or None in said:
+        return None if sales else unit
+    span = next(iter(said), '')
+    if not noun or not places:
+        return unit
+    if span:
+        return _spelling(f'{noun}/day') if span == 'day' else unit if re.search(rf'\b{span}\b', unit, re.I) else f'{noun} a{"n" if span == "hour" else ""} {span}'
+    return '' if sales and noun.casefold() in ('unit', 'units') else noun                 # 200 units: a day, or in all?
+
+
 def extract(text, pack_id):
     """(metrics, values, left_out, used passages) from the model's answer, keeping only what the text itself says."""
     text = unwrapped(text)
@@ -281,10 +339,12 @@ def extract(text, pack_id):
             dropped.append({'item': f'Suggested metric "{name}"', 'reason': 'its number is not written in your text'})
             continue
         name = _canonical(name)
-        extra = ' day' if name == 'daily_sales' and DAILY.search(sentence) else ''      # "daily sales are 200 units"
-        unit = _spelling(next((unit for near in _beside(sentence, said) if (unit := _unit(item['unit'], near + extra))), ''))
-        if extra and unit.casefold() in ('unit', 'units'):
-            unit = 'units/day'
+        unit = _spelling(next((unit for near in _beside(sentence, said) if (unit := _unit(item['unit'], near))), ''))
+        if value and (name == 'daily_sales' or name not in {known for names in KNOWN.values() for known in names}):
+            unit = _timed(item['unit'], unit, sentence, said, name == 'daily_sales')
+            if unit is None:
+                dropped.append({'item': f'"{sentence[:120]}"', 'reason': 'it does not clearly say how much is sold a day: enter the number for one day yourself'})
+                value, unit = '', 'units/day'
         if value and name.casefold() in NAMES['delay'] and (NOT_LATE.search(sentence) or not LATE.search(sentence)):
             dropped.append({'item': f'"{sentence[:120]}"', 'reason': LATE_REASON})
             value = ''
