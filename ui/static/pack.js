@@ -67,6 +67,9 @@
   function showMode() {
     const pack = packs.find(item => item.id === select.value);
     note.textContent = pack ? `${pack.personas} personas` : '';
+    const full = $('background-swarm');                       // a Chat setting: a pack never reads it
+    full.closest('label').hidden = Boolean(select.value);
+    if (select.value) full.checked = false;
     question.placeholder = !pack ? CHAT_PLACEHOLDER : listed ? 'Type a correction or a question…' : 'Paste data or add a file…';
     layout();
   }

@@ -533,6 +533,50 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     await inWindow(phone);
     await tidy(phone);
     assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'the result fits a phone width');
+
+    // "Full prediction (slow)" belongs to Chat: named and explained there, sent as before, hidden and unticked with a pack.
+    const tab = await open({width: 1280, height: 1000});
+    const full = tab.getByRole('checkbox', {name: 'Full prediction (slow)', exact: true, description: 'For forecasts in Chat. Runs all 256 personas in the background.'});
+    assert.equal(await full.getAttribute('id'), 'background-swarm');
+    assert.equal(await tab.getByText('Background prediction').count(), 0, 'the old name is gone');
+    for (const viewport of [{width: 1280, height: 1000}, {width: 1000, height: 772}, {width: 360, height: 560}]) {
+      await tab.setViewportSize(viewport);
+      for (const theme of ['dark', 'light']) {
+        await tab.evaluate(name => { document.documentElement.dataset.theme = name; }, theme);
+        await tab.evaluate(() => Promise.allSettled(document.getAnimations().filter(item => item instanceof CSSTransition).map(item => item.finished)));
+        const seen = await tab.evaluate(() => {
+          const box = selector => document.querySelector(selector).getBoundingClientRect(), label = box('.prediction-control'), form = box('#composer'), send = box('#send-btn');
+          const luminance = color => { const [r, g, b] = color.match(/[\d.]+/g).slice(0, 3).map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+          const back = luminance(getComputedStyle(document.getElementById('composer')).backgroundColor), front = luminance(getComputedStyle(document.getElementById('prediction-hint')).color);
+          return {inside: label.left >= form.left && label.right <= form.right && label.bottom <= form.bottom && form.bottom <= innerHeight && send.right <= form.right,
+            sideways: document.documentElement.scrollWidth > innerWidth, contrast: (Math.max(front, back) + .05) / (Math.min(front, back) + .05)};
+        });
+        assert.ok(seen.inside && !seen.sideways && seen.contrast >= 4.5, JSON.stringify({viewport, theme, seen}));
+        if (process.env.MAXIMUS_PACK_SHOT) await tab.screenshot({path: process.env.MAXIMUS_PACK_SHOT.replace('MODE', `chat-${theme}-${viewport.width}`)});
+      }
+    }
+    await tab.setViewportSize({width: 1280, height: 1000});
+    await tab.evaluate(() => { document.documentElement.dataset.theme = 'dark'; });
+    await full.focus();
+    await tab.keyboard.press('Space');
+    assert.equal(await full.isChecked(), true, 'by keyboard');
+    for (const pack of ['finance', 'supply_chain', 'retail']) {
+      await full.check();
+      await tab.selectOption('#pack-select', pack);
+      assert.equal(await tab.locator('.prediction-control').isVisible(), false, pack);
+      assert.equal(await tab.locator('#background-swarm').isChecked(), false, `${pack}: unticked while hidden`);
+      if (process.env.MAXIMUS_PACK_SHOT) await tab.screenshot({path: process.env.MAXIMUS_PACK_SHOT.replace('MODE', pack)});
+      await tab.selectOption('#pack-select', '');
+      assert.equal(await full.isVisible(), true);
+      assert.equal(await full.isChecked(), false, 'back in Chat it is off until ticked again');
+    }
+    await full.check();
+    await tab.fill('#chat-input', 'Hello again');
+    await tab.press('#chat-input', 'Enter');
+    await tab.getByText('Fixture reply: Hello again', {exact: true}).waitFor();
+    await tab.waitForFunction(() => !document.getElementById('send-btn').disabled);
+    assert.deepEqual(JSON.parse(chats().pop().body), {session_id: SESSION, command: 'Hello again', incognito: false, background_prediction: true}, 'in Chat it does what it did');
+    await full.uncheck();
     assert.deepEqual(errors, []);
     console.log('PASS seed input');
   } finally { await browser.close(); }
