@@ -279,7 +279,7 @@
         detailBox.append(list);
       }
       detailBox.tabIndex = -1; detailBox.focus({preventScroll: false});
-    } catch (error) { if (fresh(ticket) && error.name !== 'AbortError') { detailBox.replaceChildren(node('p', 'The cell details could not be loaded.', 'stress-note')); } }
+    } catch (error) { if (fresh(ticket) && error.name !== 'AbortError') { detailBox.replaceChildren(node('p', 'The cell details could not be loaded.', 'stress-note is-error')); } }
   }
 
   async function exportNow() {
@@ -291,7 +291,7 @@
       if (!fresh(ticket)) return;
       exportBox.replaceChildren(node('p', `Exported ${body.files.join(' and ')} to ${body.location}.`), node('p', 'Reference ' + body.reference, 'stress-note'));
     } catch (error) {
-      if (fresh(ticket)) exportBox.replaceChildren(node('p', error.status === 403 ? 'Export is not available in Incognito Mode.' : 'The export could not be written.', 'stress-note'));
+      if (fresh(ticket)) exportBox.replaceChildren(node('p', error.status === 403 ? 'Export is not available in Incognito Mode.' : 'The export could not be written.', 'stress-note is-error'));
     } finally { if (fresh(ticket)) exportButton.disabled = sessionPrivate; }
   }
 

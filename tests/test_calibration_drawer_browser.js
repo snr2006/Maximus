@@ -35,6 +35,7 @@ async function open(browser, handler) {
     return route.fulfill({status: 404, body: 'missing'});
   });
   await page.goto(base + '/');
+  await page.click('#advanced');
   await page.waitForSelector('#calibration-drawer');
   return {page, errors, requests, outside};
 }

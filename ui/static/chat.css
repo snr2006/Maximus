@@ -391,6 +391,22 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 }
 @media(max-width:420px) { .core-widget { display: flex; } .core-orb { width: 38px; height: 38px; flex-basis: 38px; } .topbar { gap: 8px; } .core-title > strong { font-size: 12px; } #chat-title { font-size: 10px; } }
 
+/* Advanced: one slim row in front of the monitor. The button covers the row; the status text stays readable on top of it. */
+.advanced-row { position: relative; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; flex-shrink: 0; margin: 10px 26px 0; padding: 7px 14px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--surface); }
+.advanced-row:hover { background: var(--surface-hover); }
+.advanced-row:focus-within:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+#advanced { border: 0; padding: 0; background: none; color: var(--muted); font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; transform: none; outline: 0; }
+#advanced::before { content: '▸'; content: '▸' / ''; display: inline-block; width: 16px; }
+#advanced[aria-expanded="true"]::before { content: '▾'; content: '▾' / ''; }
+#advanced::after { content: ''; position: absolute; inset: 0; }
+#advanced-status { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-left: auto; color: var(--accent); font: 11px var(--mono); }
+#advanced-status:empty { display: none; }
+#advanced-status [data-kind="error"] { color: var(--danger-text); }
+/* The open monitor gives back the height the row takes, so all five drawers still fit the default window. */
+.advanced-row + .replay-panel { margin-top: 5px; padding-top: 7px; padding-bottom: 7px; }
+@media(max-width:850px) { .advanced-row { margin-left: 18px; margin-right: 18px; } }
+@media(max-width:650px) { .advanced-row { margin-left: 12px; margin-right: 12px; } }
+
 /* Phase 25: small composited surfaces, bounded trails, no full-screen bloom. */
 .hud-shell { background-image: radial-gradient(ellipse at 80% 0%, #3e8aff08, transparent 45%); }
 .replay-panel { flex-wrap: wrap; --drift-color: #62bdff; border-top-color: #62bdff45; transition: border-color .35s cubic-bezier(.2,.8,.2,1); }
@@ -441,7 +457,7 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 .watchlist-body { display: grid; gap: 10px; max-height: 420px; margin-top: 10px; overflow: auto; overscroll-behavior: contain; color: var(--text); font-size: 12px; }
 #watchlist-state { margin: 0; color: var(--subtle); font: 11px var(--mono); }
 #watchlist-state:empty { display: none; }
-#watchlist-state[data-kind="notice"] { padding: 6px 8px; border-left: 2px solid var(--accent); color: var(--text); }
+#watchlist-state[data-kind="notice"], #watchlist-state[data-kind="error"] { padding: 6px 8px; border-left: 2px solid var(--accent); color: var(--text); }
 .watch-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .watch-item, .watch-briefing { display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--line-soft); border-left-width: 3px; border-radius: 6px; background: var(--surface); min-width: 0; }
 .watch-item[data-state="active"] { border-left-color: var(--accent); }
@@ -616,10 +632,12 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 .composer-area:has(> .pack-panel:not([hidden])) > * { flex-shrink: 0; }
 .composer-area > .pack-panel:not([hidden]) { flex: 0 1 auto; width: 100%; min-height: 0; }
 /* The monitor gives up its drawers to the panel, never its own headline. */
-main:has(.pack-panel:not([hidden])) > .replay-panel { flex-shrink: 50; min-height: 68px; }
-@media (max-width: 650px) { main:has(.pack-panel:not([hidden])) > .replay-panel { min-height: 90px; } }
-/* A review or a result: the start cards and the monitor make room, and the panel is the only part that scrolls. */
-.pack-open > .replay-panel, .pack-open .suggestions { display: none; }
+main:not(.pack-open):has(.pack-panel:not([hidden])) > .replay-panel { flex-shrink: 50; min-height: 68px; }
+@media (max-width: 650px) { main:not(.pack-open):has(.pack-panel:not([hidden])) > .replay-panel { min-height: 90px; } }
+/* A review or a result: the start cards make room (replay.js closes Advanced meanwhile), and the panel is the only part that scrolls. */
+.pack-open .suggestions { display: none; }
+.pack-open > .replay-panel { max-height: 40vh; }   /* opened during a review, it leaves the review its share */
+@media (max-height: 650px) { .pack-open > .replay-panel { max-height: 20vh; } }
 /* The chat waits behind a review; beside a result it stays, because the next message may already go to Chat. */
 .pack-open:has(#pack-card:not([hidden])) > #conversation, .pack-open > #conversation:has(> #welcome:not([hidden])) { display: none; }
 .pack-open > .composer-area:has(> .pack-panel:not([hidden])) { flex: 1 1 auto; justify-content: flex-end; }

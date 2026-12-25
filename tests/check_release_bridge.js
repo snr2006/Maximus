@@ -53,6 +53,7 @@ const origin = 'http://127.0.0.1:8000';
       return urls.length;
     });
     await page.waitForFunction(() => document.querySelector('.core-orb').dataset.coreMode === 'webgl');
+    await page.click('#advanced');
     for (const [width, height] of [[1440,900],[1000,800],[390,844]]) {
       await page.setViewportSize({width, height});
       for (const theme of ['dark','light']) {

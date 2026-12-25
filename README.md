@@ -57,6 +57,9 @@ The full record, failures included, is in [persona-vote-findings.md](docs/person
 - **Chat with memory.** Conversations stay in a SQLite database on the Mac. Incognito chats are kept in memory only.
 - **Mac actions.** It can report on the system, control media, and open or close apps. Risky actions, such as closing an app
   or installing one, wait for you to confirm, and the request expires after 60 seconds.
+- **Advanced.** One slim row above the chat holds the technical panels: replay accuracy, calibration, watchlist, persona
+  reliability, Stress Test and Lead Persona. It is closed when Maximus starts. The closed row still shows new watchlist alerts,
+  runs, a live replay and errors.
 - **Lead Persona.** One persona drafts a proposal and the other 255 review it.
 - **Stress Test.** A scenario is run with and without a "what if" shock, such as a longer delay.
 - **Replay.** A pack run in a saved chat is stored with a fingerprint and can be opened again unchanged.
@@ -116,7 +119,7 @@ open /Applications/Maximus.app
 
 ## Tests
 
-1,131 automated tests pass on my Mac (December 25, 2026). They use stand-ins for the model and for Mac actions, so they never take
+1,132 automated tests pass on my Mac (December 25, 2026). They use stand-ins for the model and for Mac actions, so they never take
 over the desktop. The browser tests also need Playwright and Chrome: set
 `NODE_PATH` to the folder that contains Playwright, and `MAXIMUS_TEST_CHROME` if Google Chrome is not in `/Applications`. Without
 them those tests fail. Start Maximus once before the first test run: a few tests need its chat database to exist.

@@ -7,6 +7,25 @@
 
 ## Current Status
 
+### Advanced row — the monitor sits behind one slim row (December 25, 2026)
+
+The whole **MULTIVERSE MONITOR** box is hidden behind a row called **Advanced**, closed on every page load; the
+conversation gets the room. Nothing was removed and `core/`, personas, scoring, models and saved data are untouched.
+
+- **Where:** `#advanced` (a real button) and `#advanced-status` in `ui/templates/chat.html`; the monitor section has the
+  id `advanced-panel` and starts `hidden`; the script is one block in `ui/static/replay.js`; styles `.advanced-row`.
+- **What the closed row says:** new watchlist alerts (new = the watchlist itself has not been open on screen since they
+  came), Stress Test and Lead Persona running / finished / cancelled, a live replay, and an error in any panel. It only
+  reads the panels (`data-panel`, `data-kind`, `.is-error`, the Cancel buttons), so closing cannot stop a run or clear a
+  field. A new panel failure line needs `data-kind="error"` or the class `is-error` to be reported.
+- **Pack review or result:** Advanced closes to make room and reopens afterwards if it was open; the row itself stays.
+- **Storage:** only the ids of viewed alerts (`maximus.viewedAlerts` in the browser profile, newest 500), because the
+  service sends every stored briefing again on each load. Open or closed is never saved. Hiding and showing the native window is not a new page load, so the
+  row then stays as it was left; quitting and opening the app starts closed.
+- **Tests:** `tests/test_advanced_row.py` with `tests/test_advanced_row_browser.js` (the real page, fixture responses);
+  the older browser tests only open Advanced first. Screenshots go to `build/advanced-row/`.
+- **Undo:** tag `before-advanced-row`.
+
 ### Lead Persona simulation — one persona proposes, the other 255 review (December 8, 2026, after v1.0)
 
 **Status: implemented, tested and installed after the `v1.0` tag (not part of the v1.0 acceptance).** In
@@ -4208,7 +4227,7 @@ Capabilities are imported into isolated module versions in the daemon. Each requ
 
 - `features/text_stats.py` → `text_stats`; scope `local`; Incognito allowed; source SHA-256 `1007d8e3b7b9547219cecfa2bd4bd5089cfde8cb1a82886f48cdaf7e570c5f81`.
 
-Last successful integration: 2026-12-08T09:24:28+00:00
+Last successful integration: 2026-12-25T02:58:54+00:00
 <!-- MAXIMUS_DYNAMIC_FEATURES_END -->
 
 ### Versioned capability imports, context-safe watcher and neutral persona (2026-10-07)
@@ -5372,6 +5391,7 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
+- 2026-12-25 — The monitor moved behind the Advanced row (closed on load, reports what it hides). 1,132 tests.
 - 2026-12-08 — Room runs 4 and 5 (MacBook Air speakers and microphone, AC). Run 4 passed the live double-talk part
   (5 of 5, 0 false, every decision by the calibrated echo rules) but its replies were about as loud as the echo
   (mixtures 8 of 9, p95 552.82 ms). Run 5, with the same detector and criteria, passed every criterion (mixtures 6 of

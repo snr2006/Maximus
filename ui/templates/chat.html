@@ -46,7 +46,11 @@
       <span id="mode-badge" class="local-badge"><span class="status-dot"></span> LOCAL · SILENT</span>
     </header>
     <div class="hud-ticker"><span><b>Workspace</b><span class="ticker-detail">Private by design</span></span><span id="swarm-status" role="status"></span><span class="ticker-silent">On-device intelligence</span></div>
-    <section class="replay-panel" aria-label="Replay monitoring" data-state="idle">
+    <div class="advanced-row">
+      <button id="advanced" type="button" aria-expanded="false" aria-controls="advanced-panel" aria-describedby="advanced-status">Advanced</button>
+      <span id="advanced-status" role="status"></span>
+    </div>
+    <section class="replay-panel" id="advanced-panel" aria-label="Replay monitoring" data-state="idle" hidden>
       <div class="replay-heading"><span class="eyebrow">MULTIVERSE MONITOR</span><strong>Accuracy & divergence</strong><small id="replay-timeline">Historical replay</small></div>
       <span id="replay-empty">Awaiting replay<span>Metrics appear as outcomes become available.</span></span>
       <div id="replay-status" role="status" aria-live="polite" aria-atomic="true" hidden></div>
