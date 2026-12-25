@@ -18,6 +18,7 @@ DAILY = ('We sell 150 units a day.', 'We sell 150 units per day.', 'We sell 150 
          'Daily sales of milk and bread are 150 units.', 'Weekly sales are high, daily sales are 150 units.',
          'We sell 150 units a day at $20 each.', 'We sell 150 units a day at 20 USD per unit.', 'We sell 150 units a day with weekly deliveries.', 'We sell 150 units a day in a shop in Leeds.',
          'We sell 150 units a day for a month.', 'We sell 150 units every day, including Sunday.', 'We sell 150 units every day of the week.', 'Daily sales in 3 shops are 150 units.',
+         'We sell 150 units a day, 7 days a week.', 'We sell 150 units a day, seven days a week.', 'We sell more than usual, 150 units a day.', 'Demand is up, 150 units a day.', 'Every day, 150 units are sold.',
          'Daily sales on 1 March were 150 units.', 'Daily sales for 2025 were 150 units.', 'We sell 150 units a day and our supplier delivers on Monday.')
 KEPT = (('We sell 1400 units a week.', '1400', 'units a week'), ('We sell 1400 units per week.', '1400', 'units a week'), ('We sell 1400 units weekly.', '1400', 'units a week'),
         ('Weekly sales are 1400 units.', '1400', 'units a week'), ('We sell 6000 units every month.', '6000', 'units a month'), ('Monthly demand is 6000 units.', '6000', 'units a month'),
@@ -25,7 +26,8 @@ KEPT = (('We sell 1400 units a week.', '1400', 'units a week'), ('We sell 1400 u
 UNCLEAR = ('We sell 150 units every 2 days.', 'We sell 150 units every other day.', 'We sell 150 units every second day.', 'We sell 150 units per working day.', 'We sell 150 units a working day.',
            'We sell 150 units in 3 days.', 'We sell 150 units five days a week.', 'We sell 150 units a day per shop.', 'We sell 150 units per shop per day.', 'We sell 150 units a day each.', 'We sell 150 units per day/shift.', 'We sold 150 units a day ago.', 'We sell 150 units bi-weekly.', 'We sell 150 units three times daily.',
            'We sell 150 units a day less than last year.', 'We sell 150 fewer units a day.', 'Our sales dropped by 150 units a day.', 'We sell 150 units a day, 5 days a week.', 'We sold 150 units in a day.',
-           'We sell 150 units a day and nothing on Sunday.',
+           'We sell 150 units a day and nothing on Sunday.', 'We sell 150 units a day and close on Sunday.', 'We sell 150 units a day and work Monday to Friday.',
+           'We sell 150 units a day and only 20 on Sunday.', 'Sales are 150 units a day lower than last year.', 'We sell 150 units a day and open 5 days a week.',
            'We sell 150 units on weekdays.', 'We sell 150 units every day except Sunday.', 'We sold 150 units last month.', 'We sold 150 units yesterday.', 'Every other day we sell 150 units.',
            'We sell 150 units a day or 150 units a week.', 'Last week we sold 150 units.')
 
@@ -80,7 +82,7 @@ class SentenceTests(unittest.TestCase):
 
     def test_a_number_the_model_worked_out_is_asked_for_as_one_day(self):
         for text in ('We have 16 days of stock and sell 1400 units a week.', 'We sell 6000 units per month.', 'We sell 150 units every 2 days.'):
-            for answer in (('400', 'units/day'), ('2000', 'units a day'), ('75', 'units'), ('75', '')):
+            for answer in (('400', 'units/day'), ('2000', 'units a day'), ('75', 'units'), ('75', ''), ('200', 'a day'), ('200', 'week'), ('200', 'per month'), ('200', 'daily')):
                 with self.subTest(text=text, answer=answer):          # qwen2.5:14b really answers 400, 2000 and 75 for these
                     fields = sales(text, answer[1], answer[0])
                     self.assertEqual(values(fields)['daily_sales'], ('', 'units/day'))
@@ -91,7 +93,7 @@ class SentenceTests(unittest.TestCase):
     def test_other_figures_keep_theirs_and_day_figures_are_left_alone(self):
         text = 'We burn 300 litres a day.'
         self.assertEqual(values(story((found('fuel', '300', 'litres', text),), text=text, pack='defense'))['fuel'], ('300', 'litres/day'))
-        for text, number, noun in (('Our 5 shops need a daily delivery.', '5', 'shops'), ('We have 40 workers for daily shifts.', '40', 'workers'), ('We have 12 trucks on the road every day.', '12', 'trucks'),
+        for text, number, noun in (('Our 5 shops need a daily delivery.', '5', 'shops'), ('We have 40 workers for daily shifts.', '40', 'workers'), ('We have 12 trucks on the road every day.', '12', 'trucks'), ('We have 12 trucks running every day.', '12', 'trucks'),
                                    ('The annual report lists 5000 employees.', '5000', 'employees'), ('We have 500 litres of fuel in a weekly rotation.', '500', 'litres')):
             with self.subTest(text=text):
                 self.assertEqual(values(story((found(noun, number, noun, text),), text=text))[noun], (number, noun))
@@ -207,6 +209,29 @@ class CorrectionTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertEqual(self.after(self.say(text, 'boxes/day'), 'boxes/day'), ('150', 'boxes/day'))
         self.assertEqual(self.after(self.say('sales are 150 not 200 a day', 'units'), 'units'), ('150', 'units/day'))
+        for text in ('sales are 150 not 200 per day', 'sales are 150 per day not 200', 'sales are 150 instead of 200 per day', 'sales are 150 rather than 200 units per day', 'sales are 150 not 200 every day',
+                     'change sales from 200 per day to 150', 'change 200 per day to 150', 'sales are 150 (was 200 per day)'):
+            with self.subTest(text=text):
+                answer = self.say(text, 'units/day')
+                self.assertEqual(self.after(answer, 'units/day'), ('150', 'units/day'))
+                self.assertEqual(answer['kind'], 'change')
+        for text in ('storage costs 300 a month', 'rent is 300 a month'):
+            with self.subTest(text=text):
+                self.assertNotIn('Sales are needed', self.say(text, 'units/day').get('text', ''))
+
+    def test_with_several_dates_an_unclear_period_changes_nothing(self):
+        dated = attached('date,sales (units/day),stock (days)\n2026-03-04T09:00:00Z,200,16\n2026-03-05T09:00:00Z,210,15\n2026-03-06T09:00:00Z,220,14', 'a.csv')['fields']
+        self.fields['dated'] = dated
+        for text in ('the last sales are 150 units every 2 days', 'the last sales are 150 units in 3 days', 'the last sales are 150 units every other day', '1400 a week', 'sales are 1400 units a week'):
+            with self.subTest(text=text):
+                answer = self.say(text, 'dated')
+                self.assertEqual(answer['kind'], 'answer', answer)
+                self.assertIn('Type the number for one day', answer['text'])
+        for text in ('the last sales are 150 units a day', 'the last sales were 150 units today', 'the last sales are 150 units'):
+            with self.subTest(text=text):
+                answer = self.say(text, 'dated')
+                edits = (answer if answer['kind'] == 'change' else answer['options'][0])['edits']
+                self.assertEqual(edits, [{'field': 'rows.2.values.0', 'value': '150'}])
 
     def test_boxes_are_spelled_right(self):
         self.assertIn('150 boxes a day', [option['label'] for option in self.say('we sell 150 boxes a day', 'units/day')['options']])

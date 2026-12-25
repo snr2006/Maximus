@@ -94,9 +94,9 @@ ODD_PERIOD = re.compile(
     rf'\b(?:other|second|third|alternate|working|business|trading|week|open|odd|even)[\s-]*days?\b|\bbi-?\s?(?:weekly|monthly|annual\w*)\b'
     rf'|\b(?:once|times?|hours?|minutes?|shifts?)\s+(?:(?:an?|per|each|every)\s+{_SPAN}|daily|weekly|monthly)\b|\b{_SPAN}[\s-]+(?:or|ago|earlier|later|before|after|early|late|shifts?|off)\b|\b{_SPAN}\s*/'
     rf'|\b(?:per|each|every)\s+(?!(?:single\s+)?{_SPAN}\b)[a-z]+|\beach\s*(?:$|[.,;!)])|\bapiece\b'
-    r'|\b(?:less|fewer|more)\b|(?<!\bin\s)(?<!\bat\s)(?<!\bfrom\s)\ban?\s+(?:shop|store|branch|outlet|site|customer|person|machine|line|warehouse|truck|team)\b', re.I)
+    r'|\b(?:less|fewer|more|higher|lower)\b|(?<!\bin\s)(?<!\bat\s)(?<!\bfrom\s)\ban?\s+(?:shop|store|branch|outlet|site|customer|person|machine|line|warehouse|truck|team)\b', re.I)
 WITHIN = re.compile(rf'\b(?:in|within|after|for|half)\s+an?\s+{_SPAN}\b', re.I)
-WEEK_PART = re.compile(r'\bdays\s+(?:an?|per|each|every|in\s+an?|of\s+the)\s+week\b|\bday\s+(?:an?|per|each|every)\s+week\b', re.I)
+WEEK_PART = re.compile(r'(?<!\b7\s)(?<!\bseven\s)(?<!\ball\s)\bdays\s+(?:an?|per|each|every|in\s+an?|of\s+the)\s+week\b|\bday\s+(?:an?|per|each|every)\s+week\b', re.I)
 CHANGED_BY = re.compile(r'\b(?:drop\w*|fell|fall\w*|rose|ris(?:e|es|en|ing)|grew|grown?|increas\w*|decreas\w*|up|down|cut|lost)(?:\s+by)?\s*$', re.I)
 EXCEPT = re.compile(r'(?<!\bincluding\s)(?<!\beven\son\s)\b(?:except|excluding|apart\s+from|other\s+than|only\s+on|weekdays?|weekends?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b', re.I)
 ONCE = re.compile(rf'\b(?:every|each|in|over|within|during|for|per|last|past|next|this|previous)\s+(?:the\s+)?(?:(?:last|past|next|first|previous)\s+)?(?:{_COUNT}\s+)?{_SPAN}s?\b|\b{_COUNT}\s+{_SPAN}\b'
@@ -166,11 +166,11 @@ def period(sentence, start, end):
     """The period the text gives the number at start:end: 'day', 'week', ...; '' when it gives none; None when it is not plain."""
     before, after = CLAUSE.split(sentence[:start]), CLAUSE.split(sentence[end:])
     head, tail = before[-1], after[0]
-    if len(before) > 1 and not head.strip(' ') or len(before) > 1 and RATE.fullmatch(before[-2].strip()):                    # "Every day, we sell 150 units"
+    if len(before) > 1 and RATE.fullmatch(before[-2].strip()):                    # "Every day, we sell 150 units"
         head = before[-2] + ' ' + head
     if len(after) > 1 and RATE.fullmatch(after[1].strip()):                                                                  # "150 units, every day"
         tail += ' ' + after[1]
-    near, rest = re.split(r'\d', tail)[0], re.split(r'\band\b(?!.*\b(?:nothing|none|fewer|less|more|half|closed)\b)', sentence[end:], flags=re.I | re.S)[0]
+    near, rest = re.split(r'\d', tail)[0], re.split(r'\band\b(?!.*\b(?:nothing|none|fewer|less|more|half|only|clos\w*|rest|work\w*|days\s+an?\s+week)\b)', sentence[end:], flags=re.I | re.S)[0]
     direct = DIRECT.match(near)
     if any(ODD_PERIOD.search(part) for part in (head, near)) or CHANGED_BY.search(head) or not direct and WITHIN.search(head + ' 0 ' + near) \
             or any(pattern.search(part) for pattern in (EXCEPT, WEEK_PART) for part in (head, rest)):
@@ -306,7 +306,7 @@ def _timed(given, unit, sentence, value, sales):
     places = [match for match, near in zip([match for match in NUMBER.finditer(sentence) if match.group().replace(',', '').lstrip('+') == value], _beside(sentence, value))
               if not noun or _unit(noun, near)]
     if not sales:                                      # "12 trucks on the road every day" are not 12 a day
-        places = [match for match in places if DIRECT.match(sentence, match.end())]
+        places = [match for match in places if re.match(rf'\s*(?:[^\W\d]+\s+)?{RATE.pattern}', sentence[match.end():], re.I)]
     said = {period(sentence, *match.span()) for match in places}
     if len(said) > 1 or None in said:
         return None if sales else unit
@@ -357,7 +357,7 @@ def extract(text, pack_id):
                 value = ''
         if name == 'daily_sales' and not value:            # asked for as one day's sales: the model turns "1400 a week" into a number of its own
             noun = _unit(re.split(r'\s*/|\s', item['unit'].strip())[0], sentence)
-            unit = _spelling(f'{noun}/day') if noun and _spelling(noun) not in ('days', 'weeks', 'percent') else 'units/day'
+            unit = 'units/day' if not noun or re.fullmatch(rf'an?|per|each|every|percent|%|{_SPAN}s?|{RATE.pattern}', noun, re.I) else _spelling(f'{noun}/day')
         if value and name.casefold() in NAMES['delay'] and (NOT_LATE.search(sentence) or not LATE.search(sentence)):
             dropped.append({'item': f'"{sentence[:120]}"', 'reason': LATE_REASON})
             value = ''

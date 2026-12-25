@@ -119,7 +119,7 @@ open /Applications/Maximus.app
 
 ## Tests
 
-1,132 automated tests pass on my Mac (December 25, 2026). They use stand-ins for the model and for Mac actions, so they never take
+1,147 automated tests pass on my Mac (December 26, 2026). They use stand-ins for the model and for Mac actions, so they never take
 over the desktop. The browser tests also need Playwright and Chrome: set
 `NODE_PATH` to the folder that contains Playwright, and `MAXIMUS_TEST_CHROME` if Google Chrome is not in `/Applications`. Without
 them those tests fail. Start Maximus once before the first test run: a few tests need its chat database to exist.
