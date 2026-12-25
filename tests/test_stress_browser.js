@@ -112,6 +112,7 @@ const unescapeMarkdown = value => value.replace(/\\(.)/g, '$1');
     while (!held.length) await settle(25);          // readiness wait on the intercepted request, not on elapsed time
     await setPrivate(page, true);
     assert.match(await text(page, '#stress-state'), /Incognito: the comparison runs in memory only and cannot be exported/);
+    for (let tries = 0; requests.filter(item => item.method === 'DELETE').length <= deletes && tries < 200; tries += 1) await settle(25);   // the event can arrive a moment later
     assert.ok(requests.filter(item => item.method === 'DELETE').length > deletes, 'leaving the session discards its run');
     await held[0].continue();
     await settle(600);                               // bounded settle: a late response must change nothing

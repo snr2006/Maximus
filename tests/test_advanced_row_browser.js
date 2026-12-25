@@ -251,6 +251,18 @@ const setPrivate = (page, on) => page.evaluate(value => { const box = document.g
           if (opened) await toggle(page, false);
         }
       }
+      // Advanced opened during a review, with every drawer open: the review keeps room and nothing overlaps.
+      const share = await page.evaluate(async () => {
+        const card = document.getElementById('pack-card'), box = selector => document.querySelector(selector).getBoundingClientRect();
+        card.hidden = document.getElementById('pack-panel').hidden = false; card.style.height = '400px';
+        document.querySelector('main').classList.add('pack-open');
+        await new Promise(done => setTimeout(done, 50));
+        document.querySelectorAll('#advanced-panel > details').forEach(node => { node.open = true; });
+        document.getElementById('advanced').click();
+        await new Promise(done => setTimeout(done, 50));
+        return {monitor: box('#advanced-panel').height, review: box('#pack-panel').height, order: box('#advanced-panel').bottom <= box('.composer-area').top + 1, send: box('#send-btn').bottom <= innerHeight};
+      });
+      assert.ok(share.monitor >= 60 && share.review >= 60 && share.order && share.send, JSON.stringify({viewport, share}));
     }));
     for (const tab of all) assert.deepEqual(tab.errors, []);
     console.log('PASS advanced row: closed on load, slim, room, keyboard, runs and text kept, alerts, runs, replay, errors, Incognito, pack review, themes and small windows.');
