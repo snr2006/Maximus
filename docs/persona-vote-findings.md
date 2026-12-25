@@ -1,4 +1,6 @@
-# Persona vote findings (supply chain pack, 2026-12-24)
+# Persona vote findings (2026-12-24 and 2026-12-25)
+
+The sections are in order of time. Everything before "Facts first" was measured with the old ballot.
 
 ## The problem
 
@@ -106,13 +108,50 @@ card text. Nothing was tuned.
 The personas lean heavily to "oppose", so the false statements score well and the overall figure flatters them: only 9 of
 32 true statements were supported. Two clear failures, all 8 opposing: "The last price is the highest price" when it is,
 and "Supplies will run out before the disruption ends" with 10 days of supply against 30 days, although the calculated
-fact said "Supply runs out 20 days before the disruption ends." No fix was tried. The review card now says
+fact said "Supply runs out 20 days before the disruption ends." No fix was tried at that point. Until the new ballot below, the review card said
 "Low accuracy in a small test (59%). Do not rely on votes." for Finance, the same with 69% for Defense, and
 "Mixed accuracy in two full runs (57% and 83%). Do not rely on votes. Check the calculated facts first." for Supply chain (145 and
 213 of 256 in the first two of the three full runs above). The result card puts the
 calculated facts above the votes, and the summary sent to Chat includes them, the statement that was voted on and the accuracy warning. The statement is
 data: in a chat that holds a result, a question gets no tools and a request for an action gets no chat history. For an
 Incognito chat the page tells the service so with every message, because a restarted service has forgotten it.
+
+## Facts first: a new ballot for pack runs
+
+Built on 2026-12-25 because of the results above. The plan, the pass mark and both sets of scenarios were written down before anything was
+measured: [vote-test-plan.md](vote-test-plan.md), [vote-scenarios.json](vote-scenarios.json).
+
+**What was wrong with the old ballot.** The vote came before the reason. The personas were nearly identical. "If evidence is insufficient vote
+uncertain" and similar wording favoured caution. The pack guidance was cut to 350 bytes. Nothing tied a reason to the calculated facts.
+
+**What a persona does now**, in this order:
+
+1. It names the one fact or data line that decides the matter (F1, D3, ...). Code rejects a vote that names a line it was not given.
+2. It gives its reason, then what that means for the statement.
+3. Only then it says whether the statement is right, wrong, or cannot be told. Code turns that into support, oppose or uncertain.
+
+Each role has its own priority, such as "no day without stock" or "no extra cost without a real need". The guidance is not cut. The wording is
+neutral, and the first and last rows of a table are marked. Code checks that the named line exists. It does not check that the reason is true.
+
+**Result on the hidden set**, 288 votes for each version, scenarios with a clear answer:
+
+| | Old ballot | New ballot |
+|---|---|---|
+| Votes as expected | 65% | **95%** |
+| Supply chain / Finance / Defense | 62% / 72% / 59% | **95% / 100% / 91%** |
+| Lowest kind of statement in any pack | 25% | **81%** |
+| Reasons that contradict the facts | 25% | **2%** |
+
+The pass mark was 80% for every kind of statement in every pack and at most 10% contradicting reasons, so it passed. The margin is thin in
+one place: 81% for Defense statements that should be supported.
+
+@@RUN@@
+
+**Only pack runs use it.** Lead Persona, Stress Test and everything else keep the old ballot, and a test compares the old requests of all 768 personas
+with a fingerprint taken before the change. Saved results replay unchanged.
+
+**What this does not show.** The scenarios are made up and clear-cut: one fact decides each one. Whether the votes are any good on a close call, where
+people would disagree, was not measured and has no "right" answer to measure against. Six personas voted on each statement, not 256.
 
 ## Remaining limits
 
@@ -121,7 +160,7 @@ Incognito chat the page tells the service so with every message, because a resta
 - Wording changes votes. The fix covers six supply figures with fixed names and units; a typed Brief or statement can
   still tip the result.
 - The random seed does not change votes at temperature 0.
-- Confidence (usually 0.9 or 0.95) is written before any reasoning, so it is not evidence of certainty.
+- Confidence is not evidence of certainty. With the new ballot it was 100% in 287 of 288 hidden votes, the wrong ones included.
 - The tests are small: 8 personas, made-up scenarios, one model, one person judging the reasons.
 - The sentences are read by the same model that was used to choose them. A different model may need different wording.
 - "Daily sales are 200 units." does not say "per day". It is kept because it is the wording that was tested.

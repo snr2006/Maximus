@@ -60,10 +60,10 @@ HEADING_UNIT = re.compile(r'(.*\S)\s*[(\[]\s*(%|[$€£¥₹]|[A-Z]{3}|percent|d
 WHOSE = '?'
 KINDS = (*READERS, 'text')
 MODEL_ROOM = 3000            # bytes of pasted text the local model reads; the rest is listed as not read
-# Measured in docs/persona-vote-findings.md: Finance and Defense with eight personas, Supply chain in two runs with all 256.
-WARNINGS = {'finance': 'Low accuracy in a small test (59%). Do not rely on votes.',
-            'defense': 'Low accuracy in a small test (69%). Do not rely on votes.',
-            'supply_chain': 'Mixed accuracy in two full runs (57% and 83%). Do not rely on votes. Check the calculated facts first.'}
+# Measured with the facts-first ballot (docs/persona-vote-findings.md): a hidden set of clear-cut scenarios, 96 votes a pack, and one run of all 256.
+WARNINGS = {'finance': 'Right in 100% of 96 votes in a small test with clear-cut cases. Do not rely on votes. Check the calculated facts first.',
+            'defense': 'Right in 91% of 96 votes in a small test with clear-cut cases. Do not rely on votes. Check the calculated facts first.',
+            'supply_chain': 'Right in 95% of 96 votes in a small test with clear-cut cases, but in 77% of one full run. Do not rely on votes. Check the calculated facts first.'}
 
 
 def find_pack(pack_id):
@@ -395,11 +395,13 @@ def _prepare(fields):
              + [f'{fields["metrics"][index]["name"]} {row["values"][index]} {fields["metrics"][index]["unit"]}' for index in chosen])
              for number, row, _, _ in rows[-kept:]]
     first = min(pack.agents, key=lambda agent: agent.id)
+    with ballots.facts_first():
+        example = ballots.FACTS_INSTRUCTION + '\n\n' + ballots.task(text, first, pack.instructions)
     result.update(text=text, text_sha256=digest(text), bytes=_size(text), total=len(rows),
                   data={'metrics': [dict(name=fields['metrics'][index]['name'], unit=fields['metrics'][index]['unit']) for index in chosen],
                         'rows': [{'timestamp': row['timestamp'], 'values': [row['values'][index] for index in chosen]}
                                  for _, row, _, _ in rows[-kept:]]},
-                  example=ballots.INSTRUCTION + '\n\n' + ballots.task(text, first, pack.instructions))
+                  example=example)
     return result
 
 

@@ -824,7 +824,7 @@ class _Message:
         if re.search(r'\b(?:accura\w*|trust|reliab\w*|rely|believe|sure)\b', question, re.I):
             return self.result['warning'] or 'This pack was not checked for accuracy.'
         if re.search(r'\bhow\s+(?:long|much\s+time)\b|\bminutes\b', question, re.I) and not re.search(r'\b(?:supplier|deliver\w*|backup|stock|suppl\w+|disruption)\b', question, re.I):
-            return 'A run takes about 30 minutes.'
+            return 'A run takes about 40 minutes.'
         if re.search(r'\bleft\s+out\b|\bmissing\b|\bnot\s+used\b', question, re.I):
             out = self.result['left_out']
             return f'Left out: {"; ".join(item["item"][:80] for item in out[:3])}{f"; and {len(out) - 3} more" if len(out) > 3 else ""}. The reasons are in Details.' if out else 'Nothing was left out.'

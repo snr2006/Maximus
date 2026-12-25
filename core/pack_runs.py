@@ -10,6 +10,7 @@ import json
 import sqlite3
 import uuid
 
+from core import ballots
 from core.calculator import headline, why_none
 from core.ingestion import PROJECT_ROOT, canonical, project_path
 from core.live_replay import digest
@@ -26,8 +27,9 @@ async def execute(prepared, pack, *, worker=None, incognito=False, cancelled=lam
     from core.swarm import SwarmOrchestrator
     swarm = SwarmOrchestrator() if worker is None else SwarmOrchestrator(worker, concurrency=32)
     swarm.load_pack = lambda _: pack         # the reviewed snapshot, even if the file changes meanwhile
-    report = await swarm.run_pack(prepared['text'], pack.id, run_seed=int(prepared['fields']['seed']),
-                                  incognito=incognito, cancelled=cancelled, on_update=progress)
+    with ballots.facts_first():              # only here: every other caller of run_pack keeps the original ballot
+        report = await swarm.run_pack(prepared['text'], pack.id, run_seed=int(prepared['fields']['seed']),
+                                      incognito=incognito, cancelled=cancelled, on_update=progress)
     return document(report, prepared)
 
 
