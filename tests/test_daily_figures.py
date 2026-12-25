@@ -18,7 +18,7 @@ DAILY = ('We sell 150 units a day.', 'We sell 150 units per day.', 'We sell 150 
          'Daily sales of milk and bread are 150 units.', 'Weekly sales are high, daily sales are 150 units.',
          'We sell 150 units a day at $20 each.', 'We sell 150 units a day at 20 USD per unit.', 'We sell 150 units a day with weekly deliveries.', 'We sell 150 units a day in a shop in Leeds.',
          'We sell 150 units a day for a month.', 'We sell 150 units every day, including Sunday.', 'We sell 150 units every day of the week.', 'Daily sales in 3 shops are 150 units.',
-         'We sell 150 units a day, 7 days a week.', 'We sell 150 units a day, seven days a week.', 'We sell more than usual, 150 units a day.', 'Demand is up, 150 units a day.', 'Every day, 150 units are sold.',
+         'We sell 150 units a day, 7 days a week.', 'We sell 150 units a day, seven days a week.', 'We sell more than usual, 150 units a day.', 'Demand is up, 150 units a day.', 'Every day, 150 units are sold.', 'On average, we sell 150 units a day.',
          'Daily sales on 1 March were 150 units.', 'Daily sales for 2025 were 150 units.', 'We sell 150 units a day and our supplier delivers on Monday.')
 KEPT = (('We sell 1400 units a week.', '1400', 'units a week'), ('We sell 1400 units per week.', '1400', 'units a week'), ('We sell 1400 units weekly.', '1400', 'units a week'),
         ('Weekly sales are 1400 units.', '1400', 'units a week'), ('We sell 6000 units every month.', '6000', 'units a month'), ('Monthly demand is 6000 units.', '6000', 'units a month'),
@@ -27,7 +27,8 @@ UNCLEAR = ('We sell 150 units every 2 days.', 'We sell 150 units every other day
            'We sell 150 units in 3 days.', 'We sell 150 units five days a week.', 'We sell 150 units a day per shop.', 'We sell 150 units per shop per day.', 'We sell 150 units a day each.', 'We sell 150 units per day/shift.', 'We sold 150 units a day ago.', 'We sell 150 units bi-weekly.', 'We sell 150 units three times daily.',
            'We sell 150 units a day less than last year.', 'We sell 150 fewer units a day.', 'Our sales dropped by 150 units a day.', 'We sell 150 units a day, 5 days a week.', 'We sold 150 units in a day.',
            'We sell 150 units a day and nothing on Sunday.', 'We sell 150 units a day and close on Sunday.', 'We sell 150 units a day and work Monday to Friday.',
-           'We sell 150 units a day and only 20 on Sunday.', 'Sales are 150 units a day lower than last year.', 'We sell 150 units a day and open 5 days a week.',
+           'We sell 150 units a day and only 20 on Sunday.', 'Sales are 150 units a day lower than last year.', 'On weekdays, we sell 150 units a day.', 'Except on Sunday, we sell 150 units a day.',
+           'Per shop, we sell 150 units a day.', 'On weekdays, 150 units a day are sold.', 'We sell 150 units a day and open 5 days a week.',
            'We sell 150 units on weekdays.', 'We sell 150 units every day except Sunday.', 'We sold 150 units last month.', 'We sold 150 units yesterday.', 'Every other day we sell 150 units.',
            'We sell 150 units a day or 150 units a week.', 'Last week we sold 150 units.')
 
@@ -215,6 +216,9 @@ class CorrectionTests(unittest.TestCase):
                 answer = self.say(text, 'units/day')
                 self.assertEqual(self.after(answer, 'units/day'), ('150', 'units/day'))
                 self.assertEqual(answer['kind'], 'change')
+        for text in ('sales are 150 units today', 'sales are 150 units since last week'):
+            with self.subTest(text=text):
+                self.assertEqual([option['label'] for option in self.say(text, 'units/day')['options']], ['Sales: 200 units a day → 150 units a day'])
         for text in ('storage costs 300 a month', 'rent is 300 a month'):
             with self.subTest(text=text):
                 self.assertNotIn('Sales are needed', self.say(text, 'units/day').get('text', ''))

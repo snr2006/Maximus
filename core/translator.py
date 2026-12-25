@@ -166,7 +166,7 @@ def period(sentence, start, end):
     """The period the text gives the number at start:end: 'day', 'week', ...; '' when it gives none; None when it is not plain."""
     before, after = CLAUSE.split(sentence[:start]), CLAUSE.split(sentence[end:])
     head, tail = before[-1], after[0]
-    if len(before) > 1 and RATE.fullmatch(before[-2].strip()):                    # "Every day, we sell 150 units"
+    if len(before) > 1 and (RATE.fullmatch(before[-2].strip()) or re.fullmatch(r'\s*(?:on|except|excluding|per|at|each|every)(?:\s+\w+){1,3}\s*', before[-2], re.I)):                    # "Every day, we sell 150 units", "On weekdays, we sell ..."
         head = before[-2] + ' ' + head
     if len(after) > 1 and RATE.fullmatch(after[1].strip()):                                                                  # "150 units, every day"
         tail += ' ' + after[1]

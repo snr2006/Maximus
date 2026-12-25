@@ -596,7 +596,7 @@ class _Message:
                     olds.append((match.start('old'), match['old'], False))
                     text = rest
         # "every other day", "in 3 days": never taken as a day's sales. With several rows, "on Friday" and "today" name the row.
-        plain = re.sub(r'\b(?:on\s+)?(?:today|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b', lambda match: ' ' * len(match.group()), text, flags=re.I) if len(self.rows) > 1 else text
+        plain = re.sub(r'\b(?:on\s+)?(?:today|yesterday|(?:mon|tues|wednes|thurs|fri|satur|sun)day)\b', lambda match: ' ' * len(match.group()), text, flags=re.I) if len(self.rows) > 1 else re.sub(r'\b(?:today|(?:since|as\s+of)\s+last\s+\w+)\b', ' ', text, flags=re.I)
         clauses = [0] + [match.end() for match in translator.CLAUSE.finditer(plain)] + [len(plain)]
         for number in translator.NUMBER.finditer(plain) if self.pack == 'supply_chain' else ():
             about = self._named(next(plain[start:end] for start, end in zip(clauses, clauses[1:]) if number.start() < end))

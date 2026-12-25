@@ -5404,7 +5404,7 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
-- 2026-12-26 — "a day" in every wording is read as daily, other periods are kept or asked about; "Full prediction (slow)" shows only for Chat. 1,147 tests.
+- 2026-12-26 — "a day" in every wording is read as daily, other periods are kept or asked about; "Full prediction (slow)" shows only for Chat. 1,148 tests.
 - 2026-12-25 — The monitor moved behind the Advanced row (closed on load, reports what it hides). 1,132 tests.
 - 2026-12-08 — Room runs 4 and 5 (MacBook Air speakers and microphone, AC). Run 4 passed the live double-talk part
   (5 of 5, 0 false, every decision by the calibrated echo rules) but its replies were about as loud as the echo
