@@ -53,3 +53,34 @@ Added on 2026-12-25, after the development runs and before any hidden result.
 **Version 3 is chosen**, because its lowest kind is the highest. Development stops here, after three of at most five versions. The
 script that holds it has the SHA-256 prefix `24310f15a927a8b0`. The reason that is shown and judged is the sentence written before the vote; the few
 words in between ("is right", "solves a shortage") are not shown.
+
+## Hidden result: passed
+
+Run once on 2026-12-25, first the chosen version, then today's format. 288 votes each.
+
+| Hidden set | Today's format | Version 3 |
+|---|---|---|
+| All votes as expected | 186 of 288 (65%) | **274 of 288 (95%)** |
+| Supply chain | 62% | 95% |
+| Finance | 72% | 100% |
+| Defense | 59% | 91% |
+| Lowest kind in any pack | 25% (Defense, support expected) | **81%** (Defense, support expected) |
+| Reasons that contradict the facts | 73 of 288 (25.3%) | **7 of 288 (2.4%)** |
+| Reasons with additions that are not in the data | 29 (10.1%) | 0 |
+| "Uncertain" / invalid answers | 1 / 0 | 0 / 0 |
+
+Every kind of statement in every pack, version 3 (48 votes each):
+
+| Pack | Support expected | Oppose expected | Original statements | Opposite statements |
+|---|---|---|---|---|
+| Supply chain | 96% | 94% | 96% | 94% |
+| Finance | 100% | 100% | 100% | 100% |
+| Defense | 81% | 100% | 96% | 85% |
+
+A reviewer that had not seen the versions judged all 277 different reasons in shuffled order, without the version or the vote, and
+found 53 that contradict the facts: 3 different ones from version 3, used 7 times, and 50 from today's format, used 73 times. The reviewer
+marked 27 of the 53 as borderline. If all of those are taken as harmless, today's format is at 39 of 288 (13.5%) and version 3 at 6 (2.1%).
+
+**Where version 3 still fails.** Two scenarios hold 11 of its 14 wrong votes. In S1 (stock for 16 days, a wait of 23) 5 of 12 votes were wrong, all
+claiming that the current delivery comes before the stock runs out. In D8, 6 of the 6 votes on "We will have no supplies left when the disruption is over"
+were wrong, although their reason named the right fact: "Supply runs out 9 days before disruption ends."
