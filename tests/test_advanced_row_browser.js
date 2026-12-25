@@ -22,6 +22,7 @@ const comparison = {request: {cutoff: 'now', seed: 7, signal: 'x'}, packs: [], s
 async function open(browser, viewport = {width: 1280, height: 820}) {
   const page = await browser.newPage({viewport});
   const server = {replay: null, watches: [], events: [], lead: 'running', stress: 'running', broken: new Set(), deletes: 0, chat: 200}, errors = [];
+  page.setDefaultTimeout(10000);
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', async route => {
     const request = route.request(), url = new URL(request.url()), at = url.pathname, method = request.method();
@@ -74,6 +75,7 @@ const setPrivate = (page, on) => page.evaluate(value => { const box = document.g
     assert.equal(await isOpen(page), false);
     assert.equal(await status(page), '');
     assert.equal((await page.locator('#advanced').innerText()).toLowerCase(), 'advanced');
+    const innerHeightOf = tab => tab.viewportSize().height;
     const height = selector => page.locator(selector).evaluate(node => node.getBoundingClientRect().height);
     assert.ok(await height('.advanced-row') <= 36, 'one slim row');
     const room = await height('#conversation');
@@ -126,7 +128,19 @@ const setPrivate = (page, on) => page.evaluate(value => { const box = document.g
     server.broken.add('/api/stress');
     await page.evaluate(() => document.getElementById('stress-export').click());
     await says(page, 'Stress Test error'); await says(page, 'Stress Test finished');
-    // A different chat starts clean; its runs were released, as before.
+    assert.match(await page.locator('#lead-state').textContent(), /Completed/);
+    for (const [panel, words] of [['partial', 'Lead Persona finished (partial)'], ['cancelled', 'Lead Persona cancelled'], ['failed', 'Lead Persona error']]) {
+      await page.evaluate(value => { document.getElementById('lead-drawer').dataset.panel = value; }, panel); await says(page, words);
+    }
+    // Incognito and a different chat start clean; the runs were released, as before.
+    await setPrivate(page, true);
+    await page.waitForFunction(() => document.getElementById('advanced-status').textContent === '');
+    await setPrivate(page, false);
+    await page.waitForFunction(() => document.getElementById('chat-title').textContent === 'Example chat');
+    server.broken.clear(); server.stress = 'complete';
+    await page.waitForFunction(() => !document.getElementById('stress-controls').disabled);
+    await page.evaluate(() => { document.getElementById('stress-sample').click(); document.getElementById('stress-run').click(); });
+    await says(page, 'Stress Test finished');
     await page.locator('.session-select', {hasText: 'Second chat'}).click();
     await quiet(page, 'finished'); await quiet(page, 'error');
     assert.equal(await isOpen(page), false);
@@ -140,6 +154,8 @@ const setPrivate = (page, on) => page.evaluate(value => { const box = document.g
     }
     await drawer(page, 'lead'); await page.click('#lead-run'); await says(page, 'Lead Persona error');
     await drawer(page, 'stress'); await page.click('#stress-run'); await says(page, 'Stress Test error');
+    await page.click('#stress-sample'); await quiet(page, 'Stress Test error');            // corrected: the message is gone
+    await page.fill('#stress-baseline', 'not json'); await page.click('#stress-run'); await says(page, 'Stress Test error');
     server.broken.add('/api/watches'); server.watches = [watch];
     await page.locator('.session-select', {hasText: 'Second chat'}).click();
     await says(page, 'Watchlist error');
@@ -151,6 +167,12 @@ const setPrivate = (page, on) => page.evaluate(value => { const box = document.g
     await says(page, 'Watchlist error');
     await page.waitForTimeout(1200);                       // the stream has reported it too, not only the list
     server.watches = [watch];
+    await quiet(page, 'Watchlist error');
+    server.broken.add('/api/watches/');                    // Disable fails, and then works
+    await page.evaluate(() => document.querySelector('#watch-list [data-action="disable"]').click());
+    await says(page, 'Watchlist error');
+    server.broken.clear();
+    await page.evaluate(() => document.querySelector('#watch-list [data-action="disable"]').click());
     await quiet(page, 'Watchlist error');
 
     // Watchlist alerts are new until the watchlist itself has been open on screen; Incognito hides them.
@@ -165,11 +187,16 @@ const setPrivate = (page, on) => page.evaluate(value => { const box = document.g
     await toggle(page, false);
     server.events = [briefing(1), briefing(2), briefing(3)];
     await says(page, '1 new watchlist alert');
+    // The service sends the stored briefings again after a reload: only the one never viewed is still new.
+    await page.reload();
+    await says(page, '1 new watchlist alert');
+    assert.match(await page.evaluate(() => localStorage.getItem('maximus.viewedAlerts')), /^\["t[12]","t[12]"\]$/, 'only ids are kept');
     await setPrivate(page, true);
     await quiet(page, 'alert');
     assert.equal(await status(page), '');
-    await toggle(page, true);
+    await toggle(page, true); await drawer(page, 'watchlist');
     assert.match(await page.locator('#watchlist-state').innerText(), /Hidden in Incognito Mode/);
+    await drawer(page, 'watchlist'); await drawer(page, 'stress');
     await page.fill('#stress-signal', 'typed in private'); await toggle(page, false);
     await page.waitForFunction(() => !document.getElementById('lead-controls').disabled);
     assert.equal(await page.locator('#stress-signal').inputValue(), 'typed in private');
@@ -188,7 +215,9 @@ const setPrivate = (page, on) => page.evaluate(value => { const box = document.g
     assert.equal(await page.locator('.advanced-row').isVisible(), true);
     await review(false); await page.waitForFunction(() => !document.getElementById('advanced-panel').hidden);
     await toggle(page, false);
-    await review(true); await toggle(page, true); await toggle(page, false);
+    await review(true); await toggle(page, true);
+    assert.ok(await height('#advanced-panel') <= innerHeightOf(page) * .4 + 1, 'opened during a review it leaves the review its share');
+    await toggle(page, false);
     await review(false); await page.waitForTimeout(50);
     assert.equal(await isOpen(page), false, 'the person\'s own last choice wins');
 
@@ -203,7 +232,7 @@ const setPrivate = (page, on) => page.evaluate(value => { const box = document.g
       await page.evaluate(() => { document.getElementById('watchlist-drawer').open = false; });
       for (const theme of ['dark', 'light']) {
         await page.evaluate(name => { document.documentElement.dataset.theme = name; }, theme);
-        await page.waitForTimeout(300);
+        await page.evaluate(() => Promise.allSettled(document.getAnimations().filter(item => item instanceof CSSTransition).map(item => item.finished)));   // the colours have arrived
         for (const opened of [false, true]) {
           if (opened) await toggle(page, true);
           const seen = await page.evaluate(() => {

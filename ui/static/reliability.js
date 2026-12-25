@@ -167,7 +167,8 @@
     const title = node('strong', `${body.persona_id} · ${body.role || ''}`);
     const note = node('p', body.state === 'unavailable' ? 'The store could not be read; these are neutral defaults, not evidence.'
       : body.global?.evidence === 'none' ? 'No resolved outcomes for this persona at this time: multiplier 1.0 (neutral).'
-      : `Persona-wide: ${body.global.samples} sample${body.global.samples === 1 ? '' : 's'}, multiplier ${fmt(body.global.multiplier)}, latest resolution ${body.global.latest_resolution_at}.`, 'calibration-note');
+      : `Persona-wide: ${body.global.samples} sample${body.global.samples === 1 ? '' : 's'}, multiplier ${fmt(body.global.multiplier)}, latest resolution ${body.global.latest_resolution_at}.`,
+      body.state === 'unavailable' ? 'calibration-note is-error' : 'calibration-note');
     const head = node('thead'), row = node('tr');
     for (const name of ['Regime', 'Samples', 'Multiplier', 'Basis']) row.append(node('th', name));
     head.append(row);

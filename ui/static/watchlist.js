@@ -311,6 +311,7 @@
   }
   async function change(watchId, state) {
     const ticket = generation, id = sessionId;
+    if (stateLine.dataset.kind === 'error') say('');
     try {
       await fetchJSON(`/api/watches/${encodeURIComponent(watchId)}`, MAX_LIST, undefined, {method: 'PATCH',
         headers: {'X-Maximus-Token': token(), 'Content-Type': 'application/json'}, body: JSON.stringify({session_id: id, state})});
@@ -319,6 +320,7 @@
   }
   async function removeWatch(watchId) {
     const ticket = generation, id = sessionId;
+    if (stateLine.dataset.kind === 'error') say('');
     try {
       await fetchJSON(`/api/watches/${encodeURIComponent(watchId)}?session_id=${encodeURIComponent(id)}`, MAX_LIST, undefined, {method: 'DELETE'});
       if (!fresh(ticket) || id !== sessionId) return;

@@ -396,13 +396,14 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 .advanced-row:hover { background: var(--surface-hover); }
 .advanced-row:focus-within:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
 #advanced { border: 0; padding: 0; background: none; color: var(--muted); font: 600 11px var(--mono); letter-spacing: .06em; text-transform: uppercase; transform: none; outline: 0; }
-#advanced::before { content: '▸'; display: inline-block; width: 16px; }
-#advanced[aria-expanded="true"]::before { content: '▾'; }
+#advanced::before { content: '▸'; content: '▸' / ''; display: inline-block; width: 16px; }
+#advanced[aria-expanded="true"]::before { content: '▾'; content: '▾' / ''; }
 #advanced::after { content: ''; position: absolute; inset: 0; }
 #advanced-status { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-left: auto; color: var(--accent); font: 11px var(--mono); }
 #advanced-status:empty { display: none; }
 #advanced-status [data-kind="error"] { color: var(--danger-text); }
-.advanced-row + .replay-panel { margin-top: 8px; }
+/* The open monitor gives back the height the row takes, so all five drawers still fit the default window. */
+.advanced-row + .replay-panel { margin-top: 5px; padding-top: 7px; padding-bottom: 7px; }
 @media(max-width:850px) { .advanced-row { margin-left: 18px; margin-right: 18px; } }
 @media(max-width:650px) { .advanced-row { margin-left: 12px; margin-right: 12px; } }
 
@@ -635,6 +636,7 @@ main:not(.pack-open):has(.pack-panel:not([hidden])) > .replay-panel { flex-shrin
 @media (max-width: 650px) { main:not(.pack-open):has(.pack-panel:not([hidden])) > .replay-panel { min-height: 90px; } }
 /* A review or a result: the start cards make room (replay.js closes Advanced meanwhile), and the panel is the only part that scrolls. */
 .pack-open .suggestions { display: none; }
+.pack-open > .replay-panel { max-height: 40vh; }   /* opened during a review, it leaves the review its share */
 /* The chat waits behind a review; beside a result it stays, because the next message may already go to Chat. */
 .pack-open:has(#pack-card:not([hidden])) > #conversation, .pack-open > #conversation:has(> #welcome:not([hidden])) { display: none; }
 .pack-open > .composer-area:has(> .pack-panel:not([hidden])) { flex: 1 1 auto; justify-content: flex-end; }

@@ -110,22 +110,29 @@
 })();
 
 /* The Advanced row: opens and closes the monitor, and says what a closed monitor would hide. It only reads the panels,
-   so closing never stops a run or clears a field. Nothing is stored: every page load starts closed. */
+   so closing never stops a run or clears a field. Every page load starts closed; only the ids of viewed alerts are kept. */
 (() => {
   'use strict';
   const button = document.getElementById('advanced');
   if (!button) return;
   const $ = id => document.getElementById(id), panel = $('advanced-panel'), status = $('advanced-status'), main = document.querySelector('main');
   const NAMES = {calibration: 'Calibration', watchlist: 'Watchlist', reliability: 'Persona Reliability', stress: 'Stress Test', lead: 'Lead Persona'};
-  const ENDED = {result: 'finished', complete: 'finished', partial: 'finished', cancelled: 'cancelled'};
-  const FAILED = '[data-kind="error"], .is-error, .watch-item[data-state="unavailable"]';
-  const seen = new Set();                                  // briefings that were on screen, by trigger id
+  const ENDED = {result: 'finished', complete: 'finished', partial: 'finished (partial)', cancelled: 'cancelled'};
+  const FAILED = '[data-kind="error"], .is-error, .watch-item[data-state="unavailable"], dl[data-state="corrupt"], dl[data-state="unavailable"]';
+  // The service sends every stored briefing again on each load, so "new" needs the viewed ones (opaque ids, no content).
+  const VIEWED = 'maximus.viewedAlerts';
+  let seen = new Set();
+  try { seen = new Set(JSON.parse(localStorage.getItem(VIEWED)) || []); } catch (_) { /* unreadable: all count as new */ }
   let replaying = false, reopen = false, last = '';
   function refresh() {
     const items = [];
     const briefings = [...document.querySelectorAll('#watch-briefings [data-trigger]')].map(node => node.dataset.trigger);
-    if (!panel.hidden && $('watchlist-drawer').open) briefings.forEach(id => seen.add(id));
-    const fresh = briefings.filter(id => !seen.has(id)).length;
+    let fresh = briefings.filter(id => !seen.has(id)).length;
+    if (fresh && !panel.hidden && $('watchlist-drawer').open) {
+      // shortcut: the newest 500 viewed ids, raise it if one person ever keeps more briefings than that.
+      seen = new Set([...seen, ...briefings.reverse()].slice(-500)); fresh = 0;
+      try { localStorage.setItem(VIEWED, JSON.stringify([...seen])); } catch (_) { /* they count as new next time */ }
+    }
     if (fresh) items.push([`${fresh} new watchlist alert${fresh === 1 ? '' : 's'}`]);
     for (const key of ['stress', 'lead']) {
       const word = $(key + '-cancel').hidden ? ENDED[$(key + '-drawer').dataset.panel] : 'running';
@@ -134,7 +141,9 @@
     if (replaying) items.push(['Live replay']);
     for (const [key, name] of Object.entries(NAMES)) {
       const drawer = $(key + '-drawer');
-      if (['error', 'unavailable', 'failed'].includes(drawer.dataset.panel) || drawer.querySelector(FAILED)) items.push([name + ' error', 'error']);
+      // Stress Test and Lead Persona keep panel="error" after the message was replaced; their message line decides.
+      const broken = ['unavailable', 'failed'].includes(drawer.dataset.panel) || (key === 'reliability' && drawer.dataset.panel === 'error');
+      if (broken || drawer.querySelector(FAILED)) items.push([name + ' error', 'error']);
     }
     const text = JSON.stringify(items);
     if (text === last) return;                             // a live region is only touched when its words change
