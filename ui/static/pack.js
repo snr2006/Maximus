@@ -339,13 +339,13 @@
     if (body.missing.length) box.append(node('h4', 'Missing or unclear'), list(body.missing.map(item => item.message)));
     else {
       box.append(node('h4', 'What the personas vote on'), node('pre', body.text, 'pack-text'),
-        node('p', `${body.bytes} of ${body.limit} bytes. All ${body.pack.personas} personas get all of it, with labels such as D1 and F1 added.`, 'lead-note'),
+        node('p', `${body.bytes} of ${body.limit} bytes. All ${body.pack.personas} personas get all of it, with labels such as D1 and F1 added. A dated row shows only its date when no two rows share one.`, 'lead-note'),
         fold(`Used (${body.used.length})`, list(body.used)));
     }
     const out = body.left_out.map(item => `${item.item}: ${item.reason}`);
     box.append(out.length ? fold(`Left out (${out.length})`, list(out), true) : node('p', 'Nothing was left out.', 'lead-note'));
     if (preview) {
-      const example = node('div'); example.append(node('p', 'This is the full message for the first persona. The others get the same text with their own role, mandate, priority and focus. Nothing is shortened.', 'lead-note'), node('pre', body.example, 'pack-text'));
+      const example = node('div'); example.append(node('p', 'This is the full message for the first persona. The others get the same text with their own role, mandate, priority and focus.', 'lead-note'), node('pre', body.example, 'pack-text'));
       box.append(fold('Full message for one persona', example));
     }
     ready();

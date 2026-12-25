@@ -36,14 +36,15 @@ of statement in every pack. Then I changed how a persona votes. Now it first nam
 
 | Hidden test, 96 votes a pack | Before | Now |
 |---|---|---|
-| Supply chain | 62% | 95% |
+| Supply chain | 63% | 95% |
 | Finance | 72% | 100% |
 | Defense | 59% | 91% |
 | Weakest kind of statement in any pack | 25% | 81% |
 | Reasons that contradict the facts | 25% | 2% |
 
 - **A full run can be worse.** In the run above, on one of the two hardest hidden scenarios, 77% of 256 voted right and 19% of the reasons
-  contradicted the facts. Before the change, four full runs on other scenarios got 0%, 57%, 83% and 7%.
+  contradicted the facts. It is the only full run so far with the new
+  way of voting. Before the change, four full runs on other scenarios got 0%, 57%, 83% and 7%.
 - The scenarios are clear-cut. How the votes do on a close call is not known.
 - The personas are roles played by one model, not 256 independent opinions. Some share the same role and focus, so a run
   holds only 96 different messages (128 in Finance).
@@ -115,7 +116,7 @@ open /Applications/Maximus.app
 
 ## Tests
 
-1,130 automated tests pass on my Mac (December 25, 2026). They use stand-ins for the model and for Mac actions, so they never take
+1,131 automated tests pass on my Mac (December 25, 2026). They use stand-ins for the model and for Mac actions, so they never take
 over the desktop. The browser tests also need Playwright and Chrome: set
 `NODE_PATH` to the folder that contains Playwright, and `MAXIMUS_TEST_CHROME` if Google Chrome is not in `/Applications`. Without
 them those tests fail. Start Maximus once before the first test run: a few tests need its chat database to exist.

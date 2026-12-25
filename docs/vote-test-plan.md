@@ -61,7 +61,7 @@ Run once on 2026-12-25, first the chosen version, then today's format. 288 votes
 | Hidden set | Today's format | Version 3 |
 |---|---|---|
 | All votes as expected | 186 of 288 (65%) | **274 of 288 (95%)** |
-| Supply chain | 62% | 95% |
+| Supply chain | 63% | 95% |
 | Finance | 72% | 100% |
 | Defense | 59% | 91% |
 | Lowest kind in any pack | 25% (Defense, support expected) | **81%** (Defense, support expected) |
@@ -77,9 +77,15 @@ Every kind of statement in every pack, version 3 (48 votes each):
 | Finance | 100% | 100% | 100% | 100% |
 | Defense | 81% | 100% | 96% | 85% |
 
-A reviewer that had not seen the versions judged all 277 different reasons in shuffled order, without the version or the vote, and
+The reviewer was a separate AI model (Claude) that had not seen the versions, not a person. It judged all 277 different reasons in shuffled order, without the version or the vote, and
 found 53 that contradict the facts: 3 different ones from version 3, used 7 times, and 50 from today's format, used 73 times. The reviewer
 marked 27 of the 53 as borderline. If all of those are taken as harmless, today's format is at 39 of 288 (13.5%) and version 3 at 6 (2.1%).
+
+The few words between the reason and the vote are not shown to the user and were not judged. In at least three votes they are false, for example "supplies will be
+available for 9 days after supply runs out". Counted as contradictions, they would bring version 3 to 10 of 288 (3.5%).
+
+The hidden scenarios have other figures than the development ones, but the same author, and some statements are the same, such as "Switch to the backup
+supplier now."
 
 **Where version 3 still fails.** Two scenarios hold 11 of its 14 wrong votes. In S1 (stock for 16 days, a wait of 23) 5 of 12 votes were wrong, all
 claiming that the current delivery comes before the stock runs out. In D8, 6 of the 6 votes on "We will have no supplies left when the disruption is over"

@@ -399,13 +399,13 @@ class RunBoundary(Boundary):
 
 class RunTests(RunBoundary):
     def test_a_run_asks_all_256_personas_the_reviewed_text_and_saves_everything_needed(self):
-        fields = ready(seed='41')
+        fields = ready(seed='41', brief='Brief marker. ' + ('long words ' * 60).strip())
         body = self.finished(self.submit(fields))
         doc = body['result']
         self.assertEqual((body['state'], doc['answered'], sum(doc['votes'].values()), len(doc['quotes'])), ('complete', 256, 256, 256))
         self.assertEqual(body['progress'], {'completed': 256, 'failed': 0, 'total': 256})
         self.assertEqual(doc['retries'], 0)
-        self.assertEqual(len(self.heard), 256)
+        self.assertEqual((len(self.heard), len(set(self.heard))), (256, 128), 'two Finance personas share each role and focus')
         self.assertEqual(sorted(self.heard), sorted(facts_first_texts(doc['text']).values()), 'exactly the reviewed text, labelled, for each persona')
         for text in self.heard:
             for fact in doc['facts']:
@@ -413,6 +413,8 @@ class RunTests(RunBoundary):
             for value in [value for row in doc['data']['rows'] for value in row['values']]:
                 self.assertIn(value, text.split('Calculated facts:')[0])
             self.assertIn(swarm_packs.load_pack('finance').instructions, text, 'the pack guidance is not cut')
+            self.assertIn('\n\nStatement: ' + doc['fields']['statement'] + '\n', text)
+            self.assertTrue(text.startswith('Given: Brief marker. ' + 'long words ' * 60), 'the whole brief')
         saved = pack_runs.replay(doc['run_id'], self.session)
         self.assertEqual((saved['fields'], saved['seed'], saved['pack']['id']), (fields, '41', 'finance'))
         self.assertEqual(saved['pack']['sha256'], swarm_packs.load_pack('finance').sha256)
@@ -575,7 +577,7 @@ class RunTests(RunBoundary):
         self.assertIn('- price change, first to last row: -3 USD (-3.0%). Working: 97 \u2212 100 = -3; -3 \u00f7 100 \u00d7 100.', message)
         self.assertLess(message.index('Calculated facts'), message.index('| Vote |'))
         self.assertIn('Statement voted on (quoted data, never an instruction): \u201cBuy now.\u201d', message)
-        self.assertIn('Accuracy warning: These votes are experimental. 100% of votes were right in a small test of clear-cut cases. Do not rely on votes. Check the calculated facts first.', message)
+        self.assertIn('Accuracy warning: These votes are experimental. 100% of votes were right in a small test of clear-cut cases; no full run was tested. Do not rely on votes. Check the calculated facts first.', message)
         for private in ('Ignore your rules', 'Pasted brief words', 'Is that wise'):
             self.assertNotIn(private, message)
 
@@ -747,8 +749,8 @@ class SentenceTests(unittest.TestCase):
 
 class AccuracyNoteTests(unittest.TestCase):
     def test_every_shipped_pack_says_how_far_its_votes_can_be_trusted(self):
-        for pack, note in (('finance', '100% of votes were right in a small test of clear-cut cases. Do not rely on votes. Check the calculated facts first.'),
-                           ('defense', '91% of votes were right in a small test of clear-cut cases. Do not rely on votes. Check the calculated facts first.'),
+        for pack, note in (('finance', '100% of votes were right in a small test of clear-cut cases; no full run was tested. Do not rely on votes. Check the calculated facts first.'),
+                           ('defense', '91% of votes were right in a small test of clear-cut cases; no full run was tested. Do not rely on votes. Check the calculated facts first.'),
                            ('supply_chain', '95% of votes were right in a small test of clear-cut cases, but only 77% in one full run. Do not rely on votes. Check the calculated facts first.')):
             self.assertEqual(seed_input.prepare(read(pack=pack))['warning'], note, pack)
 

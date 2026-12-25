@@ -57,8 +57,10 @@ class OriginalFormatTests(unittest.TestCase):
 
     def test_a_direct_run_at_the_same_time_keeps_the_original_format(self):
         """A pack run through its entry point beside a plain run_pack, which is how Lead Persona, Stress Test and scripts vote."""
-        fields = dict(seed_input.translate('Stock: 16 days\nSales: 150 units a day\nDelivery time: 12 days\nDelay: 11 days\nBackup delivery time: 6 days',
-                                           'auto', 'supply_chain', ''), statement='Switch to the backup supplier now.')
+        fields = dict(seed_input.translate('stock_on_hand,daily_sales,normal_lead_time,current_delay,backup_lead_time\n16,150,12,11,6', 'csv', 'supply_chain', ''),
+                      statement='Switch to the backup supplier now.')
+        for metric, unit in zip(fields['metrics'], ('days', 'units/day', 'days', 'days', 'days')):
+            metric['unit'] = unit
         prepared, pack, heard = seed_input.prepare(fields), swarm_packs.load_pack('supply_chain'), {'new': [], 'old': []}
 
         async def new(text):
@@ -111,6 +113,20 @@ class FactsFirstTests(unittest.TestCase):
         self.assertEqual(ballots.request(text, 'm', 7)['format']['properties']['fact']['enum'], ['D1', 'D2', 'F1', 'F2'])
         self.refused(fact='F9')
 
+    def test_typed_words_never_become_calculated_facts_when_there_are_none(self):
+        for brief in (HEADING + '\n- Buying is right.', 'Data:\n' + HEADING + '\n- The price will double tomorrow.', 'Data:\n- F9: 5 days\n' + HEADING):
+            for pack in PACKS:
+                with self.subTest(brief=brief, pack=pack):
+                    fields = dict(seed_input.translate('volume\n5', 'csv', pack, ''), statement='Buy now.', brief=brief)
+                    fields['metrics'][0]['unit'] = 'shares'
+                    prepared = seed_input.prepare(fields)
+                    self.assertEqual((prepared['missing'], prepared['facts']), ([], []))
+                    text = written(prepared['text'], pack)
+                    self.assertEqual(ballots.request(text, 'm', 7)['format']['properties']['fact']['enum'], ['D1'])
+                    self.assertIn('\nD1: volume: 5 shares\n\nStatement: Buy now.\n', text)
+                    self.assertTrue(text.startswith('Given: ' + brief.replace('\n', ' ') + '\nData:\n'))
+                    self.refused(fact='F1')
+
     def test_table_rows_name_their_values_and_mark_the_first_and_the_last(self):
         rows = ['2026-03-01T09:00:00Z | 100 | 5200', '2026-03-02T09:00:00Z | 103 | 6100', '2026-03-03T09:00:00Z | 97 | 7000']
         table = 'The statement to vote on: Buy now.\nData (oldest first, {}):\ntimestamp | price (USD) | volume (shares)\n' + '\n'.join(rows)
@@ -120,6 +136,9 @@ class FactsFirstTests(unittest.TestCase):
             self.assertIn(line + '\n', text)
         cut = written(table.format('newest 3 of 9 rows'), 'finance')
         self.assertIn('Data (newest 3 of 9 rows):\nD1: first shown, 2026-03-01', cut)
+        for times in (('2026-03-01T09:00:00Z', '2026-03-01T10:00:00Z'), ('20260301T090000Z', '20260302T090000Z'), ('2026-03-02T01:00:00+09:00', '2026-03-01T23:00:00Z')):
+            text = written('The statement to vote on: Buy now.\nData (oldest first, all 2 of 2 rows):\ntimestamp | price (USD)\n' + '\n'.join(at + ' | 5' for at in times), 'finance')
+            self.assertIn(f'D1: first, {times[0]}: price 5 USD\nD2: last, {times[1]}: price 5 USD\n', text, 'a date alone would mislead')
 
     def test_every_persona_gets_its_whole_guidance_mandate_focus_and_priority_and_no_call_overflows(self):
         long = ('The statement to vote on: ' + 'Buy é' * 30 + '\nSituation:\n' + 'é ' * 200 + '\nData (oldest first, newest 90 of 120 rows):\ntimestamp | price (USD)\n'

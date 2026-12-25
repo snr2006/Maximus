@@ -61,8 +61,8 @@ WHOSE = '?'
 KINDS = (*READERS, 'text')
 MODEL_ROOM = 3000            # bytes of pasted text the local model reads; the rest is listed as not read
 # Measured with the facts-first ballot (docs/persona-vote-findings.md): a hidden set of clear-cut scenarios, 96 votes a pack, and one run of all 256.
-WARNINGS = {'finance': '100% of votes were right in a small test of clear-cut cases. Do not rely on votes. Check the calculated facts first.',
-            'defense': '91% of votes were right in a small test of clear-cut cases. Do not rely on votes. Check the calculated facts first.',
+WARNINGS = {'finance': '100% of votes were right in a small test of clear-cut cases; no full run was tested. Do not rely on votes. Check the calculated facts first.',
+            'defense': '91% of votes were right in a small test of clear-cut cases; no full run was tested. Do not rely on votes. Check the calculated facts first.',
             'supply_chain': '95% of votes were right in a small test of clear-cut cases, but only 77% in one full run. Do not rely on votes. Check the calculated facts first.'}
 
 

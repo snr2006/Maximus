@@ -118,8 +118,8 @@ def _rows(head, lines, trimmed):
     names = [re.sub(r'^(.*?) \((.*)\)$', r'\1 {} \2', name) for name in head.split(' | ')[1:]]
     table = [line.split(' | ') for line in lines]
     days = [cells[0][:10] for cells in table]
-    if len(set(days)) < len(days):                          # several rows on one day: keep the time
-        days = [cells[0] for cells in table]
+    if not all(re.fullmatch(r'\d{4}-\d\d-\d\d', day) for day in days) or any(a >= b for a, b in zip(days, days[1:])):
+        days = [cells[0] for cells in table]                # several rows on one day, time zones or another notation: keep it all
     where = [('last, ' if at == len(table) - 1 else ('first shown, ' if trimmed else 'first, ') if at == 0 else '') for at in range(len(table))]
     full = [f'{place}{day}: ' + ', '.join(name.replace('{}', cell, 1) for name, cell in zip(names, cells[1:])) for place, day, cells in zip(where, days, table)]
     return full, [place + line for place, line in zip(where, lines)]
@@ -127,8 +127,9 @@ def _rows(head, lines, trimmed):
 
 def _facts_task(prompt, agent, guidance, known):
     lines = prompt.split('\n')
-    end = max((at for at, line in enumerate(lines) if line == HEADING), default=len(lines))
-    start = max(at for at, line in enumerate(lines[:end]) if _DATA.fullmatch(line))          # a brief may hold such a line too; the last one is ours
+    # A brief may hold lines like ours. The last data line is ours, and only a facts heading after it is: typed words never become facts.
+    start = max(at for at, line in enumerate(lines) if _DATA.fullmatch(line))
+    end = next((at for at in range(start, len(lines)) if lines[at] == HEADING), len(lines))
     header = _DATA.fullmatch(lines[start])
     statement = lines[0].split(': ', 1)[1]
     note = ' '.join(line for line in lines[1:start] if line != 'Situation:')

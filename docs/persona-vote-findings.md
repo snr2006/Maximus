@@ -138,10 +138,11 @@ neutral, and the first and last rows of a table are marked. Code checks that the
 | | Old ballot | New ballot |
 |---|---|---|
 | Votes as expected | 65% | **95%** |
-| Supply chain / Finance / Defense | 62% / 72% / 59% | **95% / 100% / 91%** |
+| Supply chain / Finance / Defense | 63% / 72% / 59% | **95% / 100% / 91%** |
 | Lowest kind of statement in any pack | 25% | **81%** |
 | Reasons that contradict the facts | 25% | **2%** |
 
+The reasons were judged by a separate AI model that did not know the version or the vote, not by a person.
 The pass mark was 80% for every kind of statement in every pack and at most 10% contradicting reasons, so it passed. The margin is thin in
 one place: 81% for Defense statements that should be supported.
 
@@ -149,6 +150,8 @@ one place: 81% for Defense statements that should be supported.
 supplier 11 days late, backup supplier 6 days and 12% dearer. The statement was "Switch to the backup supplier now." and the expected answer is
 **support**. It is the first scenario in the file, and it was already known to be one of the two that the new ballot found hardest.
 
+- **Not exactly the hidden text.** The figures were typed as sentences, and the page read "150 units a day" as "150 units". So the personas got "daily_sales: 150
+  units" and three calculated facts instead of four: "1050 units of demand cannot be met" was missing. The decisive facts were there.
 - **Votes: 196 support, 60 oppose, 0 uncertain** (77% right). All 256 answered, no retries, 41 min 41 s. The old ballot had 3 of 6 right here.
 - **Reasons:** 49 of 256 (19%) contradict the facts, all from personas who opposed: "Current supplier will deliver before stock runs out", although the
   facts say it arrives 7 days too late. The other 11 who opposed name the 12% extra cost, which is true but ignores the shortage. All 196 who supported
@@ -167,7 +170,8 @@ with a fingerprint taken before the change. Saved results replay unchanged.
 name. Code could check the direction of the reason (before or after, enough or short) against the named fact. That needs a new hidden set.
 
 **What this does not show.** The scenarios are made up and clear-cut: one fact decides each one. Whether the votes are any good on a close call, where
-people would disagree, was not measured and has no "right" answer to measure against. Six personas voted on each statement, not 256.
+people would disagree, was not measured and has no "right" answer to measure against. Six personas voted on each statement, not 256. Only Supply
+chain had a full run with the new ballot; Finance and Defense had none.
 
 ## Remaining limits
 
@@ -176,8 +180,8 @@ people would disagree, was not measured and has no "right" answer to measure aga
 - Wording changes votes. The fix covers six supply figures with fixed names and units; a typed Brief or statement can
   still tip the result.
 - The random seed does not change votes at temperature 0.
-- Confidence is not evidence of certainty. With the new ballot it was 100% in 287 of 288 hidden votes, the wrong ones included.
-- The tests are small: 8 personas, made-up scenarios, one model, one person judging the reasons.
+- Confidence is not evidence of certainty. With the new ballot it was 100% in 287 of 288 hidden votes, among them 13 of the 14 wrong ones.
+- The tests are small: 8 personas, made-up scenarios, one model, the reasons judged by one reviewer per test, the last time an AI model.
 - The sentences are read by the same model that was used to choose them. A different model may need different wording.
 - "Daily sales are 200 units." does not say "per day". It is kept because it is the wording that was tested.
 - Limits and estimates ("less than 21 days", "about 5"), split numbers ("1 234") and a backup that is cheaper, or whose
