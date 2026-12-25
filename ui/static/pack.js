@@ -252,7 +252,7 @@
     const more = button('Details', () => { details.hidden = !details.hidden; more.setAttribute('aria-expanded', String(!details.hidden)); if (!details.hidden) details.scrollIntoView({block: 'nearest'}); });
     more.id = 'pack-more'; more.setAttribute('aria-expanded', String(!details.hidden)); more.setAttribute('aria-controls', 'pack-details');
     actions.append(run, more, button('Start again', closeCard));
-    top.append(node('p', 'Something wrong? Just type the correction.', 'pack-fact'), actions, node('p', 'Takes about 30 minutes. Stay in this chat until it finishes.', 'pack-hint')); ready();
+    top.append(node('p', 'Something wrong? Just type the correction.', 'pack-fact'), actions, node('p', 'Takes about 40 minutes. Stay in this chat until it finishes.', 'pack-hint')); ready();
   }
 
   // ---- Details: every field, the working and the exact text, closed until it is asked for
@@ -338,15 +338,14 @@
     if (body.facts.length || body.removed.length || body.skipped.length) box.append(factList(body));
     if (body.missing.length) box.append(node('h4', 'Missing or unclear'), list(body.missing.map(item => item.message)));
     else {
-      box.append(node('h4', 'Exactly what the personas receive'), node('pre', body.text, 'pack-text'),
-        node('p', `${body.bytes} of ${body.limit} bytes. All ${body.pack.personas} personas get this text, unshortened.`, 'lead-note'),
+      box.append(node('h4', 'What the personas vote on'), node('pre', body.text, 'pack-text'),
+        node('p', `${body.bytes} of ${body.limit} bytes. All ${body.pack.personas} personas get all of it, with labels such as D1 and F1 added. A dated row shows only its date when no two rows share one.`, 'lead-note'),
         fold(`Used (${body.used.length})`, list(body.used)));
     }
     const out = body.left_out.map(item => `${item.item}: ${item.reason}`);
     box.append(out.length ? fold(`Left out (${out.length})`, list(out), true) : node('p', 'Nothing was left out.', 'lead-note'));
     if (preview) {
-      const example = node('div'); example.append(node('p', 'This is the full message for the first persona. The others get the same text with their own role, mandate and focus. '
-        + 'The engine shortens the pack’s built-in guidance, shown by […]; it does not shorten your text.', 'lead-note'), node('pre', body.example, 'pack-text'));
+      const example = node('div'); example.append(node('p', 'This is the full message for the first persona. The others get the same text with their own role, mandate, priority and focus.', 'lead-note'), node('pre', body.example, 'pack-text'));
       box.append(fold('Full message for one persona', example));
     }
     ready();
@@ -454,7 +453,7 @@
     }
     resultBox.append(fold('What the personas said (shown here only, never sent to Chat)', quotes));
     const technical = node('div', null, 'lead-section');
-    technical.append(facts, node('h4', 'Exactly what the personas received'), node('pre', doc.text, 'pack-text'));
+    technical.append(facts, node('h4', 'What the personas voted on'), node('pre', doc.text, 'pack-text'));
     if (doc.left_out.length) technical.append(node('h4', `Left out (${doc.left_out.length})`), list(doc.left_out.map(item => `${item.item}: ${item.reason}`)));
     technical.append(node('p', (doc.run_id ? 'Replay always shows this saved result. Deleted with this chat, including automatic cleanup after 30 idle days. ' : '')
       + 'Run again asks all the personas again with the same data. Even with the same random seed, the local model can give a slightly different result.', 'lead-note'));

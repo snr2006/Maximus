@@ -230,7 +230,7 @@ class UnclearTests(Typed):
 class QuestionTests(Typed):
     def test_a_question_is_answered_and_changes_nothing(self):
         for text, wanted in (('why 24 days?', 'normal lead time 14 + delay 10 = 24'), ('what is the delay?', 'Delay is 10 days in your data.'), ('Is the delay 12?', 'Delay is 10 days.'),
-                             ('how long will this take?', 'about 30 minutes'), ('can I trust this?', 'Do not rely on votes'), ('What was left out?', 'Nothing was left out'),
+                             ('how long will this take?', 'about 40 minutes'), ('can I trust this?', 'Do not rely on votes'), ('What was left out?', 'Nothing was left out'),
                              ('why 24 days? it should be 12 days late', 'I only answered the question'), ('The current wait is 26 days, not 24', 'correct the figure it comes from'),
                              ('tell me why delivery takes 24 days', 'normal lead time 14 + delay 10 = 24'), ('hey maximus, why is delivery 24 days', '14 + delay 10'), ('quick question, is the delay 12 days', 'Delay is 10 days'),
                              ('the delay is 12 days, is that right', 'Delay is 10 days'), ('explain the 12 days delay', 'Delay is 10 days'), ('has the delay changed to 12', 'Delay is 10 days'), ('was the delay 12 days', 'Delay is 10 days'), ('Delivery arrives with 36 days of stock left', 'It is calculated'),

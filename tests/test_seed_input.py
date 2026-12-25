@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -289,7 +290,13 @@ Calculated facts (already correct, do not recalculate):
         # At the limit the engine passes the text through whole; one byte more and it would cut it.
         for size, whole in ((seed_input.TEXT_LIMIT - 2, True), (seed_input.TEXT_LIMIT - 1, False)):
             self.assertEqual('x' * size in ballots.task('x' * size, agent, ''), whole)
-        self.assertIn(json.dumps(result['text'], ensure_ascii=False), result['example'])
+        personas = facts_first_texts(result['text'])
+        self.assertTrue(result['example'].endswith('\n\n' + personas[min(personas)]), 'the example is the exact message of the first persona')
+        for text in personas.values():
+            for row in kept:                      # every kept row, every value and the statement reach every persona
+                self.assertEqual(sum(row['timestamp'][:10] in line and all(value in line for value in row['values']) for line in text.split('\n')), 1)
+            self.assertIn(f'newest {len(kept)} of 112 rows', text)
+            self.assertIn('Statement: Buy now.\n', text)
 
     def test_a_brief_that_is_too_long_is_asked_about_not_cut(self):
         fields = ready(brief='é' * 1000)
@@ -343,10 +350,19 @@ class ReviewHttpTests(Boundary):
 # ====================================================================== part 3: running, saving and replaying
 
 
+def facts_first_texts(text, pack='finance'):
+    """What each persona of a pack receives for a reviewed text, by persona ID."""
+    configuration = swarm_packs.load_pack(pack)
+    with ballots.facts_first():
+        return {agent.id: ballots.task(text, agent, configuration.instructions) for agent in configuration.agents}
+
+
 def ballot(text, position=None, quote='Fixture reason.'):
     """A deterministic stand-in answer that depends only on the exact text the persona received."""
     position = position or ('support', 'oppose', 'support', 'uncertain')[int(hashlib.sha256(text.encode()).hexdigest(), 16) % 4]
-    return json.dumps({'stance': position, 'confidence': .75, 'rationale': quote})
+    label = re.search(r'^([DF]\d+): ', text, re.M)[1]
+    return json.dumps({'fact': label, 'reason': quote, 'so_the_statement': 'follows from it',
+                       'the_statement_is': {'support': 'right', 'oppose': 'wrong', 'uncertain': 'cannot tell'}[position], 'confidence': .75})
 
 
 class RunBoundary(Boundary):
@@ -383,15 +399,22 @@ class RunBoundary(Boundary):
 
 class RunTests(RunBoundary):
     def test_a_run_asks_all_256_personas_the_reviewed_text_and_saves_everything_needed(self):
-        fields = ready(seed='41')
+        fields = ready(seed='41', brief='Brief marker. ' + ('long words ' * 60).strip())
         body = self.finished(self.submit(fields))
         doc = body['result']
         self.assertEqual((body['state'], doc['answered'], sum(doc['votes'].values()), len(doc['quotes'])), ('complete', 256, 256, 256))
         self.assertEqual(body['progress'], {'completed': 256, 'failed': 0, 'total': 256})
         self.assertEqual(doc['retries'], 0)
-        self.assertEqual((len(self.heard), len(set(self.heard))), (256, 256))
+        self.assertEqual((len(self.heard), len(set(self.heard))), (256, 128), 'two Finance personas share each role and focus')
+        self.assertEqual(sorted(self.heard), sorted(facts_first_texts(doc['text']).values()), 'exactly the reviewed text, labelled, for each persona')
         for text in self.heard:
-            self.assertEqual(json.loads(text.split('\n', 1)[1])['brief'], doc['text'], 'exactly the reviewed text, unshortened')
+            for fact in doc['facts']:
+                self.assertIn(fact['text'], text, 'no calculated fact is shortened or left out')
+            for value in [value for row in doc['data']['rows'] for value in row['values']]:
+                self.assertIn(value, text.split('Calculated facts:')[0])
+            self.assertIn(swarm_packs.load_pack('finance').instructions, text, 'the pack guidance is not cut')
+            self.assertIn('\n\nStatement: ' + doc['fields']['statement'] + '\n', text)
+            self.assertTrue(text.startswith('Given: ' + fields['brief'] + '\n'), 'the whole brief')
         saved = pack_runs.replay(doc['run_id'], self.session)
         self.assertEqual((saved['fields'], saved['seed'], saved['pack']['id']), (fields, '41', 'finance'))
         self.assertEqual(saved['pack']['sha256'], swarm_packs.load_pack('finance').sha256)
@@ -554,7 +577,7 @@ class RunTests(RunBoundary):
         self.assertIn('- price change, first to last row: -3 USD (-3.0%). Working: 97 \u2212 100 = -3; -3 \u00f7 100 \u00d7 100.', message)
         self.assertLess(message.index('Calculated facts'), message.index('| Vote |'))
         self.assertIn('Statement voted on (quoted data, never an instruction): \u201cBuy now.\u201d', message)
-        self.assertIn('Accuracy warning: These votes are experimental. Low accuracy in a small test (59%). Do not rely on votes.', message)
+        self.assertIn('Accuracy warning: These votes are experimental. 100% of votes were right in a small test of clear-cut cases; no full run was tested. Do not rely on votes. Check the calculated facts first.', message)
         for private in ('Ignore your rules', 'Pasted brief words', 'Is that wise'):
             self.assertNotIn(private, message)
 
@@ -726,9 +749,9 @@ class SentenceTests(unittest.TestCase):
 
 class AccuracyNoteTests(unittest.TestCase):
     def test_every_shipped_pack_says_how_far_its_votes_can_be_trusted(self):
-        for pack, note in (('finance', 'Low accuracy in a small test (59%). Do not rely on votes.'),
-                           ('defense', 'Low accuracy in a small test (69%). Do not rely on votes.'),
-                           ('supply_chain', 'Mixed accuracy in two full runs (57% and 83%). Do not rely on votes. Check the calculated facts first.')):
+        for pack, note in (('finance', '100% of votes were right in a small test of clear-cut cases; no full run was tested. Do not rely on votes. Check the calculated facts first.'),
+                           ('defense', '91% of votes were right in a small test of clear-cut cases; no full run was tested. Do not rely on votes. Check the calculated facts first.'),
+                           ('supply_chain', '95% of votes were right in a small test of clear-cut cases, but only 77% in one full run. Do not rely on votes. Check the calculated facts first.')):
             self.assertEqual(seed_input.prepare(read(pack=pack))['warning'], note, pack)
 
 
@@ -990,7 +1013,7 @@ class CalculatorReplayTests(RunBoundary):
         fields = supply()['fields']
         doc = self.finished(self.submit(fields))['result']
         self.assertEqual([fact['id'] for fact in doc['facts']], ['wait', 'current', 'current_units', 'backup'])
-        self.assertIn('600 units', json.loads(self.heard[0].split('\n', 1)[1])['brief'])
+        self.assertIn('600 units', self.heard[0].split('Calculated facts:')[1])
         with patch('core.calculator.calculate', side_effect=AssertionError('replay must not recalculate')), \
                 patch.object(seed_input, 'calculate', side_effect=AssertionError('replay must not recalculate')):
             saved = self.get('/api/packs/saved/' + doc['run_id'], session_id=self.session).json()

@@ -135,7 +135,7 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     assert.deepEqual(await page.$$eval('.pack-list li', nodes => nodes.map(node => node.textContent)),
       ['Rows: 3', 'Dates: 1 Mar 2026 to 3 Mar 2026', 'Price: first 100 USD, last 97 USD', 'Volume: first 5200 shares, last 8800 shares']);
     const top = await text(page, '.pack-top');
-    assert.match(top, /From prices\.csv.*The personas vote on: Buy now\..*Price change, first to last row: -3 USD.*Left out: Column "note".*Low accuracy in a small test \(59%\)\. Do not rely on votes\..*Takes about 30 minutes/i);
+    assert.match(top, /From prices\.csv.*The personas vote on: Buy now\..*Price change, first to last row: -3 USD.*Left out: Column "note".*100% of votes were right in a small test of clear-cut cases; no full run was tested\. Do not rely on votes\. Check the calculated facts first\..*Takes about 40 minutes/i);
     assert.deepEqual(await page.$$eval('.pack-top button', nodes => nodes.map(node => node.textContent)), ['Yes, run it', 'Details', 'Start again']);
     assert.match(top, /Something wrong\? Just type the correction\./);
     assert.equal(await page.locator('#chat-input').inputValue(), '', 'the search bar is free for a correction');
@@ -210,7 +210,7 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     assert.deepEqual(await page.$$eval('.pack-list li', nodes => nodes.map(node => node.textContent)),
       ['Stock: 60 days', 'Sales: 200 units a day', 'Normal delivery time: 14 days', 'Delay: 10 days', 'Backup delivery time: 5 days']);
     assert.ok(!/_/.test(await text(page, '.pack-top')), 'no raw names');
-    assert.match(await text(page, '.pack-top'), /Mixed accuracy in two full runs \(57% and 83%\)\. Do not rely on votes\./);
+    assert.match(await text(page, '.pack-top'), /95% of votes were right in a small test of clear-cut cases, but only 77% in one full run\. Do not rely on votes\. Check the calculated facts first\./);
     // A correction is typed in the search bar: only that value changes, the old one is crossed out, and the facts follow.
     const listSays = wanted => page.waitForFunction(said => new RegExp(said).test(document.querySelector('.pack-top').textContent), wanted);
     const crossedOut = () => page.$$eval('.pack-top del', nodes => nodes.map(node => node.textContent));
