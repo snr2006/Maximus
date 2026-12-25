@@ -145,10 +145,25 @@ neutral, and the first and last rows of a table are marked. Code checks that the
 The pass mark was 80% for every kind of statement in every pack and at most 10% contradicting reasons, so it passed. The margin is thin in
 one place: 81% for Defense statements that should be supported.
 
-@@RUN@@
+**One real run of all 256 personas**, through the page, on hidden scenario S1: stock for 16 days, 150 units a day, normal delivery 12 days,
+supplier 11 days late, backup supplier 6 days and 12% dearer. The statement was "Switch to the backup supplier now." and the expected answer is
+**support**. It is the first scenario in the file, and it was already known to be one of the two that the new ballot found hardest.
+
+- **Votes: 196 support, 60 oppose, 0 uncertain** (77% right). All 256 answered, no retries, 41 min 41 s. The old ballot had 3 of 6 right here.
+- **Reasons:** 49 of 256 (19%) contradict the facts, all from personas who opposed: "Current supplier will deliver before stock runs out", although the
+  facts say it arrives 7 days too late. The other 11 who opposed name the 12% extra cost, which is true but ignores the shortage. All 196 who supported
+  give a correct reason. These reasons were read by the developer, not blind.
+- **By role:** support came from all 86 logistics personas, 82 of 85 climate risk personas and only 28 of 85 procurement personas.
+- **Variety:** 9 different reasons among 256. Confidence was 100% in every vote.
+
+So on a hard scenario a full run is clearly worse than the 95% of the hidden set, and has more contradicting reasons than the 10% mark. The mark was set
+for the whole hidden set, not for one run, and nothing was tuned after seeing this.
 
 **Only pack runs use it.** Lead Persona, Stress Test and everything else keep the old ballot, and a test compares the old requests of all 768 personas
 with a fingerprint taken before the change. Saved results replay unchanged.
+
+**Next step I would try:** the procurement priority, "no extra cost without a real need", seems to pull those personas into misreading the fact they
+name. Code could check the direction of the reason (before or after, enough or short) against the named fact. That needs a new hidden set.
 
 **What this does not show.** The scenarios are made up and clear-cut: one fact decides each one. Whether the votes are any good on a close call, where
 people would disagree, was not measured and has no "right" answer to measure against. Six personas voted on each statement, not 256.
