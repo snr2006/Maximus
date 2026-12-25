@@ -25,7 +25,7 @@ KEPT = (('We sell 1400 units a week.', '1400', 'units a week'), ('We sell 1400 u
 UNCLEAR = ('We sell 150 units every 2 days.', 'We sell 150 units every other day.', 'We sell 150 units every second day.', 'We sell 150 units per working day.', 'We sell 150 units a working day.',
            'We sell 150 units in 3 days.', 'We sell 150 units five days a week.', 'We sell 150 units a day per shop.', 'We sell 150 units per shop per day.', 'We sell 150 units a day each.', 'We sell 150 units per day/shift.', 'We sold 150 units a day ago.', 'We sell 150 units bi-weekly.', 'We sell 150 units three times daily.',
            'We sell 150 units a day less than last year.', 'We sell 150 fewer units a day.', 'Our sales dropped by 150 units a day.', 'We sell 150 units a day, 5 days a week.', 'We sold 150 units in a day.',
-           'We sell 150 units a day and nothing on Sunday.', 
+           'We sell 150 units a day and nothing on Sunday.',
            'We sell 150 units on weekdays.', 'We sell 150 units every day except Sunday.', 'We sold 150 units last month.', 'We sold 150 units yesterday.', 'Every other day we sell 150 units.',
            'We sell 150 units a day or 150 units a week.', 'Last week we sold 150 units.')
 
@@ -73,6 +73,16 @@ class SentenceTests(unittest.TestCase):
             for unit in ('units', 'units/day', 'units a day'):
                 with self.subTest(text=text, unit=unit):
                     fields = sales(text, unit)
+                    self.assertEqual(values(fields)['daily_sales'], ('', 'units/day'))
+                    question = seed_input.prepare(fields)['asking']
+                    self.assertEqual(question['question'], 'What is the number for sales (units a day)?')
+                    self.assertIn(text[:40], question['hint'])
+
+    def test_a_number_the_model_worked_out_is_asked_for_as_one_day(self):
+        for text in ('We have 16 days of stock and sell 1400 units a week.', 'We sell 6000 units per month.', 'We sell 150 units every 2 days.'):
+            for answer in (('400', 'units/day'), ('2000', 'units a day'), ('75', 'units'), ('75', '')):
+                with self.subTest(text=text, answer=answer):          # qwen2.5:14b really answers 400, 2000 and 75 for these
+                    fields = sales(text, answer[1], answer[0])
                     self.assertEqual(values(fields)['daily_sales'], ('', 'units/day'))
                     question = seed_input.prepare(fields)['asking']
                     self.assertEqual(question['question'], 'What is the number for sales (units a day)?')

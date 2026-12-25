@@ -354,7 +354,10 @@ def extract(text, pack_id):
             unit = _timed(item['unit'], unit, sentence, said, name == 'daily_sales')
             if unit is None:
                 dropped.append({'item': f'"{sentence[:120]}"', 'reason': 'it does not clearly say how much is sold a day: enter the number for one day yourself'})
-                value, unit = '', 'units/day'
+                value = ''
+        if name == 'daily_sales' and not value:            # asked for as one day's sales: the model turns "1400 a week" into a number of its own
+            noun = _unit(re.split(r'\s*/|\s', item['unit'].strip())[0], sentence)
+            unit = _spelling(f'{noun}/day') if noun and _spelling(noun) not in ('days', 'weeks', 'percent') else 'units/day'
         if value and name.casefold() in NAMES['delay'] and (NOT_LATE.search(sentence) or not LATE.search(sentence)):
             dropped.append({'item': f'"{sentence[:120]}"', 'reason': LATE_REASON})
             value = ''
