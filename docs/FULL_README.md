@@ -108,7 +108,7 @@ an uncertain assessment. Forecast accuracy and credibility updates require an
 observed outcome. Each assessment includes a verified replay ID, dissent and
 provenance. A temporary ID identifies an in-memory trace.
 
-Select **Background prediction**, include “in the background” in a forecast, or
+With the dropdown on Chat, select **Full prediction (slow)**, include “in the background” in a forecast, or
 POST to `/api/swarm/jobs` with the same session/input fields. At most two background
 workers run, with eight active/queued jobs total and 32 retained results. A finished
 result expires five minutes after its terminal update. A background run gets up to

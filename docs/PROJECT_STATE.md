@@ -7,6 +7,19 @@
 
 ## Current Status
 
+### Daily figures and the "Full prediction (slow)" box (December 26, 2026)
+
+- **Daily figures:** the model often answers only "units" for "150 units a day", so the period was lost and the "demand
+  cannot be met" fact with it. `period()` in `core/translator.py` now reads the period from the text itself. "a day", "per day",
+  "/day", "each day", "every day" and "daily" are per day in sentences, lists, tables and typed corrections.
+- **Never guessed:** a week, month or year is kept as written; "every other day", "per working day", "in 3 days", "per shop per day", "last month"
+  or "except Sunday" leave the number open and ask for one day's sales. "150 units" with no period asks "150 what?".
+  A correction in weeks offers the number divided by 7 as a button; it changes nothing by itself.
+- **The box:** "Background prediction" is now "Full prediction (slow)" with a hint, shown only while the dropdown says Chat, and
+  hidden and unticked with a pack (`showMode()` in `ui/static/pack.js`). The request Chat sends is the same.
+- **Tests:** `tests/test_daily_figures.py`; the box in `tests/test_seed_input_browser.js` (pictures in `build/prediction-box/`).
+- **Undo:** tag `before-daily-figures`.
+
 ### Advanced row — the monitor sits behind one slim row (December 25, 2026)
 
 The whole **MULTIVERSE MONITOR** box is hidden behind a row called **Advanced**, closed on every page load; the
@@ -211,7 +224,7 @@ Focused after the repair: HUD render audit, `tests.test_stress`, `tests.test_web
    on **Incognito Mode** in the left sidebar: nothing is saved.
 3. **MULTIVERSE MONITOR** sits above the conversation. Click a drawer's title to open it: **Calibration &
    Reliability**, **Watchlist & Briefings**, **Persona Reliability**, **Stress Test** (then **Load sample → Run
-   comparison**). For a background forecast, tick **Background prediction** under the message box before sending.
+   comparison**). For a background forecast, tick **Full prediction (slow)** under the message box before sending.
 4. The red close button and the header − only hide the window; the Dock icon or **Maximus → Show Maximus** brings it
    back. **Maximus → Quit Completely** stops the app and its background services.
 5. The optional browser interface is `http://127.0.0.1:8000`. Voice mode is deferred and not part of v1.0.

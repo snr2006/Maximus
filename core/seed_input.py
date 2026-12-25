@@ -186,7 +186,11 @@ def _table(table, pack_id=''):
         if known in REPEATED:
             cells = [cell and re.sub(rf'(?<=[a-z%])\s+{REPEATED[known]}$', '', cell, flags=re.I) for cell in cells]
         if known == 'daily_sales':              # "150 a day": the number is plain, so only what is counted is asked about
-            cells = [cell and re.sub(r'(?<=\d)\s*(?:/|\b(?:per|a|each|every)\b)\s*day$|(?<=\d)\s+daily$', '', cell, flags=re.I) for cell in cells]
+            given = HEADING_UNIT.fullmatch(name)
+            given = translator._spelling(given[2] if given else table['units'].get(name, ''))
+            daily = [cell and re.fullmatch(r'([+-]?\d[\d.,]*)(?:\s*(?:/|\b(?:per|a|each|every)\b)\s*day|\s+daily)', cell, re.I) for cell in cells]
+            if given.endswith('/day') or not given and all(match or not cell for match, cell in zip(daily, cells)):
+                cells = [match[1] if match else cell for match, cell in zip(daily, cells)]
         # A figure the pack needs is asked about when its only cell is empty or holds words; it is not dropped.
         numeric = bool(known) and len(rows) == 1 or any(cell and (NUMBER.fullmatch(cell) or _figure(cell) or UNREADABLE.fullmatch(cell) or known and re.search(r'\d', cell)) for cell in cells)
         if names[index] in ANSWER_COLUMNS:
@@ -209,7 +213,8 @@ def _table(table, pack_id=''):
         else:
             if known:                       # "60 TBC", "60 North": not a unit, so the cell is asked about as it is
                 cells = [cell if not (figure := cell and _figure(cell)) or not figure[1] or HEADING_UNIT.fullmatch(f'x ({figure[1].casefold()})') else f'{cell} ' for cell in cells]
-            shown, cells, unit = _measured(name, cells, table['units'].get(name, ''))
+            unit = table['units'].get(name, '')
+            shown, cells, unit = _measured(name, cells, translator._spelling(unit) if known == 'daily_sales' else unit)
             if known == 'daily_sales' and unit in ('days', 'weeks', 'percent'):
                 unit = ''
             if known == 'daily_sales' and unit.casefold() in ('unit', 'units'):           # 200 units: a day, or in all?

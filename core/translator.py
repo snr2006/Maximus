@@ -78,22 +78,27 @@ KNOWN = {'supply_chain': ('stock_on_hand', 'daily_sales', 'normal_lead_time', 'c
          'finance': ('price',), 'defense': ('days_of_supply', 'disruption_days')}
 # The period of a figure, read from the text: the model often answers "units" for "150 units a day".
 _SPAN = r'(?:day|week|fortnight|month|quarter|year|hour)'
-RATE = re.compile(rf'(?:/|\b(?:per|an?|each|every(?:\s+single)?)\b)\s*(?P<unit>{_SPAN})\b|\b(?P<word>daily|weekly|fortnightly|monthly|quarterly|yearly|annual(?:ly)?|hourly)\b', re.I)
+RATE = re.compile(rf'(?:/|\b(?:per|an?|each|every(?:\s+single)?)\b)\s*(?P<unit>{_SPAN})\b|(?<!-)\b(?P<word>daily|weekly|fortnightly|monthly|quarterly|yearly|annual(?:ly)?|hourly)\b', re.I)
 _CALLED = r'(?:sales|demand|sell(?:s|ing)?|orders?|use|usage|consumption|volume|turnover|average|total|figure)'
 PERIOD_BEFORE = re.compile(rf'^[\s(]*(?:on\s+average,?\s+)?{RATE.pattern}'.replace('<unit>', '<unit1>').replace('<word>', '<word1>')
                            + rf'|{RATE.pattern}(?=(?:\s+\w+){{0,2}}?\s+{_CALLED}\b|\s*$)', re.I)
 CALLED_PERIOD = re.compile(rf'{RATE.pattern}(?=(?:\s+\w+){{0,2}}?\s+{_CALLED}\b)', re.I)
 CLAUSE = re.compile(r';|,(?!\d)|\n|[.!?](?=\s|$)|\b(?:and|but|while|whereas)\b', re.I)
 # Between a number and its period: a few plain words, not the start of another thought ("150 units to a shop that opens daily").
-_NEW_THOUGHT = re.compile(r'\b(?:that|which|who|where|when|as|because|since|we|they|i|you|it|he|she|(?:is|are|was|were)(?!\s+(?:sold|ordered|bought|used|needed)\b)|has|have|had|open\w*|deliver\w*|check\w*|count\w*|visit\w*)\b', re.I)
+_NEW_THOUGHT = re.compile(r'\b(?:that|which|who|where|when|as|because|since|we|they|i|you|it|he|she|(?:is|are|was|were)(?!\s+(?:sold|ordered|bought|used|needed|per|daily|weekly|monthly)\b)|with|after|before|has|have|had|open\w*|deliver\w*|check\w*|count\w*|visit\w*)\b', re.I)
+# "150 units a day", "150 a day", "150 units (per day)": the period stands right behind the number, so nothing later in the sentence changes it.
+DIRECT = re.compile(rf'[\s(]*(?:(?!(?:in|within|after|before|for|with|or|to|from|half|by)\b)[^\W\d]+[\s(]+){{0,2}}?{RATE.pattern}', re.I)
 _COUNT = r'(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|a\s+few|several|some)'
 # "Every other day", "per working day", "a day per shop", "a day ago", "five days a week", "except Sunday": not a plain rate.
 ODD_PERIOD = re.compile(
-    rf'\b(?:other|second|third|alternate|working|business|trading|week|open|odd|even)[\s-]*days?\b|\bdays?\s+(?:an?|per|each|every|in\s+an?|of\s+the)\s+week\b'
-    rf'|\b(?:once|times?|hours?|minutes?|shifts?)\s+(?:an?|per|each|every)\s+{_SPAN}\b|\b{_SPAN}[\s-]+(?:or|ago|earlier|later|before|after|early|late|shifts?|off)\b|\b{_SPAN}\s*/'
-    rf'|\b(?:in|within|after|for|half)\s+an?\s+{_SPAN}\b|\b(?:per|each|every)\s+(?!(?:single\s+)?{_SPAN}\b)[a-z]+|\beach\s*(?:$|[.,;!)])|\bapiece\b'
-    r'|\ban?\s+(?:shop|store|branch|outlet|site|customer|person|machine|line|warehouse|truck|team)\b', re.I)
-EXCEPT = re.compile(r'\b(?:except|excluding|apart\s+from|other\s+than|only\s+on|weekdays?|weekends?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b', re.I)
+    rf'\b(?:other|second|third|alternate|working|business|trading|week|open|odd|even)[\s-]*days?\b|\bbi-?\s?(?:weekly|monthly|annual\w*)\b'
+    rf'|\b(?:once|times?|hours?|minutes?|shifts?)\s+(?:(?:an?|per|each|every)\s+{_SPAN}|daily|weekly|monthly)\b|\b{_SPAN}[\s-]+(?:or|ago|earlier|later|before|after|early|late|shifts?|off)\b|\b{_SPAN}\s*/'
+    rf'|\b(?:per|each|every)\s+(?!(?:single\s+)?{_SPAN}\b)[a-z]+|\beach\s*(?:$|[.,;!)])|\bapiece\b'
+    r'|\b(?:less|fewer|more)\b|(?<!\bin\s)(?<!\bat\s)(?<!\bfrom\s)\ban?\s+(?:shop|store|branch|outlet|site|customer|person|machine|line|warehouse|truck|team)\b', re.I)
+WITHIN = re.compile(rf'\b(?:in|within|after|for|half)\s+an?\s+{_SPAN}\b', re.I)
+WEEK_PART = re.compile(r'\bdays\s+(?:an?|per|each|every|in\s+an?|of\s+the)\s+week\b|\bday\s+(?:an?|per|each|every)\s+week\b', re.I)
+CHANGED_BY = re.compile(r'\b(?:drop\w*|fell|fall\w*|rose|ris(?:e|es|en|ing)|grew|grown?|increas\w*|decreas\w*|up|down|cut|lost)(?:\s+by)?\s*$', re.I)
+EXCEPT = re.compile(r'(?<!\bincluding\s)(?<!\beven\son\s)\b(?:except|excluding|apart\s+from|other\s+than|only\s+on|weekdays?|weekends?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b', re.I)
 ONCE = re.compile(rf'\b(?:every|each|in|over|within|during|for|per|last|past|next|this|previous)\s+(?:the\s+)?(?:(?:last|past|next|first|previous)\s+)?(?:{_COUNT}\s+)?{_SPAN}s?\b|\b{_COUNT}\s+{_SPAN}\b'
                   r'|\b(?:yesterday|today|tomorrow|tonight|in\s+(?:january|february|march|april|may|june|july|august|september|october|november|december))\b', re.I)
 SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': ['metrics'], 'properties': {'metrics': {
@@ -165,13 +170,15 @@ def period(sentence, start, end):
         head = before[-2] + ' ' + head
     if len(after) > 1 and RATE.fullmatch(after[1].strip()):                                                                  # "150 units, every day"
         tail += ' ' + after[1]
-    if ODD_PERIOD.search(head) or ODD_PERIOD.search(tail) or EXCEPT.search(head) or EXCEPT.search(sentence, end):
+    near, rest = re.split(r'\d', tail)[0], re.split(r'\band\b(?!.*\b(?:nothing|none|fewer|less|more|half|closed)\b)', sentence[end:], flags=re.I | re.S)[0]
+    direct = DIRECT.match(near)
+    if any(ODD_PERIOD.search(part) for part in (head, near)) or CHANGED_BY.search(head) or not direct and WITHIN.search(head + ' 0 ' + near) \
+            or any(pattern.search(part) for pattern in (EXCEPT, WEEK_PART) for part in (head, rest)):
         return None
-    near = re.split(r'\d', tail)[0]
-    said = [match for match in RATE.finditer(near) if len(near[:match.start()].split()) <= 6 and not _NEW_THOUGHT.search(near[:match.start()])]
-    said += [] if re.search(r'\d', head) else list(PERIOD_BEFORE.finditer(head))
-    if not said:                                       # "Daily sales of milk and bread are 200 units"
-        said = [match for match in CALLED_PERIOD.finditer(re.split(r'\d', sentence[:start])[-1]) if match['word']][-1:]
+    said = [direct] if direct else [match for match in RATE.finditer(near) if len(near[:match.start()].split()) <= 6 and not _NEW_THOUGHT.search(near[:match.start()])]
+    said += [] if direct or re.search(r'\d', head) else list(PERIOD_BEFORE.finditer(head))
+    if not said:                                       # "Daily sales of milk and bread are 200 units", "daily sales in 3 shops are 200 units"
+        said = [match for text in (re.split(r'\d', sentence[:start])[-1], head) for match in CALLED_PERIOD.finditer(text) if match['word']][-1:]
     found = {_SPANS.get(word, word) for match in said for word in [next(part for part in match.groups() if part).casefold()]}
     return None if len(found) > 1 or not found and ONCE.search(head + ' 0 ' + tail) else next(iter(found), '')
 
@@ -298,6 +305,8 @@ def _timed(given, unit, sentence, value, sales):
         return unit
     places = [match for match, near in zip([match for match in NUMBER.finditer(sentence) if match.group().replace(',', '').lstrip('+') == value], _beside(sentence, value))
               if not noun or _unit(noun, near)]
+    if not sales:                                      # "12 trucks on the road every day" are not 12 a day
+        places = [match for match in places if DIRECT.match(sentence, match.end())]
     said = {period(sentence, *match.span()) for match in places}
     if len(said) > 1 or None in said:
         return None if sales else unit

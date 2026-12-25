@@ -62,6 +62,7 @@ ABOUT_THE_LIST = re.compile(r'(?:change|increase|reduce|raise|lower|cut|hold|kee
 _N = r'[$€£¥₹]?\s?[+-]?\d(?:[\d.,]*\d)?'
 _UNIT = (r"(?:%|per\s?cent\b|(?:units?|pieces|items|boxes|cases)\s*(?:(?:/|per\b|an?\b|each\b|every\b)\s*day\b|daily\b)|days?\b|weeks?\b|months?\b|years?\b|hours?\b|minutes?\b|units?\b|(?:US\s+)?dollars?\b|USD\b|rupees?\b|INR\b"
          r"|euros?\b|EUR\b|pounds?\b|GBP\b|kg\b|tonnes?\b|tons?\b|(?:/|per\b|a\b|each\b|every\b)\s*day\b|daily\b)")
+_BARE_DAY = re.compile(r'(?:/|per|a|each|every)\s*day|daily', re.I)
 UNIT_AFTER = re.compile(rf'\s*-?\s*({_UNIT})', re.I)
 OLD = (re.compile(rf"(?:\band\s+|\bbut\s+)?(?:\bnot|n't|\binstead\s+of|\brather\s+than|\bno\s+longer|\bused\s+to\s+be)\s+(?:be\s+|at\s+)?(?P<old>{_N})(?:\s*{_UNIT})?", re.I),
        re.compile(rf"\b(?:from|change|replace|correct|update)\s+(?:the\s+)?(?P<old>{_N})(?:\s*{_UNIT})?\s*(?:to|with|by|into|->|=>|→)\s*(?={_N})", re.I),
@@ -96,7 +97,7 @@ _LEAD = re.compile(r'\b(?:deliver\w*|lead[\s-]*times?|takes?|arriv\w*|ships?|shi
 _CURRENT_LEAD = re.compile(r'\b(?:deliver\w*|lead[\s-]*times?|takes?|arriv\w*|ships?|shipping|transit|(?:normal|usual|current|regular|standard|main)\s+(?:supplier|vendor|time))\b', re.I)
 _WORDS = {'stock_on_hand': re.compile(r'\b(?:stock|stocks|inventory)\b', re.I),
           'daily_sales': re.compile(r'\b(?:sales|sell|selling|sold|demand|daily)\b|(?:\b(?:units?|pieces|items)\s*(?:/|per\b|an?\b|each\b|every\b)|\bper\b|\d\s+(?:a|each|every)\b)\s*day\b'
-                                   r'|\b(?:units?|pieces|items)\s+(?:(?:a|per|each|every)\s+(?:week|month|quarter|year)|weekly|monthly|yearly)\b', re.I),
+                                   r'|\b(?:units?|pieces|items)\s+(?:(?:a|per|each|every)\s+(?:week|month|quarter|year)|weekly|monthly|yearly)\b|\d\s*(?:/|(?:a|per|each|every)\b)\s*(?:week|month|quarter|year)\b|\d\s+(?:weekly|monthly|yearly)\b', re.I),
           'days_of_supply': re.compile(r'\b(?:supply|supplies|reserves?|provisions)\b', re.I),
           'disruption_days': re.compile(r'\b(?:disruptions?|outage|interruption|closure|blockade)\b', re.I),
           'price': re.compile(r'\b(?:prices?|closed?|closing)\b', re.I)}
@@ -129,7 +130,7 @@ def _answer(text):
 
 def _unit(text):
     folded = ' '.join(text.casefold().split())
-    if re.fullmatch(r'(?:/|per|a|each|every)\s*day|daily', folded):
+    if _BARE_DAY.fullmatch(folded):
         return 'units/day'
     folded = translator._spelling(re.sub(r'\s*(?:/|\bper\b|\ban?\b|\beach\b|\bevery\b)\s*(?=day)', '/', folded))
     folded = 'percent' if folded in ('%', 'per cent') else folded
@@ -580,9 +581,9 @@ class _Message:
             if len(words) > 3 and words <= {translator._stem(word) for word in re.findall(r'[a-z]+', fact['text'].casefold())}:
                 raise _Said(f'{_worked(fact)} It is calculated, so correct the figure it comes from. {NOTHING}')
         clauses = [0] + [match.end() for match in translator.CLAUSE.finditer(text)] + [len(text)]
-        for number in translator.NUMBER.finditer(text) if self.pack == 'supply_chain' else ():         # "every other day", "in 3 days": never taken as a day's sales
+        for number in translator.NUMBER.finditer(text) if self.pack == 'supply_chain' and len(self.rows) == 1 else ():         # "every other day", "in 3 days": never taken as a day's sales
             about = self._named(next(text[start:end] for start, end in zip(clauses, clauses[1:]) if number.start() < end))
-            if about == {'daily_sales'} and translator.period(text, *number.span()) is None:
+            if about == {'daily_sales'} and not RELATIVE.search(text) and not re.match(r'\s*(?:%|per\s?cent)', text[number.end():], re.I) and translator.period(text, *number.span()) is None:
                 raise _Said(f'The sales are not plainly per day. Type the number for one day, for example “sales 200 units a day”. {NOTHING}')
         named = {at for _, at in rows}
         only = named.pop() if len(named) == 1 else None
@@ -590,7 +591,8 @@ class _Message:
         for pattern in OLD:
             for match in pattern.finditer(text):
                 olds.append((match.start('old'), match['old'], pattern is OLD[0]))
-                text = _blank(text, *(match.span('old') if pattern is OLD[2] else match.span()))
+                daily = re.search(r'(?:/|\b(?:per|a|each|every)\b)\s*day$|\bdaily$', match.group(), re.I)       # "150, not 200 a day": both are a day
+                text = _blank(text, *(match.span('old') if pattern is OLD[2] else (match.start(), match.start() + daily.start() if daily else match.end())))
         text = ARROW.sub(lambda match: ' ' * len(match.group()), text)
         if not olds:
             for match in list(WAS.finditer(text)):
@@ -671,8 +673,6 @@ class _Message:
             start = match.end() if match else stop
         at, own = next(((begin, text) for begin, text in pieces if begin <= place <= begin + len(text)), (0, scope))
         names = self._named(own)
-        if names == {'daily_sales'} and unit in ('', 'unit') and translator.period(scope, place, place + len(raw)) == 'day':        # "daily sales are 150 units"
-            unit = 'units/day'
         if self.pack == 'supply_chain' and len(names) == 1 and not SECOND.search(own):
             names = self._whose(names, own, before + scope[:at], value)
         if not names:
@@ -772,6 +772,9 @@ class _Message:
         metric, step = self.metrics[index], self._set(row, index, value)
         name, have, now = step['change']['label'][0].lower() + step['change']['label'][1:], metric['unit'], self.fields['rows'][row]['values'][index]
         known = translator._canonical(metric['name'])
+        said = UNIT_AFTER.match(scope, place + len(raw))
+        if known == 'daily_sales' and (unit == 'units/day' and _BARE_DAY.fullmatch(said[1] if said else '') or unit in ('', 'unit') and not have.endswith('/day') and translator.period(scope, place, place + len(raw)) == 'day'):
+            unit = _unit(have) if have.endswith('/day') else 'units/day' if unit or _unit(have) in ('', 'unit') or ' ' in have else _unit(have) + '/day'        # "daily sales are 150", "150 a day"
         if known == 'daily_sales' and unit.endswith('/day') and _unit(have) in ('', re.sub('s?/day$', '', unit)) and len(self.rows) == 1:
             step, metric = self._set(row, index, value, _spoken(unit)), dict(metric, unit=_spoken(unit))         # the list had no period yet
             have = metric['unit']

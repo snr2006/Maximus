@@ -42,6 +42,8 @@ the personas go in the note under Details.
 
 - **Never guess.** Asked about: the sheet or table when there are several, a missing unit, a formula without a saved result,
   a cell with an error, 1,030 and 1.234 (thousands or decimals), "60 - 70 days", "about 60", "ten days", 03/04/2026 (day or month first), a time zone, a figure that appears twice.
+- **A figure keeps its period.** "a day", "per day", "/day", "each day", "every day" and "daily" are per day. A week or a month is kept as written, and
+  "every other day", "per working day" or "in 3 days" is asked about. "150 a day" without a noun asks only what is counted.
 - **A heading stays with its figures.** "Delivery time" under "Backup supplier" is the backup's (when it could be yours too, you are asked "Whose is this?"); "Stock" under "Last year" is
   shown as "Last year stock" and is never calculated with.
 - **Never silent.** Hidden rows, columns and sheets, hidden Word text, crossed-out text, comments, headers, footnotes, text columns, titles and unread
