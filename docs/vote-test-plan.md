@@ -38,3 +38,18 @@ develop the versions.
 
 At most five new versions, about four hours of model time, one hidden run for the chosen version. Today's version is also run once on
 the hidden set, only to give a fair before and after. The model is `qwen2.5:14b` at temperature 0.
+
+## Development results and choice
+
+Added on 2026-12-25, after the development runs and before any hidden result.
+
+| Version | Expected votes | Supply chain | Finance | Defense | Lowest kind in any pack |
+|---|---|---|---|---|---|
+| Today's format | 143 of 216 (66%) | 83% | 54% | 61% | 22% |
+| 1. Names a fact, gives a reason, then votes; neutral wording; full guidance | 188 of 216 (87%) | 89% | 76% | 96% | 58% |
+| 2. Version 1, plus: first and last row are labelled; "right or wrong" instead of support or oppose; an action needs a problem or a rule; each role has its own priority | 205 of 216 (95%) | 93% | 100% | 92% | 83% |
+| 3. Version 2, plus: a few words on what the fact means for the statement before the vote; what counts as a shortage | 210 of 216 (97%) | 94% | 100% | 97% | 94% |
+
+**Version 3 is chosen**, because its lowest kind is the highest. Development stops here, after three of at most five versions. The
+script that holds it has the SHA-256 prefix `24310f15a927a8b0`. The reason that is shown and judged is the sentence written before the vote; the few
+words in between ("is right", "solves a shortage") are not shown.
