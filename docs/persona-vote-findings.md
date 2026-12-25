@@ -85,7 +85,7 @@ Together the two runs were right 358 times out of 512 (70%). The second score fl
 
 ## Third full run: wrong again
 
-The example in the README, through the real page on an empty store, all 256 personas (2026-12-25): stock for 30 days, sales of 150
+The example that was then in the README, through the real page on an empty store, all 256 personas (2026-12-25): stock for 30 days, sales of 150
 units a day, normal delivery 20 days, supplier 14 days late, backup supplier 8 days and 12% dearer. The statement was again
 "Switch to the backup supplier now." The expected answer is **support**: stock runs out 4 days before the current
 delivery, and the backup arrives with 22 days of stock left.
@@ -158,7 +158,7 @@ supplier 11 days late, backup supplier 6 days and 12% dearer. The statement was 
   give a correct reason. These reasons were read by the developer, not blind.
 - **By role:** support came from all 86 logistics personas, 82 of 85 climate risk personas and only 28 of 85 procurement personas.
 - **Variety:** 9 different reasons among 256. Confidence was 100% in every vote. The message no longer holds the persona's ID, so personas with the same
-  role, mandate and focus now get the same message: a run has 96 different messages (128 in Finance), and 256 votes count some of them two or three times.
+  role, mandate and focus now get the same message: a run has 96 different messages (128 in Finance), and each of them is counted two or three times in the 256 votes.
 
 So on a hard scenario a full run is clearly worse than the 95% of the hidden set, and has more contradicting reasons than the 10% mark. The mark was set
 for the whole hidden set, not for one run, and nothing was tuned after seeing this.
@@ -175,6 +175,7 @@ chain had a full run with the new ballot; Finance and Defense had none.
 
 ## Remaining limits
 
+- A line in the note that says only "Situation:" is dropped, and a retry after an unusable vote still uses the old repair sentence. Neither happened in the runs above.
 - Votes are one model's opinion repeated by many personas, not 256 independent judgements. Personas differ in a small
   part of the prompt.
 - Wording changes votes. The fix covers six supply figures with fixed names and units; a typed Brief or statement can

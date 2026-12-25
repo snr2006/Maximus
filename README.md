@@ -20,7 +20,7 @@ CSV, JSON, Excel (.xlsx), Word (.docx) or PDF.
 **2. Check one short list.** Something wrong? Type the correction, such as "The delay is 11 days, not 15". The old value is
 crossed out and the facts are worked out again. If a correction is unclear, Maximus asks which value you mean. It does not guess.
 
-**3. Press "Yes, run it".** The 256 personas vote in about 40 minutes; stay in that chat until they finish. Read the calculated facts first and the votes second.
+**3. Press "Yes, run it".** The 256 personas vote in about 40 minutes, longer for big tables; stay in that chat until they finish. Read the calculated facts first and the votes second.
 
 ![The result of an example run, with the calculated facts above the votes](docs/images/result.png)
 
@@ -46,8 +46,8 @@ of statement in every pack. Then I changed how a persona votes. Now it first nam
   contradicted the facts. It is the only full run so far with the new
   way of voting. Before the change, four full runs on other scenarios got 0%, 57%, 83% and 7%.
 - The scenarios are clear-cut. How the votes do on a close call is not known.
-- The personas are roles played by one model, not 256 independent opinions. Some share the same role and focus, so a run
-  holds only 96 different messages (128 in Finance).
+- The personas are roles played by one model, not 256 independent opinions. Every message goes to two or three
+  personas with the same role and focus, so a run holds only 96 different messages (128 in Finance).
 - The calculated facts come from code, not from the model.
 
 The full record, failures included, is in [persona-vote-findings.md](docs/persona-vote-findings.md).
