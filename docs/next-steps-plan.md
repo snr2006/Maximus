@@ -85,3 +85,8 @@ corrections with a known meaning gave no wrong direct change. Smaller wordings t
 
 **Part 2, README: done on 2026-12-25.** Undo tag `before-readme`. Two reviews found wrong or incomplete commands and claims, all fixed; the
 third found none. The install steps were checked against the scripts, not by a clean install on another Mac.
+
+**Part 3, better votes: passed the hidden test and done on 2026-12-25.** Undo tag `before-better-votes`. 1,130 of 1,130 tests pass. Three
+versions were tried; the third passed on 24 hidden scenarios: 95% expected votes (before: 65%), at least 81% for every kind of statement in every pack,
+and 2% of the reasons contradict the facts (before: 25%). A real run of all 256 personas on one of the two hardest hidden scenarios was weaker: 77% right, and 19% of the reasons
+contradict the facts. Model time was about 4 hours in total. Details: [persona-vote-findings.md](persona-vote-findings.md), section "Facts first".
