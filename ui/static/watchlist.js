@@ -31,7 +31,7 @@
   }
   const finite = value => typeof value === 'number' && Number.isFinite(value);
   const fmt = value => !finite(value) ? 'Unavailable' : Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(6)));
-  // 'status' lines describe the panel and are replaced automatically; 'notice' lines answer a user action.
+  // 'status' lines describe the panel and are replaced automatically; 'notice' and 'error' lines answer a user action.
   const say = (text, kind = 'status') => { stateLine.textContent = text; stateLine.dataset.kind = text ? kind : ''; };
 
   function cancel() {
@@ -306,7 +306,7 @@
       clearForm(); say('Watch approved. The current file contents are the baseline; only new observations trigger briefings.', 'notice');
       await loadList(ticket);
     } catch (error) {
-      if (fresh(ticket) && id === sessionId) say(error.detail || (error.status === 403 ? 'Watches are unavailable in Incognito Mode.' : 'The watch could not be created.'), 'notice');
+      if (fresh(ticket) && id === sessionId) say(error.detail || (error.status === 403 ? 'Watches are unavailable in Incognito Mode.' : 'The watch could not be created.'), 'error');
     } finally { if (fresh(ticket)) updatePreview(); }
   }
   async function change(watchId, state) {
@@ -315,7 +315,7 @@
       await fetchJSON(`/api/watches/${encodeURIComponent(watchId)}`, MAX_LIST, undefined, {method: 'PATCH',
         headers: {'X-Maximus-Token': token(), 'Content-Type': 'application/json'}, body: JSON.stringify({session_id: id, state})});
       if (fresh(ticket) && id === sessionId) await loadList(ticket);
-    } catch (error) { if (fresh(ticket) && id === sessionId) say(error.detail || 'The watch could not be updated.', 'notice'); }
+    } catch (error) { if (fresh(ticket) && id === sessionId) say(error.detail || 'The watch could not be updated.', 'error'); }
   }
   async function removeWatch(watchId) {
     const ticket = generation, id = sessionId;
@@ -324,7 +324,7 @@
       if (!fresh(ticket) || id !== sessionId) return;
       cards = cards.filter(item => item.watch_id !== watchId); renderCards();
       live.delete(watchId); await loadList(ticket);
-    } catch (error) { if (fresh(ticket) && id === sessionId) say(error.detail || 'The watch could not be removed.', 'notice'); }
+    } catch (error) { if (fresh(ticket) && id === sessionId) say(error.detail || 'The watch could not be removed.', 'error'); }
   }
 
   form.addEventListener('submit', create);

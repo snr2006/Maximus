@@ -89,6 +89,7 @@ async function fixture(browser, mode = 'normal') {
     return route.fulfill({json: body});
   });
   await page.goto(base);
+  await page.click('#advanced');
   await page.waitForFunction(() => document.querySelector('.core-orb').dataset.coreMode);
   return {page, posts, confirmations, errors, violations};
 }

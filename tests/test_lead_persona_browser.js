@@ -52,6 +52,7 @@ const fact = async (page, box, name) => page.locator(`${box} dt`, {hasText: name
       });
       await tab.addInitScript(id => localStorage.setItem('maximus.activeSession', id), SESSION);
       await tab.goto(BASE + '/');
+      await tab.click('#advanced');
       await tab.waitForFunction(() => document.getElementById('chat-title').textContent === 'Lead chat');
       await tab.waitForFunction(() => !document.getElementById('lead-controls').disabled);
       return tab;

@@ -35,6 +35,7 @@ const setPrivate = (page, on) => page.evaluate(value => { const box = document.g
     });
     await page.addInitScript(id => localStorage.setItem('maximus.activeSession', id), SESSION);
     await page.goto(BASE + '/');
+    await page.click('#advanced');
     await page.waitForFunction(() => document.getElementById('chat-title').textContent === 'Watch chat');
     const token = await page.evaluate(() => document.querySelector('meta[name="maximus-token"]').content);
     const cards = () => page.locator('#watch-briefings .watch-briefing').count();
@@ -107,6 +108,7 @@ const setPrivate = (page, on) => page.evaluate(value => { const box = document.g
 
     // Reconnect (a fresh page load) and repeated daemon polls never duplicate the briefing.
     await page.reload();
+    await page.click('#advanced');
     await page.waitForFunction(() => document.getElementById('watchlist-count').textContent === '1', null, {timeout: 60000});
     assert.equal(await page.locator('#watchlist-drawer').evaluate(node => node.open), false, 'collapsed again after reload');
     await page.focus('#watchlist-drawer > summary');

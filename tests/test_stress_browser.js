@@ -44,6 +44,7 @@ const unescapeMarkdown = value => value.replace(/\\(.)/g, '$1');
       });
       await tab.addInitScript(id => localStorage.setItem('maximus.activeSession', id), SESSION);
       await tab.goto(BASE + '/');
+      await tab.click('#advanced');
       return tab;
     };
     const page = await open({width: 1280, height: 1000});

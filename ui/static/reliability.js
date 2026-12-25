@@ -160,7 +160,7 @@
     } catch (error) {
       if (!fresh(ticket) || request.signal.aborted) return;
       detail.replaceChildren(node('p', error.status === 503 ? 'Persona detail unavailable: the service is not responding.'
-        : error.status === 404 ? 'That persona is not in this pack.' : 'Persona detail could not be loaded.', 'calibration-note'));
+        : error.status === 404 ? 'That persona is not in this pack.' : 'Persona detail could not be loaded.', error.status === 404 ? 'calibration-note' : 'calibration-note is-error'));
     } finally { if (detailController === request) detailController = null; }
   }
   function renderDetail(body) {
@@ -199,7 +199,7 @@
     } catch (error) {
       if (!fresh(ticket) || request.signal.aborted) return;
       replayResult.replaceChildren(node('p', error.status === 404 ? 'No such replay.' : error.status === 503
-        ? 'Replay lookup unavailable: the service is not responding.' : 'Replay lookup failed.', 'calibration-note'));
+        ? 'Replay lookup unavailable: the service is not responding.' : 'Replay lookup failed.', error.status === 404 ? 'calibration-note' : 'calibration-note is-error'));
     } finally { if (replayController === request) replayController = null; }
   }
   const STATES = {resolved: 'Resolved', unresolved: 'Unresolved: waiting for an explicit outcome', unscorable: 'Unscorable: no forecast target was fixed',

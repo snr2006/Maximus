@@ -24,6 +24,7 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
       });
       await tab.addInitScript(id => localStorage.setItem('maximus.activeSession', id), SESSION);
       await tab.goto(BASE + '/');
+      await tab.click('#advanced');
       await tab.waitForFunction(() => document.getElementById('chat-title').textContent === 'Lead chat'
         && document.getElementById('pack-select').options.length > 1);
       return tab;

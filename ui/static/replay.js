@@ -109,6 +109,56 @@
   watch();
 })();
 
+/* The Advanced row: opens and closes the monitor, and says what a closed monitor would hide. It only reads the panels,
+   so closing never stops a run or clears a field. Nothing is stored: every page load starts closed. */
+(() => {
+  'use strict';
+  const button = document.getElementById('advanced');
+  if (!button) return;
+  const $ = id => document.getElementById(id), panel = $('advanced-panel'), status = $('advanced-status'), main = document.querySelector('main');
+  const NAMES = {calibration: 'Calibration', watchlist: 'Watchlist', reliability: 'Persona Reliability', stress: 'Stress Test', lead: 'Lead Persona'};
+  const ENDED = {result: 'finished', complete: 'finished', partial: 'finished', cancelled: 'cancelled'};
+  const FAILED = '[data-kind="error"], .is-error, .watch-item[data-state="unavailable"]';
+  const seen = new Set();                                  // briefings that were on screen, by trigger id
+  let replaying = false, reopen = false, last = '';
+  function refresh() {
+    const items = [];
+    const briefings = [...document.querySelectorAll('#watch-briefings [data-trigger]')].map(node => node.dataset.trigger);
+    if (!panel.hidden && $('watchlist-drawer').open) briefings.forEach(id => seen.add(id));
+    const fresh = briefings.filter(id => !seen.has(id)).length;
+    if (fresh) items.push([`${fresh} new watchlist alert${fresh === 1 ? '' : 's'}`]);
+    for (const key of ['stress', 'lead']) {
+      const word = $(key + '-cancel').hidden ? ENDED[$(key + '-drawer').dataset.panel] : 'running';
+      if (word) items.push([`${NAMES[key]} ${word}`]);
+    }
+    if (replaying) items.push(['Live replay']);
+    for (const [key, name] of Object.entries(NAMES)) {
+      const drawer = $(key + '-drawer');
+      if (['error', 'unavailable', 'failed'].includes(drawer.dataset.panel) || drawer.querySelector(FAILED)) items.push([name + ' error', 'error']);
+    }
+    const text = JSON.stringify(items);
+    if (text === last) return;                             // a live region is only touched when its words change
+    last = text;
+    status.replaceChildren(...items.map(([words, kind]) => {
+      const item = document.createElement('span'); item.textContent = words; if (kind) item.dataset.kind = kind; return item;
+    }));
+  }
+  function show(open) { panel.hidden = !open; button.setAttribute('aria-expanded', String(open)); refresh(); }
+  button.addEventListener('click', () => { reopen = false; show(panel.hidden); });
+  new MutationObserver(refresh).observe(panel, {subtree: true, childList: true, attributes: true,
+    attributeFilter: ['data-panel', 'data-kind', 'data-state', 'hidden', 'open']});
+  // A pack review or result takes the monitor's room, and gives it back afterwards.
+  let packOpen = main.classList.contains('pack-open');
+  new MutationObserver(() => {
+    if (packOpen === main.classList.contains('pack-open')) return;
+    packOpen = !packOpen;
+    if (packOpen) { reopen = !panel.hidden; show(false); } else if (reopen) { reopen = false; show(true); }
+  }).observe(main, {attributes: true, attributeFilter: ['class']});
+  window.addEventListener('maximus-replay', event => { replaying = event.detail?.running === true; refresh(); });
+  window.addEventListener('pageshow', event => { if (event.persisted) show(false); });
+  refresh();
+})();
+
 /* Calibration & Reliability drawer: published held-out evaluation reports only.
    Fetched when opened, rendered as text, never stored; cleared and silenced in Incognito. */
 (() => {
@@ -131,7 +181,7 @@
     return generation;
   }
   function clear() { picker.replaceChildren(); picker.disabled = true; detail.replaceChildren(); }
-  function say(text) { state.textContent = text; }
+  function say(text, kind = 'status') { state.textContent = text; state.dataset.kind = text ? kind : ''; }
   function enterPrivate() {
     cancel(); clear();
     say('Hidden in Incognito Mode. Evaluation reports are not loaded while Incognito is on.');
@@ -156,7 +206,7 @@
       list = await fetchJSON('/api/evaluation/reports', MAX_LIST_CHARS, request.signal);
       if (!Array.isArray(list)) throw new Error('Unexpected listing');
     } catch (error) {
-      if (current(ticket)) say('Could not load reports. Make sure Maximus is running, then reopen this drawer.');
+      if (current(ticket)) say('Could not load reports. Make sure Maximus is running, then reopen this drawer.', 'error');
       return;
     }
     if (!current(ticket)) return;
@@ -183,12 +233,12 @@
       report = await fetchJSON('/api/evaluation/reports/' + id, MAX_REPORT_CHARS, request.signal);
       if (!report || report.report_sha256 !== id) throw new Error('Unexpected report');
     } catch (error) {
-      if (current(ticket) && picker.value === id) say('Could not load this report. Choose it again to retry.');
+      if (current(ticket) && picker.value === id) say('Could not load this report. Choose it again to retry.', 'error');
       return;
     }
     // A late response for an older selection never repaints a newer one.
     if (!current(ticket) || picker.value !== id) return;
-    try { render(report); } catch (error) { detail.replaceChildren(); return say('This report could not be displayed.'); }
+    try { render(report); } catch (error) { detail.replaceChildren(); return say('This report could not be displayed.', 'error'); }
     say(`Report ${id.slice(0, 12)}… · ${report.parameters?.mode || 'unknown task'}`);
   }
 
