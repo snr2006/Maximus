@@ -638,7 +638,7 @@ main:not(.pack-open):has(.pack-panel:not([hidden])) > .replay-panel { flex-shrin
 /* A review or a result: the start cards make room (replay.js closes Advanced meanwhile), and the panel is the only part that scrolls. */
 .pack-open .suggestions { display: none; }
 .pack-open > .replay-panel { max-height: 40vh; }   /* opened during a review, it leaves the review its share */
-@media (max-height: 650px) { .pack-open > .replay-panel { max-height: 20vh; } }
+@media (max-height: 650px) { .pack-open > .replay-panel { max-height: 20vh; } .pack-open .prediction-control small { display: none; } }
 /* The chat waits behind a review; beside a result it stays, because the next message may already go to Chat. */
 .pack-open:has(#pack-card:not([hidden])) > #conversation, .pack-open > #conversation:has(> #welcome:not([hidden])) { display: none; }
 .pack-open > .composer-area:has(> .pack-panel:not([hidden])) { flex: 1 1 auto; justify-content: flex-end; }
