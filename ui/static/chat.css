@@ -351,7 +351,8 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 .composer-bottom { padding-left: 30px; margin-top: 9px; gap: 4px 12px; flex-wrap: wrap; }
 .composer-bottom > span { font-size: 9px; }
 .prediction-control { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; color: var(--muted); font-size: 12px; cursor: pointer; }
-.prediction-control input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.prediction-control small { display: block; color: var(--subtle); font-size: 10px; }
+.prediction-control input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--accent); cursor: pointer; }
 .prediction-control:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
 .input-note { font-size: 9px; margin-top: 10px; }
 #desktop-hide { display: block; }
