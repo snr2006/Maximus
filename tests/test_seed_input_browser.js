@@ -135,7 +135,7 @@ const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_S
     assert.deepEqual(await page.$$eval('.pack-list li', nodes => nodes.map(node => node.textContent)),
       ['Rows: 3', 'Dates: 1 Mar 2026 to 3 Mar 2026', 'Price: first 100 USD, last 97 USD', 'Volume: first 5200 shares, last 8800 shares']);
     const top = await text(page, '.pack-top');
-    assert.match(top, /From prices\.csv.*The personas vote on: Buy now\..*Price change, first to last row: -3 USD.*Left out: Column "note".*100% of votes were right in a small test of clear-cut cases\. Do not rely on votes\. Check the calculated facts first\..*Takes about 30 minutes/i);
+    assert.match(top, /From prices\.csv.*The personas vote on: Buy now\..*Price change, first to last row: -3 USD.*Left out: Column "note".*100% of votes were right in a small test of clear-cut cases\. Do not rely on votes\. Check the calculated facts first\..*Takes about 40 minutes/i);
     assert.deepEqual(await page.$$eval('.pack-top button', nodes => nodes.map(node => node.textContent)), ['Yes, run it', 'Details', 'Start again']);
     assert.match(top, /Something wrong\? Just type the correction\./);
     assert.equal(await page.locator('#chat-input').inputValue(), '', 'the search bar is free for a correction');

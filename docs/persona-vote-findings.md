@@ -154,7 +154,8 @@ supplier 11 days late, backup supplier 6 days and 12% dearer. The statement was 
   facts say it arrives 7 days too late. The other 11 who opposed name the 12% extra cost, which is true but ignores the shortage. All 196 who supported
   give a correct reason. These reasons were read by the developer, not blind.
 - **By role:** support came from all 86 logistics personas, 82 of 85 climate risk personas and only 28 of 85 procurement personas.
-- **Variety:** 9 different reasons among 256. Confidence was 100% in every vote.
+- **Variety:** 9 different reasons among 256. Confidence was 100% in every vote. The message no longer holds the persona's ID, so personas with the same
+  role, mandate and focus now get the same message: a run has 96 different messages (128 in Finance), and 256 votes count some of them two or three times.
 
 So on a hard scenario a full run is clearly worse than the 95% of the hidden set, and has more contradicting reasons than the 10% mark. The mark was set
 for the whole hidden set, not for one run, and nothing was tuned after seeing this.

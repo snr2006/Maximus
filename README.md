@@ -17,7 +17,7 @@ CSV, JSON, Excel (.xlsx), Word (.docx) or PDF.
 
 ![Plain sentences typed in the search bar](docs/images/type.png)
 
-**2. Check one short list.** Something wrong? Type the correction, such as "The delay is 14 days, not 18". The old value is
+**2. Check one short list.** Something wrong? Type the correction, such as "The delay is 11 days, not 15". The old value is
 crossed out and the facts are worked out again. If a correction is unclear, Maximus asks which value you mean. It does not guess.
 
 **3. Press "Yes, run it".** The 256 personas vote in about 40 minutes; stay in that chat until they finish. Read the calculated facts first and the votes second.
@@ -31,7 +31,7 @@ In this real run the personas got it right, but not all of them: stock runs out 
 
 Better than they were, but not good enough to rely on. The app says so on the review list, before you run a pack.
 
-I wrote made-up scenarios with a clear answer, kept half of them hidden, and set the pass mark before measuring: at least 80% right for every kind
+I wrote made-up scenarios with a clear answer, kept 24 of the 42 hidden, and set the pass mark before measuring: at least 80% right for every kind
 of statement in every pack. Then I changed how a persona votes. Now it first names the calculated fact it relies on, then gives its reason, and votes last.
 
 | Hidden test, 96 votes a pack | Before | Now |
@@ -45,7 +45,8 @@ of statement in every pack. Then I changed how a persona votes. Now it first nam
 - **A full run can be worse.** In the run above, on one of the two hardest hidden scenarios, 77% of 256 voted right and 19% of the reasons
   contradicted the facts. Before the change, four full runs on other scenarios got 0%, 57%, 83% and 7%.
 - The scenarios are clear-cut. How the votes do on a close call is not known.
-- The personas are 256 roles played by one model, not 256 independent opinions.
+- The personas are roles played by one model, not 256 independent opinions. Some share the same role and focus, so a run
+  holds only 96 different messages (128 in Finance).
 - The calculated facts come from code, not from the model.
 
 The full record, failures included, is in [persona-vote-findings.md](docs/persona-vote-findings.md).

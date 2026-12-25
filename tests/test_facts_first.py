@@ -134,8 +134,8 @@ class FactsFirstTests(unittest.TestCase):
                 self.assertNotIn('[…]', text)
                 self.assertNotIn(agent.id, text)
                 seen.add(text)
-                # About 3 bytes a token at worst for this model leaves room for the 160-token answer in 4,096.
-                self.assertLess(len((ballots.FACTS_INSTRUCTION + text).encode()), 3 * (4096 - 160 - 100))
+                # With the real model the longest messages took 1,875 tokens and never less than 2 bytes a token; 4,096 must also hold the answer.
+                self.assertLess(len((ballots.FACTS_INSTRUCTION + text).encode()), 2 * (4096 - 160 - 100))
             self.assertEqual(len(seen), len({(agent.role, agent.mandate, agent.focus) for agent in pack.agents}))
         self.assertEqual(len(set(ballots.PRIORITY.values())), len(ballots.PRIORITY))
 

@@ -291,7 +291,7 @@ Calculated facts (already correct, do not recalculate):
         for size, whole in ((seed_input.TEXT_LIMIT - 2, True), (seed_input.TEXT_LIMIT - 1, False)):
             self.assertEqual('x' * size in ballots.task('x' * size, agent, ''), whole)
         personas = facts_first_texts(result['text'])
-        self.assertIn(personas[agent.id], result['example'], 'the example is the exact message of one persona')
+        self.assertTrue(result['example'].endswith('\n\n' + personas[min(personas)]), 'the example is the exact message of the first persona')
         for text in personas.values():
             for row in kept:                      # every kept row, every value and the statement reach every persona
                 self.assertEqual(sum(row['timestamp'][:10] in line and all(value in line for value in row['values']) for line in text.split('\n')), 1)
@@ -405,7 +405,7 @@ class RunTests(RunBoundary):
         self.assertEqual((body['state'], doc['answered'], sum(doc['votes'].values()), len(doc['quotes'])), ('complete', 256, 256, 256))
         self.assertEqual(body['progress'], {'completed': 256, 'failed': 0, 'total': 256})
         self.assertEqual(doc['retries'], 0)
-        self.assertEqual((len(self.heard), len(set(self.heard))), (256, 256))
+        self.assertEqual(len(self.heard), 256)
         self.assertEqual(sorted(self.heard), sorted(facts_first_texts(doc['text']).values()), 'exactly the reviewed text, labelled, for each persona')
         for text in self.heard:
             for fact in doc['facts']:
@@ -1011,7 +1011,7 @@ class CalculatorReplayTests(RunBoundary):
         fields = supply()['fields']
         doc = self.finished(self.submit(fields))['result']
         self.assertEqual([fact['id'] for fact in doc['facts']], ['wait', 'current', 'current_units', 'backup'])
-        self.assertIn('600 units', json.loads(self.heard[0].split('\n', 1)[1])['brief'])
+        self.assertIn('600 units', self.heard[0].split('Calculated facts:')[1])
         with patch('core.calculator.calculate', side_effect=AssertionError('replay must not recalculate')), \
                 patch.object(seed_input, 'calculate', side_effect=AssertionError('replay must not recalculate')):
             saved = self.get('/api/packs/saved/' + doc['run_id'], session_id=self.session).json()
