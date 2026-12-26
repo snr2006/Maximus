@@ -20,7 +20,7 @@
   const token = () => document.querySelector('meta[name="maximus-token"]')?.content || '';
   // The minutes are kept in step with core.pack_modes.MINUTES by a test.
   const MODES = {vote: {name: 'Vote', minutes: 40, does: 'run a vote. The 256 personas support or oppose one decision.'},
-    what_if: {name: 'What if', minutes: 80, does: 'run a What if. The 256 personas vote twice on the same decision: once for now, once with your change.'},
+    what_if: {name: 'What if', minutes: 90, does: 'run a What if. The 256 personas vote twice on the same decision: once for now, once with your change.'},
     plan: {name: 'Suggest a plan', minutes: 35, does: 'suggest a plan. One persona writes it, and the other 255 say if they agree.'}};
   const BLANK = {what_if: () => ({mode: 'what_if', said: '', several: [], pick: '', changes: []}), plan: () => ({mode: 'plan', lead: '', question: ''})};
   let packs = [], fields = null, tool = null, kept = {}, preview = null, ticket = 0, timer = null, privateNow = false;

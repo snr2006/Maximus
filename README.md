@@ -25,7 +25,7 @@ crossed out and the facts are worked out again. If a correction is unclear, Maxi
 | You type | Maximus does | About |
 |---|---|---|
 | "Switch to the backup supplier now." | **Vote:** 256 personas support or oppose it | 40 min |
-| "... What if the supplier is 10 days late?" | **What if:** the same vote twice, for now and with your change, side by side | 80 min |
+| "... What if the supplier is 10 days late?" | **What if:** the same vote twice, for now and with your change, side by side | 90 min |
 | "... What should we do?" | **Suggest a plan:** one persona writes a plan, the other 255 agree or disagree | 35 min |
 
 If your words are unclear, the card asks. How good the suggested plans are has not been measured, and the app says so.
@@ -36,6 +36,13 @@ For a vote, the 256 personas vote in about 40 minutes, longer for big tables; st
 
 In this real run the personas got it right, but not all of them: stock runs out 7 days before the current delivery, and still 60 of
 256 opposed switching.
+
+A real What if on the same data took 88 minutes. With no delay all 256 personas opposed switching; with a delay of 10 days 225 supported it.
+
+![A What if result: both votes side by side, and why personas switched](docs/images/what-if.png)
+
+A real plan took 28 minutes. All 255 reviewers agreed with it, although one sentence was wrong: it said the stock runs out "in 3 days", but it lasts
+21 days, 3 days too few for the delivery. So check a plan against the calculated facts, which are shown above it.
 
 ## How good are the votes?
 

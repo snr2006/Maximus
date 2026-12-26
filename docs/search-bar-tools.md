@@ -6,7 +6,7 @@ code (`core/pack_modes.py`) works out from the typed words which of three things
 | | Words such as | What runs | About |
 |---|---|---|---|
 | **Vote** (default) | "Switch to the backup supplier now." | 256 personas vote once | 40 min |
-| **What if** | "... What if the supplier is 10 days late?" | the same vote twice: today, and with the change | 80 min |
+| **What if** | "... What if the supplier is 10 days late?" | the same vote twice: today, and with the change | 90 min |
 | **Suggest a plan** | "... What should I do?" | one lead persona writes a plan, 255 review it | 35 min |
 
 ## How it is chosen
@@ -43,6 +43,25 @@ because a model wrote them. As after a vote, Chat has no tools while such a mess
 
 **Leaving.** The page asks before every way out of a running chat, as before. "Restart Daemon", "Quit Completely" and Cmd+Q in the Mac app
 now ask too while any run is going.
+
+## One real run of each (December 26, 2026)
+
+Local model, all 256 personas, the example in the README, a temporary store. Nothing was tuned before or after. Other light work ran on the Mac at the same time.
+
+| | What if the supplier is 10 days late? | What should we do? |
+|---|---|---|
+| Reading the text | 57 s | 45 s |
+| Run | 88.5 min (44 min for each half) | 28 min |
+| Failed answers | 0 of 512 | 0 of 255 |
+| Result | Now: 0 support, 256 oppose. What if: 225 support, 31 oppose. 225 personas switched | 255 agree, 0 disagree, no objections |
+
+The What if label was 80 minutes before this run and is 90 since. The answers follow the calculated facts: 7 days of stock to spare today,
+3 days without stock with the delay. Three things were not good:
+
+- **A wrong reason:** 11 of the 31 that still opposed wrote "Current supplier will deliver before stock runs out". The facts say the opposite.
+- **A wrong sentence in the plan:** "stock will run out in 3 days". The fact is 21 days, which is 3 days before the delivery. All 255 reviewers
+  agreed with it, so agreement does not show that a plan is right. The calculated facts stand above the plan for this reason.
+- **A number from nowhere:** the plan says to raise the buffer "by 10%". Nothing in the data gives that number.
 
 ## Known limits
 

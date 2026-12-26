@@ -29,7 +29,7 @@ a What if or a suggested plan. The review card says which one it will do and how
 
 - The state is the approved fields of today plus a list of changes (figure, row, value). "What if" fields are always built from both, so
   a correction to today's data reaches both halves.
-- Both halves use the facts-first vote, one pack snapshot and one random seed, one after the other. About 80 minutes.
+- Both halves use the facts-first vote, one pack snapshot and one random seed, one after the other. About 90 minutes.
 - "Switched" counts personas with a usable answer in both halves whose position differs. Reasons are what they said in the What if half.
 - If only one half finishes, that half is shown, nothing is compared and nothing is saved.
 

@@ -245,9 +245,11 @@ def _open(base, tool, ask, message=''):
                 text=None, text_sha256=None, plain=[], fact=None, example=None)
 
 
-def _not_chosen(fields, several, at):
-    """The other sentences stay visible under "Left out": one of them may have been a figure of today."""
-    return seed_files._limited([{'item': (text[:1].upper() + text[1:])[:200], 'reason': 'you chose another change. Type it as a correction if it is true today'} for other, text in enumerate(several) if other != at] + fields['left_out'])
+def not_used(fields, several, others):
+    """``left_out`` with those of the ``several`` sentences that are not the change. They are listed from the start, so that none
+    is lost whatever is typed or tapped next: one of them may have been a figure of today."""
+    listed = [{'item': (text[:1].upper() + text[1:])[:200], 'reason': 'you typed it as a possible change. Type it as a correction if it is true today'} for text in several]
+    return seed_files._limited([item for text, item in zip(several, listed) if text in others] + [item for item in fields['left_out'] if item not in listed])
 
 
 def prepare(fields, tool):
@@ -259,8 +261,8 @@ def prepare(fields, tool):
     if tool['several']:
         together = ' and '.join(tool['several'])
         return _open(base, tool, {'field': 'tool.said', 'question': 'Which change should the What if have?', 'hint': 'You typed more than one.' + ('' if len(together) <= MAX_SAID else ' Together they are too long. Type them shorter to use all of them.'), 'typed': '', 'options': [
-            {'label': text[:1].upper() + text[1:], 'edits': [{'field': 'tool', 'value': new(text)}, {'field': 'left_out', 'value': _not_chosen(base['fields'], tool['several'], at)}]} for at, text in enumerate(tool['several'])]
-            + [{'label': 'All of them together', 'edits': [{'field': 'tool', 'value': new(together)}]}] * (len(together) <= MAX_SAID)})
+            {'label': text[:1].upper() + text[1:], 'edits': [{'field': 'tool', 'value': new(text)}, {'field': 'left_out', 'value': not_used(base['fields'], tool['several'], [other for other in tool['several'] if other != text])}]} for text in tool['several']]
+            + [{'label': 'All of them together', 'edits': [{'field': 'tool', 'value': new(together)}, {'field': 'left_out', 'value': not_used(base['fields'], tool['several'], [])}]}] * (len(together) <= MAX_SAID)})
     if tool['said']:
         said = tool['said']
         try:
@@ -420,7 +422,7 @@ def _the_change(fields, tool, text, now):
     except SeedError as error:
         return {'kind': 'answer', 'text': f'{error} {corrections.NOTHING}', 'again': True}
     if len(found) == 2 or found[2]:
-        return {'kind': 'change', 'edits': [{'field': 'tool', 'value': dict(tool, said=said, several=[])}] + ([{'field': 'left_out', 'value': _not_chosen(fields, tool['several'], -1)}] if tool['several'] else []), 'changes': [], 'note': 'This is the change for the What if. Type “undo” to take it back.'}
+        return {'kind': 'change', 'edits': [{'field': 'tool', 'value': dict(tool, said=said, several=[])}] + ([{'field': 'left_out', 'value': not_used(fields, tool['several'], [text for text in tool['several'] if text.casefold() != said.strip(' .!?').casefold()])}] if tool['several'] else []), 'changes': [], 'note': 'This is the change for the What if. Type “undo” to take it back.'}
     return now if now['kind'] == 'answer' else {'kind': 'answer', 'text': f'{found[1] or "Type the change with its new number."} {corrections.NOTHING}', 'again': True}
 
 

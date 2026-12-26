@@ -47,7 +47,7 @@ const DECISION = 'Switch to the backup supplier now.', WHAT_IF = NOW + DECISION 
     await asks('^Is this right\\?$');
     assert.equal(await mode(), 'what_if');
     assert.match(await text('.pack-doing'), /^Maximus will .*twice/i);
-    assert.match(await text('.pack-top'), /Both times the personas vote on: Switch to the backup supplier now\..*Takes about 80 minutes/);
+    assert.match(await text('.pack-top'), /Both times the personas vote on: Switch to the backup supplier now\..*Takes about 90 minutes/);
     assert.deepEqual(await page.$$eval('.pack-top .pack-two thead th', nodes => nodes.map(node => node.textContent)), ['Figure', 'Now', 'What if']);
     assert.deepEqual(await table(), [['Stock', '21 days', '21 days'], ['Sales', '200 units a day', '200 units a day'], ['Normal delivery time', '14 days', '14 days'], ['Delay', '0 days', '10 days changed'], ['Backup delivery time', '5 days', '5 days']]);
     assert.equal(await page.locator('.pack-two .is-changed').count(), 1);
@@ -88,7 +88,7 @@ const DECISION = 'Switch to the backup supplier now.', WHAT_IF = NOW + DECISION 
     await send(NOW + DECISION + ' What should I do if the supplier is late?');
     await asks('^What should Maximus do with this\\?$');
     assert.equal(await page.locator('#pack-start').count(), 0);
-    assert.deepEqual(await page.$$eval('.pack-choices button', nodes => nodes.map(node => node.textContent)), ['Vote (about 40 minutes)', 'What if (about 80 minutes)', 'Suggest a plan (about 35 minutes)']);
+    assert.deepEqual(await page.$$eval('.pack-choices button', nodes => nodes.map(node => node.textContent)), ['Vote (about 40 minutes)', 'What if (about 90 minutes)', 'Suggest a plan (about 35 minutes)']);
     await look('which-one');
     await page.getByRole('button', {name: /^What if \(/}).click();
     await asks('^What should change in the What if\\?$');

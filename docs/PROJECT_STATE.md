@@ -7,6 +7,20 @@
 
 ## Current Status
 
+### What if and Suggest a plan from the search bar (December 26, 2026)
+
+- **What it does:** with a pack selected, the typed words choose between Vote (default), What if and Suggest a plan. `core/pack_modes.py`
+  decides with plain code from typed words only, never from a file. The card names the choice and the time; one tap changes it; unclear words are asked about.
+- **What if** (`core/what_if.py`): one decision, voted on twice with the same pack, personas and seed, once for now and once with the change.
+- **Suggest a plan** (`core/suggest_plan.py`): the Lead Persona engine as it is, with a lead chosen by a fixed rule. Accuracy never measured, and the app says so.
+- **Entrance:** `core/pack_tools.py`. A vote takes the code it always took. `core/swarm.py`, `core/ballots.py`, `core/backtest.py`,
+  `core/lead_persona.py`, personas, scoring and models are untouched, and old saved results replay unchanged.
+- **Leaving:** "Restart Daemon", "Quit Completely" and Cmd+Q ask first while a run is going.
+- **Real runs:** What if 88.5 min (0 to 225 of 256 support), plan 28 min (255 of 255 agree, with one wrong sentence in the plan). Details and limits
+  are in [docs/search-bar-tools.md](search-bar-tools.md).
+- **Tests:** `tests/test_pack_modes.py`, `tests/test_what_if.py`, `tests/test_suggest_plan.py`, each of the last two with a browser test (pictures in `build/search-bar-tools/`).
+- **Undo:** tag `before-search-bar-tools`.
+
 ### Daily figures and the "Full prediction (slow)" box (December 26, 2026)
 
 - **Daily figures:** the model often answers only "units" for "150 units a day", so the period was lost and the "demand

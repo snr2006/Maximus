@@ -163,15 +163,32 @@ class CardTests(unittest.TestCase):
             self.assertEqual((body['missing'], rows(body)), ([], {'Delay': ('0 days', '10 days')}), 'a table under a whole What if is the data')
         with self.assertRaisesRegex(SeedError, 'cannot be a table'):
             read(f'{NOW}\n{SWITCH}\nWhat if:\n\n| Figure | Value |\n|---|---|\n| Delay | 10 days |')
+        for start in ('What if this happens:', 'What if the following happens:\n', 'What if the figures were like this?', 'What if:\nThese figures:'):
+            for table in ('| Figure | Value |\n|---|---|\n| Sales | 300 units/day |\n| Backup delivery time | 9 days |', 'Figure,Value\nSales,300 units/day\nBackup delivery time,9 days'):
+                with self.subTest(start=start, table=table[:12]), self.assertRaisesRegex(SeedError, 'cannot be a table'):
+                    read(f'Stock: 21 days\nDelay: 0 days\n{SWITCH}\n{start}\n{table}')
 
     def test_a_sentence_that_was_not_chosen_as_the_change_stays_visible(self):
         body = read(f'{NOW}\n{SWITCH} What if the supplier is 10 days late? And the backup supplier takes 5 days.')
         for option, other in zip(body['asking']['options'], ('The backup supplier takes 5 days', 'The supplier is 10 days late')):
             self.assertIn(other, [item['item'] for item in edited(body, option['edits'])['left_out']])
         self.assertEqual(body['asking']['options'][-1]['edits'][0]['field'], 'tool')
-        self.assertEqual(len(body['asking']['options'][-1]['edits']), 1, 'all of them together leaves nothing out')
+        self.assertEqual([item for item in edited(body, body['asking']['options'][-1]['edits'])['left_out'] if 'possible change' in item['reason']], [], 'all of them together leaves nothing out')
         typed = pack_tools.correct({'fields': body['fields'], 'tool': body['tool'], 'text': 'the delay is 9 days'})
-        self.assertEqual(len([item for item in edited(body, typed['edits'])['left_out'] if 'another change' in item['reason']]), 2)
+        self.assertEqual(len([item for item in edited(body, typed['edits'])['left_out'] if 'possible change' in item['reason']]), 2)
+        # Whatever is typed or tapped instead, no sentence disappears.
+        for text in ('no, just vote', 'vote', 'no what if', 'what if the delay is 12 days?'):
+            answer = pack_tools.correct({'fields': body['fields'], 'tool': body['tool'], 'text': text})
+            self.assertIn('The backup supplier takes 5 days', [item['item'] for item in edited(body, answer['edits'])['left_out']], text)
+        self.assertIn('The backup supplier takes 5 days', [item['item'] for item in pack_tools.preview(body['fields'])['left_out']])       # the Vote button
+        same = edited(body, pack_tools.correct({'fields': body['fields'], 'tool': body['tool'], 'text': 'the supplier is 10 days late'})['edits'])
+        self.assertEqual([item['item'] for item in same['left_out'] if 'possible change' in item['reason']], ['The backup supplier takes 5 days'], 'the one that is used is not listed')
+
+    def test_our_stock_behind_a_what_if_stays_with_today(self):
+        text = f'{SWITCH} What if the supplier is 10 days late? We have 21 days of stock and sales increase in summer.'
+        self.assertEqual(pack_modes.take(text, 'what_if')[1], ['the supplier is 10 days late'])
+        both = pack_modes.take(f'{SWITCH} What if the supplier is 10 days late? We have 21 days of stock and sales fall to 100 units a day.', 'what_if')[1]
+        self.assertEqual(len(both), 2, 'a second number may be a change, so it is asked about')
 
     def test_after_a_what_if_with_a_colon_our_own_figures_stay_with_today(self):
         for text in ('We have 21 days of stock.', 'Our stock is 21 days now.'):

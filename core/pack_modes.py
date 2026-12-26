@@ -11,7 +11,7 @@ from core import translator
 from core.seed_files import DECISION, LABELLED, SUGGESTED
 
 MODES = ('vote', 'what_if', 'plan')
-MINUTES = {'vote': 40, 'what_if': 80, 'plan': 35}          # measured on this Mac, rounded up (docs/search-bar-tools.md)
+MINUTES = {'vote': 40, 'what_if': 90, 'plan': 35}          # measured on this Mac, rounded up (docs/search-bar-tools.md)
 NAMES = {'vote': 'Vote', 'what_if': 'What if', 'plan': 'Suggest a plan'}
 DOES = {'vote': 'the personas support or oppose one decision',
         'what_if': 'the personas vote twice, on today and on your change',
@@ -41,7 +41,7 @@ MORE = re.compile(r"(?:or|and|maybe|perhaps)\b[\s,]*(?:(?:(?:what\s+)?if|with|by
                   r"|(?:or|and|maybe|perhaps)\b(?!.*\b(?:we|i|our|my|have|has|now|today|currently|normally|usually)\b)(?=.*\d).*\?", re.I)              # "What if it is 10 days late? Or 15 days?"
 # A sentence behind a What if that goes on with it: "Then sales fall to 100." Words about today keep it with the data.
 GOES_ON = re.compile(r"(?=.*\d)(?:(?!.*\b(?:we|i|our|my|have|has|now|today|currently|normal|normally|usual|usually|current)\b)(?:and|then|also|plus|or|in\s+that\s+case|at\s+the\s+same\s+time|meanwhile)\b.*"
-                     r"|(?!.*\b(?:now|today|currently|normally|usually)\b).*\b(?:rise|fall|drop|grow|increase|decrease|jump|climb|shrink|go(?:es)?\s+(?:up|down)|double)s?\b.*)", re.I | re.S)
+                     r"|(?!.*\b(?:now|today|currently|normally|usually)\b)(?!.*\b(?:we|i)\s+(?:still\s+|only\s+)?have\s+\D{0,12}\d[\d.,]*\D*\Z).*\b(?:rise|fall|drop|grow|increase|decrease|jump|climb|shrink|go(?:es)?\s+(?:up|down)|double)s?\b.*)", re.I | re.S)
 ABOUT_TODAY = re.compile(r"\b(?:we|i|our|my|have|has|now|today|currently|normal|normally|usual|usually|current)\b", re.I)
 COMPARE = re.compile(r"(?:compare|contrast|simulate|try|test)\b(?=.*\d)|.*\b(?:scenario|hypothetical(?:ly)?)\b", re.I)
 WITH = re.compile(r'\b(?:would|will|could)\b.*\b(?:with|at)\b.*\d', re.I)
