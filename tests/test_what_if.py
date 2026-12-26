@@ -129,8 +129,28 @@ class CardTests(unittest.TestCase):
         self.assertEqual(rows(table)['Price on 2 Mar 2026'], ('103 USD', '80 USD'))
         self.assertNotIn('tool', read('Buy now.\n' + PRICES.replace('volume (shares)', 'what if (shares)'), pack='finance'))
         with no_model():
-            self.assertEqual(pack_tools._typed({'text': f'{SWITCH}\n| Stock | note |\n|---|---|\n| 21 days | What should we do? |'})[0], SWITCH, 'the cells of a table are not typed words')
+            self.assertNotIn('tool', pack_tools.read({'text': f'{SWITCH}\n\n| Stock | Delay | Note |\n|---|---|---|\n| 21 days | 10 days | What should we do? |', 'file': None, 'choice': '', 'pack': 'supply_chain'}), 'the cells of a table are not typed words')
         self.assertNotIn('tool', read(PRICES.replace(',5200', ',5200,What should I do?').replace('(shares)', '(shares),note').replace(',6100', ',6100,').replace(',8800', ',8800,What if'), pack='finance'))
+
+    def test_two_tables_keep_their_headings(self):
+        table = '| Figure | Value |\n|---|---|\n'
+        body = read(f'{table}| Stock | 21 days |\n| Delay | 0 days |\n\nBackup supplier\n\n{table}| Delivery time | 5 days |\n\n{SWITCH} What if the supplier is 10 days late?')
+        self.assertEqual([(line['label'], line['now']) for line in body['what_if']['lines']], [('Stock', '21 days'), ('Delay', '0 days'), ('Backup delivery time', '5 days')])
+
+    def test_a_list_of_changes_is_used_whole_or_refused(self):
+        lines = ['Delay: 10 days', 'Sales: 300 units/day', 'Normal delivery time: 9 days', 'Backup delivery time: 6 days', 'Stock: 10 days']
+        for mark in ('- {1}', '{0}. {1}', '{0}) {1}', '{1}'):
+            body = read(f'{NOW}\n{SWITCH}\nWhat if:\n' + '\n'.join(mark.format(at, line) for at, line in enumerate(lines, 1)))
+            self.assertEqual([option['label'] for option in body['asking']['options']], [*lines, 'All of them together'], mark)
+            self.assertEqual(len(rows(edited(body, body['asking']['options'][-1]['edits']))), 5)
+            self.assertFalse([item for item in body['left_out'] if 'number' in item['item']])
+        with self.assertRaisesRegex(SeedError, 'at most 8 changes'):
+            read(f'{NOW}\n{SWITCH}\nWhat if:\n' + '\n'.join(lines * 2))
+
+    def test_a_number_that_is_no_figure_is_listed_as_left_out(self):
+        body = read(f'{NOW}\n{SWITCH} What happens in the next 30 days if the delay is 10 days?')
+        self.assertEqual((body['missing'], rows(body)), ([], {'Delay': ('0 days', '10 days')}))
+        self.assertIn('The number 30 in your question', [item['item'] for item in body['left_out']])
 
     def test_a_date_in_the_middle_and_the_last_price(self):
         body = read('Buy now. What if the last price is 80?', pack='finance', file=('prices.csv', PRICES))
@@ -157,7 +177,7 @@ class CardTests(unittest.TestCase):
         good = body['tool']
         for tool in ([], 'what_if', {}, {'mode': 'vote'}, {'mode': 'swarm'}, {'mode': ['what_if']}, dict(good, extra=1), dict(good, changes='x'), dict(good, changes=[{'row': 0, 'name': 'current_delay'}]), dict(good, said='x' * 301),
                      dict(good, said=5), dict(good, changes=good['changes'] * 2), dict(good, changes=[{'row': 0, 'name': 'current_delay', 'value': 5, 'unit': 'days'}]), dict(good, changes=[{'row': True, 'name': 'current_delay', 'value': '5', 'unit': 'days'}]),
-                     dict(good, changes=[{'row': -1, 'name': 'current_delay', 'value': '5', 'unit': 'days'}]), dict(good, changes=[{'row': 0, 'name': f'x{at}', 'value': '1', 'unit': 'days'} for at in range(17)]), dict(good, several=['x'] * 6)):
+                     dict(good, changes=[{'row': -1, 'name': 'current_delay', 'value': '5', 'unit': 'days'}]), dict(good, changes=[{'row': 0, 'name': f'x{at}', 'value': '1', 'unit': 'days'} for at in range(17)]), dict(good, several=['x'] * 9)):
             with self.subTest(tool=str(tool)[:80]), self.assertRaises(SeedError):
                 pack_tools.preview(body['fields'], tool)
         for change in ({'row': 3, 'name': 'current_delay', 'value': '5', 'unit': 'days'}, {'row': 0, 'name': 'nothing', 'value': '5', 'unit': 'days'}, {'row': 0, 'name': 'current_delay', 'value': 'ten', 'unit': 'days'}, {'row': 0, 'name': 'current_delay', 'value': '', 'unit': 'days'}):
@@ -230,6 +250,11 @@ class CorrectionTests(unittest.TestCase):
         self.assertEqual(self.say('undo', card)['kind'], 'undo')
         self.assertEqual(self.say('why 14 days?', card)['kind'], 'answer')
         self.assertEqual(self.say('it gets worse', card)['kind'], 'answer')
+        for text in ('the delay is 2 days now', 'now the delay is 2 days'):
+            both = self.say(text, card)
+            self.assertEqual((both['question'], [option['label'] for option in both['options']]), ('Is this for today, or for the What if?', ['Now', 'What if']))
+            self.assertEqual(rows(edited(card, both['options'][1]['edits'])), {'Delay': ('0 days', '2 days')})
+        self.assertFalse(edited(card, self.say('leave out sales', card)['edits'])['fields']['metrics'][1]['use'])
         for text in ('sales double', 'the delay is 2 weeks'):
             self.assertTrue(edited(card, self.say(text, card)['edits'])['asking'], 'a value that is not plain is still asked about')
 
@@ -250,6 +275,17 @@ class CorrectionTests(unittest.TestCase):
             self.assertEqual(len(options), 3, text)
             self.assertTrue(options[0]['label'].endswith(first), options[0]['label'])
             self.assertEqual(rows(edited(card, options[0]['edits']))[options[0]['label'].split(':')[0]], tuple(first.split(' → ')))
+        def asked(text, table=PRICES):
+            return read(f'Buy now. {text}', pack='finance', file=('prices.csv', table))['asking']
+        for text, label in (('What if the last price drops 10%?', 'Price on 3 Mar 2026: 97 USD → 87.3 USD'), ('What if the price on 2 March drops 10%?', 'Price on 2 Mar 2026: 103 USD → 92.7 USD')):
+            self.assertEqual([option['label'] for option in asked(text)['options']], [label])
+        for text in ('What if the price drops by 200 USD?', 'What if the price does not drop 10%?', 'What if the price is 10%?'):
+            self.assertEqual(asked(text)['question'], 'What should change in the What if?', text)
+        for text in ('What if the price is 90 or lower?', 'What if the price is more than 90?'):
+            self.assertTrue(all('90 USD' not in option['label'] for option in asked(text)['options']) and asked(text)['question'].endswith('90 USD?'), text)
+        costs = 'date,backup_extra_cost (%)\n2026-03-01T09:00:00Z,10\n2026-03-02T09:00:00Z,15\n'
+        self.assertEqual(rows(read(f'{SWITCH} What if the last backup extra cost is 30%?', file=('costs.csv', costs)))['Backup extra cost on 2 Mar 2026'], ('15%', '30%'), 'a percentage is the new value itself')
+        self.assertIn('another currency', asked('What if the price drops 10 EUR?')['hint'])
         self.assertIn('another currency', read('Buy now. What if the price is 90 EUR?', pack='finance', file=('prices.csv', PRICES))['asking']['hint'])
 
     def test_the_examples_on_the_card_work(self):
@@ -267,7 +303,8 @@ class CorrectionTests(unittest.TestCase):
     def test_questions_about_the_card_never_change_the_kind_of_run(self):
         vote, plan = read(f'{NOW}\n{SWITCH}'), read(f'{NOW}\nWhat should we do?')
         for text in ('How do I change the stock?', 'How can I change the delay?', 'How do I save this?', 'How do I stop this?', 'Tell me how to undo', 'How to change the seed', 'What is the plan?', 'What if I made a mistake?',
-                     'What happens if I press yes?', 'What happens to my data if I close this?', 'Will it change if I run it again?', 'make the plan shorter'):
+                     'What do I do to save this?', 'What should I do to change the delay?', 'What can I do about a wrong number?', 'Find a fix for the typo', 'What happens if only 100 personas answer?', 'Will the vote change if I set the seed to 9?',
+                     'What about if I type 12?', 'What happens if I press yes?', 'What happens to my data if I close this?', 'Will it change if I run it again?', 'make the plan shorter'):
             for card in (vote, self.card, plan):
                 with self.subTest(text=text, mode=(card.get('tool') or {}).get('mode', 'vote')):
                     self.assertEqual(self.say(text, card)['kind'], 'answer')
@@ -276,6 +313,8 @@ class CorrectionTests(unittest.TestCase):
     def test_the_kind_of_run_can_be_changed_by_typing(self):
         for start, text, mode in ((self.card, 'cancel the what if', None), (self.card, 'make it a plan', 'plan'), (read(f'{NOW}\n{SWITCH}'), 'make this a what if', 'what_if'), (read(f'{NOW}\n{SWITCH}'), 'Switch to a plan', 'plan'), (read(f'{NOW}\n{SWITCH}'), 'Suggest a plan', 'plan')):
             self.assertEqual((edited(start, self.say(text, start)['edits']).get('tool') or {}).get('mode'), mode, text)
+        for text in ('Cancel the plan.', 'Stop the plan.', 'Change the plan.'):
+            self.assertIn('Should the personas vote on', self.say(text, read(f'{NOW}\n{SWITCH}'))['question'])
         for text in ('just vote', 'only a vote please', 'Make it a normal vote.', 'vote'):
             self.assertIsNone(edited(self.card, self.say(text)['edits']).get('tool'), text)
         vote = read(f'{NOW}\n{SWITCH}')

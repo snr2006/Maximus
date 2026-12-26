@@ -17,6 +17,7 @@ DOES = {'vote': 'the personas support or oppose one decision',
         'what_if': 'the personas vote twice, on today and on your change',
         'plan': 'one persona writes a plan and the others review it'}
 
+TABLE_ROW = re.compile(r'[^\n|]*\|[^\n]*\|[^\n]*|\s*\|?[\s:|-]*-{3}[\s:|-]*')
 QUOTED = re.compile(r'“[^”\n]*”|"[^"\n]*"')
 # The same places where core.translator cuts sentences. "Max. 5" is one sentence.
 _EDGE = re.compile(r'(?<!\bmax\.)(?<!\bmin\.)(?<!\bapprox\.)(?<!\best\.)(?<!\bca\.)(?<=[.!?])\s+|\n+', re.I)
@@ -34,9 +35,10 @@ WHAT_IF = re.compile(
 # These may also describe the situation itself ("Suppose we have 21 days of stock"), so they are asked about.
 SUPPOSE = re.compile(r"(?:let's\s+|let\s+us\s+|just\s+|can\s+you\s+|could\s+you\s+|we\s+|i\s+)?(?:suppos(?:e|ing)|imagin(?:e|ing)|assum(?:e|ing)|pretend|picture|say|in\s+case)\b(?:\s+that\b)?\s*,?", re.I)
 IF = re.compile(r"(?<!\bas\s)(?<!\bonly\s)\b(?:even\s+)?if\b(?!\s+(?:possible|you\s+can|needed|necessary|so|not|any|relevant|useful)\b)", re.I)
-SCENARIO = re.compile(r".*\b(?:scenario|hypothetical(?:ly)?)\b(?:\s+(?:in\s+which|that|with|where|of))?", re.I)
+SCENARIO = re.compile(r".*\b(?:scenario(?:\s+(?:\d+|[a-z])(?=\s*[:,.–—-]))?|hypothetical(?:ly)?)\b(?:\s+(?:in\s+which|that|with|where|of))?", re.I)
 TRIED = re.compile(r"(?:compare|contrast|simulate|try|test)\b(?:\s+(?:it|this|that|them))?(?:\s+(?:with|against))?", re.I)
-MORE = re.compile(r"(?:or|and|maybe|perhaps)\b(?=.*\d)", re.I)              # "What if it is 10 days late? Or 15 days?"
+MORE = re.compile(r"(?:or|and|maybe|perhaps)\b[\s,]*(?:(?:(?:what\s+)?if|with|by|even|only)\s+)*[$€£¥₹]?\d[\d.,]*\s?%?(?:\s*[^\W\d]+){0,3}\s*[?.!]*"
+                  r"|(?:or|and|maybe|perhaps)\b(?!.*\b(?:we|i|our|my|have|has|now|today|currently|normally|usually)\b)(?=.*\d).*\?", re.I)              # "What if it is 10 days late? Or 15 days?"
 COMPARE = re.compile(r"(?:compare|contrast|simulate|try|test)\b(?=.*\d)|.*\b(?:scenario|hypothetical(?:ly)?)\b", re.I)
 WITH = re.compile(r'\b(?:would|will|could)\b.*\b(?:with|at)\b.*\d', re.I)
 # "What if we switch to the backup now?" is a decision, not a changed figure.
@@ -77,6 +79,7 @@ _ASKS_PLAN = re.compile(
     rf"|(?:suggest|recommend|propose|draft|give|write|create|make|need|want|show|find)\s+(?:(?:me|us)\s+)?(?:(?:a|an|some|any|one|good|better|clear|simple|short|new)\s+)*{_THING}(?:\s+(?:instead|now|for\s+.+|to\s+.+|by\s+.+|led\s+by\s+.+|please))?"
     rf"|(?:i|we)\s+(?:need|want)\s+(?:a|some)\s+{_THING}|advise\s+(?:me|us)|help\s+(?:me|us)\s+(?:to\s+)?decide|what\s+now|any\s+(?:ideas|suggestions|advice))[\s.!?]*", re.I)
 _ON_THE_CARD = re.compile(r"\b(?:this|it|that|undo|save|stop|seed|card|list|buttons?|press|click|tap|close|run|again|mistakes?|typed?|figures?|numbers?|personas?|change|remove|delete|edit|question|plan|lead|vote|stock|delay|sales)\b", re.I)
+CONTROLS = re.compile(r"\b(?:undo|save|seed|card|list|buttons?|press|click|tap|close|run|mistakes?|typos?|types?|typed|wrong|figures?|numbers?|personas?|answers?|change|remove|delete|edit|correct|yes)\b", re.I)
 
 
 def asks_for_a_plan(text, open_plan=False):
@@ -84,7 +87,7 @@ def asks_for_a_plan(text, open_plan=False):
     bare = _bare(_masked(text.strip()))
     if re.search(r'\d', bare) or len(sentences(text)) != 1:
         return False
-    return bool(_ASKS_PLAN.fullmatch(bare)) or open_plan and bool(re.match(rf"how\s+(?:should|can|could|do|would)\s+(?:we|the\s+(?:team|company|business))\s+{_ACT}\b", bare, re.I)) and not _ON_THE_CARD.search(bare)
+    return bool(_ASKS_PLAN.fullmatch(bare)) and not CONTROLS.search(bare) or open_plan and bool(re.match(rf"how\s+(?:should|can|could|do|would)\s+(?:we|the\s+(?:team|company|business))\s+{_ACT}\b", bare, re.I)) and not _ON_THE_CARD.search(bare)
 
 
 def sentences(text):
@@ -92,6 +95,18 @@ def sentences(text):
     edges = [(match.start(), match.end()) for match in _EDGE.finditer(text)]
     starts, ends = [0] + [end for _, end in edges], [start for start, _ in edges] + [len(text)]
     return [(start, end) for start, end in zip(starts, ends) if text[start:end].strip()]
+
+
+def _spoken(text):
+    """The sentences outside a table written with "|": its cells are data, never a request. They stay where they are."""
+    spans, at = [], 0
+    for line in text.split('\n'):
+        if TABLE_ROW.fullmatch(line):
+            spans.append((at, at + len(line)))
+        at += len(line) + 1
+    if len(spans) < 2:
+        return sentences(text)
+    return [(start, end) for start, end in sentences(text) if not any(first <= start < last for first, last in spans)]
 
 
 def _masked(sentence):
@@ -149,7 +164,7 @@ def choose(words):
     """{'mode': ...} when the words plainly ask for one, else {'mode': '', 'options': [...]}, the ones that fit first."""
     text = translator.unwrapped(words)
     plain, hints = set(), set()
-    for start, end in sentences(text):
+    for start, end in _spoken(text):
         more, unsure = _signals(text[start:end])
         plain |= more
         hints |= unsure
@@ -183,19 +198,23 @@ def take(words, mode):
     text = translator.unwrapped(words)
     if mode == 'vote':
         return words, []
-    kept, taken, at, listed = [], [], 0, None         # ``listed``: the lines under a bare "What if:" hold the changes
-    for start, end in sentences(text):
+    kept, taken, at, listed, numbered = [], [], 0, None, False         # ``listed``: the lines under a bare "What if:" hold the changes
+    for start, end in _spoken(text):
         found = (_take_what_if if mode == 'what_if' else _take_question)(text[start:end])
         if found is None and mode == 'what_if':
-            line, blank = text[start:end].strip(), text[at:start].count('\n') > 1
-            if listed and not blank and re.search(r'\d', line) and not DECISION.match(line):
+            line, gap = text[start:end].strip(), text[at:start]
+            bulleted = re.match(r'(?:[-*•+]|\d+[.)](?=\s|$))', line)
+            if listed and gap.count('\n') < 2 and re.fullmatch(r'\d+[.)]', line):             # "1." of a numbered list
+                found = [], []
+            elif listed and gap.count('\n') < 2 and (listed == ':' or bulleted or numbered) and re.search(r'\d', line) and not DECISION.match(line):
                 found = [], [re.sub(r'^\s*(?:[-*•+]|\d+[.)](?=\s))\s*', '', line).strip(' .;,')]
-            elif listed is False and not blank and MORE.match(line):
+            elif listed is False and gap.count('\n') < 2 and MORE.fullmatch(line):
                 found = [], [re.sub(r'^(?:(?:or|and|maybe|perhaps)\b[\s,]*)+(?:(?:what\s+)?if\b)?', '', line, flags=re.I).strip(' .!?,')]
             else:
                 listed = None
+            numbered = found == ([], [])
         elif found is not None:
-            listed = not found[1]
+            listed, numbered = False if found[1] else re.search(r'what[\s-]*if\s*([:?]?)$', text[start:end].strip(), re.I) and (text[start:end].strip()[-1:] if text[start:end].strip()[-1:] == ':' else '-') or None, False
         if found is None:
             continue
         left, asked = found
@@ -206,9 +225,24 @@ def take(words, mode):
     return ''.join(kept).strip(), taken
 
 
+_FIGURE = re.compile(r"[$€£¥₹%]|\b(?:stocks?|inventory|sales|sell|sold|demand|units?|deliver\w*|lead\s*times?|late|delay\w*|backup|costs?|prices?|suppl\w+|reserves?|disruptions?|volumes?|shares?)\b", re.I)
+
+
+def unused(words, rest, asked):
+    """The typed numbers that are neither data nor a part of the request, so that they can be listed as left out."""
+    words = re.sub(r'(?m)^\s*\d+[.)](?=\s)|\bscenario\s+\d+', '', translator.unwrapped(words), flags=re.I)          # the numbers of a list
+    rest = re.sub(r'(?m)^\s*\d+[.)](?=\s)', '', rest)
+    left = re.findall(r'\d+(?:[.,]\d+)*', words)
+    for number in re.findall(r'\d+(?:[.,]\d+)*', ' '.join([rest, *asked])):
+        if number in left:
+            left.remove(number)
+    return left
+
+
 def _figures_before(text):
     """The part of "What happens to our 21 days of stock if" that holds a figure of today, or ''."""
-    if not (digit := re.search(r'[$€£¥₹]?\d', text)):
+    text = re.sub(r'\bscenario\s+\d+', '', text, flags=re.I)
+    if not (digit := re.search(r'[$€£¥₹]?\d', text)) or not _FIGURE.search(text):
         return ''
     words = []
     for word in reversed(text[:digit.start()].split()):
@@ -229,7 +263,7 @@ def _take_what_if(sentence):
             return None
         begin = len(said) - len(_bare(said))
         cue = SCENARIO.match(said) or TRIED.match(said, begin)
-        beside = not SCENARIO.match(said) and re.search(r'\b(?:with|against|to|and)\b(?=[^,;]*\d)', said[cue.end():], re.I)
+        beside = re.match(r'(?:compare|contrast|test)\b(?!.*\b(?:with|against)\s*$)', said[begin:cue.end()], re.I) and re.search(r'(?<=\d)([^,;]*?)\b(?:with|against|to)\b(?=[^,;]*\d)', said[cue.end():], re.I)
         stop = cue.end() + beside.end() if beside else cue.end()
         if not re.search(r'\d', said[stop:]):
             return None

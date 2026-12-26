@@ -11,11 +11,9 @@ from core import corrections, pack_modes, pack_runs, seed_files, seed_input, sug
 from utils.seed_readers import SeedError, detect
 
 TOOLS = {'what_if': what_if, 'plan': suggest_plan}
-_TO = r"(?:(?:please|ok(?:ay)?|no|actually|let's|just|only|do|run|make|it|this|that|change|switch|turn|go|back|to|into|i|want|instead|as)[\s,]+)*(?:(?:an?|the)\s+)?"
-NAMED = {'what_if': re.compile(_TO + r"what[\s-]*if(?:\s+(?:instead|please|now|run))*[\s.!]*", re.I),
-         'plan': re.compile(_TO + r"plan(?:\s+(?:instead|please|now))*[\s.!]*", re.I)}
-NO_MORE = re.compile(r"(?:please\s+)?(?:cancel|stop|drop|remove|forget|no)\s+(?:(?:the|this|a)\s+)?(?:what[\s-]*if|plan)[\s.!]*", re.I)
-_TABLE_ROW = re.compile(r'[^\n|]*\|[^\n]*\|[^\n]*|\s*\|?[\s:|-]*-{3}[\s:|-]*')
+_AS = r"(?:(?:please|ok(?:ay)?|no|actually|let's|just|only|instead)[\s,]+)*(?:(?:do|run|make|turn|switch|change|go|i\s+want)\s+(?:(?:it|this|that)\s+)?(?:(?:in)?to\s+)?an?\s+|(?:an?\s+)?)"
+NAMED = {mode: re.compile(rf"{_AS}{words}(?:\s+(?:instead|please|now|run))*[\s.!]*", re.I) for mode, words in (('what_if', r'what[\s-]*if'), ('plan', 'plan'))}
+NO_MORE = {mode: re.compile(rf"(?:please\s+)?(?:cancel|stop|drop|remove|forget|no)\s+(?:(?:the|this|a)\s+)?{words}[\s.!]*", re.I) for mode, words in (('what_if', r'what[\s-]*if'), ('plan', 'plan'))}
 JUST_VOTE = re.compile(r"(?:(?:please|ok(?:ay)?|no|actually|let's|let\s+them|just|only|do|run|make\s+it|back\s+to|go\s+back\s+to|change\s+(?:it\s+)?to|switch\s+(?:it\s+)?to|i\s+(?:only\s+|just\s+)?want)[\s,]+)*(?:(?:an?|the)\s+)?(?:normal\s+|plain\s+|simple\s+)?vote(?:\s+(?:instead|only|please|now))*[\s.!]*", re.I)
 
 
@@ -40,11 +38,7 @@ def _typed(payload):
     words, table = seed_files._embedded(text)
     if table:
         return words, table
-    if detect(text.encode('utf-8', 'surrogatepass')) != 'text':
-        return '', text
-    lines = text.split('\n')                                    # the rows of a table with "|" are data too
-    rows = [line for line in lines if _TABLE_ROW.fullmatch(line)]
-    return ('\n'.join(line for line in lines if not _TABLE_ROW.fullmatch(line)), '\n'.join(rows)) if len(rows) > 1 else (text, '')
+    return (text, '') if detect(text.encode('utf-8', 'surrogatepass')) == 'text' else ('', text)
 
 
 def read(payload):
@@ -73,6 +67,8 @@ def read(payload):
     tool = TOOLS[mode].start(asked)
     if mode == 'plan' and result['fields']['question'].casefold() in tool['question'].casefold():
         result['fields']['question'] = ''                      # it stayed with the data for its numbers; it is not a second question
+    if lost := pack_modes.unused(words, rest, asked):
+        result['fields']['left_out'] = seed_files._limited([{'item': f'The number {number} in your question', 'reason': 'it is not one of the figures. Add it under Details if it matters'} for number in lost] + result['fields']['left_out'])
     body = dict(TOOLS[mode].prepare(result['fields'], tool), source=result['source'])
     if mode == 'what_if' and (body['asking'] or {}).get('field') == 'statement':
         body['asking'] = result['asking']                      # it also offers the user's own words
@@ -107,8 +103,8 @@ def _change(value, note):
 def _other_request(fields, tool, text):
     """Words that plainly ask for one of the three, typed on the card. Nothing runs from here; "undo" takes it back."""
     now = 'vote' if tool is None else tool['mode']
-    if JUST_VOTE.fullmatch(text.strip()) or NO_MORE.fullmatch(text.strip()):
-        return _change(None, 'This is a vote now.') if now != 'vote' else {'kind': 'answer', 'text': f'This is a vote already. {corrections.NOTHING}'}
+    if now != 'vote' and (JUST_VOTE.fullmatch(text.strip()) or NO_MORE[now].fullmatch(text.strip())):
+        return _change(None, 'This is a vote now.')
     if named := next((mode for mode, words in NAMED.items() if mode != now and words.fullmatch(text.strip())), None):
         return _change(TOOLS[named].start([]), f'This is {"a What if" if named == "what_if" else "a plan"} now.')
     mode = pack_modes.choose(text)['mode']

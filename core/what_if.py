@@ -14,13 +14,14 @@ import re
 from core import corrections, pack_runs, plain_words, seed_input
 from core.calculator import show
 from core.live_replay import digest
+from core.pack_modes import CONTROLS
 from core.plain_words import label, phrase
 from utils import pack_ledger
 from utils.seed_readers import SeedError
 
 MAX_SAID = 300
 MAX_CHANGES = 16
-MAX_SEVERAL = 5
+MAX_SEVERAL = 8
 MAX_REASONS = 3
 MAX_ROWS_SHOWN = 6
 EXAMPLE = {'supply_chain': 'For example: the supplier is 10 days late', 'finance': 'For example: the last price is 90', 'defense': 'For example: the disruption lasts 40 days'}
@@ -62,6 +63,8 @@ def new(said='', changes=(), several=(), pick=''):
 
 def start(asked):
     """The What if part for what was typed: one supposed change, or several, which are asked about."""
+    if len(asked) > MAX_SEVERAL or any(len(text) > MAX_SAID for text in asked):
+        raise SeedError(f'A What if can have at most {MAX_SEVERAL} changes of {MAX_SAID} characters each. You typed {len(asked)}. Leave some out or make them shorter.')
     return new(asked[0]) if len(asked) == 1 else new(several=asked)
 
 
@@ -113,8 +116,8 @@ def _understood(fields, said, pick):
     for pattern, words in WORDING:
         text = pattern.sub(words, text)
     answer = corrections.read({'fields': fields, 'text': text})
-    if (by := corrections.RELATIVE.search(text) or re.search(r'%', text)) and sum(row['use'] for row in fields['rows']) > 1:
-        return _by_row(fields, text, answer, by)
+    if sum(row['use'] for row in fields['rows']) > 1 and (rows := _by_row(fields, text, answer, said)) is not None:
+        return rows
     if answer['kind'] == 'change':
         if found := split(fields, answer['edits']):
             if any(change['name'].casefold() == 'backup_extra_cost' for change in found[1]) and not re.search(r'%|per\s?cent|backup|extra|surcharge|premium|\bmore\b|dearer|higher', said, re.I):
@@ -135,27 +138,39 @@ def _understood(fields, said, pick):
     return '', corrections.plain_reason(answer['text']) if answer['kind'] == 'answer' else '', []
 
 
-def _by_row(fields, text, answer, by):
-    """"What if the price drops 10%?" with several rows: the new value is worked out for each row, and the user picks one."""
+def _by_row(fields, text, answer, said):
+    """"What if the price drops 10%?" with several rows: the new value is worked out for each row, and the user picks one.
+    None when the words are not about growth, so that they are read as usual."""
+    percent = re.search(r'%|per\s?cent', text, re.I)
+    grows = re.search(r'\b(?:(?P<up>increase)|(?P<down>decrease))\b', text, re.I) or percent and re.search(r'(?:%|per\s?cent)\s+(?:(?P<up>more|higher|dearer)|(?P<down>less|lower|cheaper|fewer))\b', text, re.I)
+    if not (grows or percent):
+        return None
     options = [answer] if answer['kind'] == 'change' else answer.get('options', [])
-    places = {int(match[2]) for option in options for edit in option['edits'] if (match := re.fullmatch(r'rows\.(\d+)\.values\.(\d+)', edit['field']))}
-    numbers = re.findall(r'\d[\d,]*(?:\.\d+)?', text)
-    word = by.groupdict().get('word') if by.groupdict() else None
-    ask = '', 'Type the new number itself, for example “the last price is 90”.', []
-    if len(places) != 1 or len(numbers) != 1 or not word:
-        return ask
-    at, = places
+    places = {(int(match[1]), int(match[2])) for option in options for edit in option['edits'] if (match := re.fullmatch(r'rows\.(\d+)\.values\.(\d+)', edit['field']))}
+    figures, numbers = {at for _, at in places}, re.findall(r'\d[\d,]*(?:\.\d+)?', corrections.ROW.sub(' ', corrections.DATE.sub(' ', text)))
+    if len(figures) == 1 and fields['metrics'][next(iter(figures))]['unit'].casefold() in ('%', 'percent'):
+        return None                                            # 30% is then the new value itself
+    if len(figures) != 1 or len(numbers) != 1 or not grows or re.search(r"\bnot\b|n't\b", text, re.I):
+        return '', 'Type the new number itself, for example “the last price is 90”.', []
+    at, = figures
     metric, amount = fields['metrics'][at], Decimal(numbers[0].replace(',', ''))
-    down, percent = re.fullmatch(corrections.DOWN, word, re.I), re.search(r'%|per\s?cent', text, re.I)
+    used = sorted((row for row, item in enumerate(fields['rows']) if item['use']), key=lambda row: (seed_input._moment(fields['rows'][row]['timestamp']) or 0, row))
+    named = {row for row, _ in places}
+    chosen = [used[-1]] if corrections.LAST.search(text) else [used[0]] if corrections.FIRST.search(text) else [row for row in used if row in named] if len(named) < len(used) else used
     found = []
-    for row, item in enumerate(fields['rows']):
-        if not item['use'] or not re.fullmatch(r'[+-]?\d+(?:\.\d+)?', item['values'][at]):
+    for row in chosen:
+        value = fields['rows'][row]['values'][at]
+        if not re.fullmatch(r'[+-]?\d+(?:\.\d+)?', value):
             continue
-        old = Decimal(item['values'][at])
-        value = old + (old * amount / 100 if percent else amount) * (-1 if down else 1)
-        change = {'row': row, 'name': metric['name'], 'value': show(value), 'unit': metric['unit']}
-        found.append((f'{_where(fields, change)}: {phrase(item["values"][at], metric["unit"])} → {phrase(change["value"], metric["unit"])}', deepcopy(fields), [change]))
-    return (f'Which {label(metric["name"]).lower()} should change?', 'Only that one row changes.' if len(found) <= MAX_ROWS_SHOWN else f'Only that one row changes. These are the newest {MAX_ROWS_SHOWN} rows. For another one, type its new number.', found[-MAX_ROWS_SHOWN:]) if found else ask
+        new_value = Decimal(value) + (Decimal(value) * amount / 100 if percent else amount) * (-1 if grows['down'] else 1)
+        if new_value < 0 <= Decimal(value):
+            continue                                           # a price or a stock below zero makes no sense
+        change = {'row': row, 'name': metric['name'], 'value': show(new_value), 'unit': metric['unit']}
+        found.append((f'{_where(fields, change)}: {phrase(value, metric["unit"])} → {phrase(change["value"], metric["unit"])}', deepcopy(fields), [change]))
+    if not found:
+        return '', 'That would be below zero. Type the new number itself.', []
+    hint = f'Only that one row changes.{"" if len(found) <= MAX_ROWS_SHOWN else f" These are the newest {MAX_ROWS_SHOWN} rows. For another one, type its new number."}'
+    return f'Which {label(metric["name"]).lower()} should change?', ' '.join(filter(None, (_other_money(fields, found[0][2], said), hint))), found[-MAX_ROWS_SHOWN:]
 
 
 def _other_money(fields, changes, said):
@@ -170,13 +185,15 @@ def _other_money(fields, changes, said):
 def names_a_change(fields, asked):
     """True when the words after "what if" name a figure or a value of this card, so that they can be a change."""
     if seed_input.prepare(fields)['missing']:
-        return any(re.search(r'\d', text) for text in asked)
+        return any(re.search(r'\d', text) and not CONTROLS.search(text) for text in asked)
+    if any(CONTROLS.search(text) for text in asked):
+        return False                                           # "What if I made a mistake?" is about the card
     for text in asked:
         try:
             found = _understood(seed_input.prepare(fields)['fields'], text, '') if len(text) <= MAX_SAID else ()
         except SeedError:
             continue
-        if len(found) == 2 or len(found) == 3 and found[2]:
+        if len(found) == 2 or len(found) == 3 and found[2] and not found[0].startswith('Which one should be'):
             return True
     return False
 
@@ -211,7 +228,7 @@ def prepare(fields, tool):
         return _open(base, tool, _today(base, tool))
     if tool['several']:
         together = ' and '.join(tool['several'])
-        return _open(base, tool, {'field': 'tool.said', 'question': 'Which change should the What if have?', 'hint': 'You typed more than one.', 'typed': '', 'options': [
+        return _open(base, tool, {'field': 'tool.said', 'question': 'Which change should the What if have?', 'hint': 'You typed more than one.' + ('' if len(together) <= MAX_SAID else ' Together they are too long. Type them shorter to use all of them.'), 'typed': '', 'options': [
             {'label': text[:1].upper() + text[1:], 'edits': [{'field': 'tool', 'value': new(text)}]} for text in tool['several']]
             + [{'label': 'All of them together', 'edits': [{'field': 'tool', 'value': new(together)}]}] * (len(together) <= MAX_SAID)})
     if tool['said']:
@@ -361,8 +378,13 @@ def correct(fields, tool, text):
 def _the_change(fields, tool, text, now):
     """Typed while the card asks what should change: the words are the change, never a correction of today."""
     said = ' '.join(text.split())
-    if now['kind'] == 'change' and all(edit['field'] == 'statement' for edit in now['edits']) or len(said) > MAX_SAID:
-        return now
+    if now['kind'] == 'change' and all(edit['field'] == 'statement' or edit['field'].endswith('.use') for edit in now['edits']) or len(said) > MAX_SAID:
+        return now                                             # the decision, or a figure that is left out of both halves
+    today = re.compile(r'\b(?:right\s+now|now|today|currently|at\s+the\s+moment)\b[\s,:]*', re.I)
+    if today.search(said) and now['kind'] in ('change', 'ask'):
+        for_now = [dict(now, label='Now')] if now['kind'] == 'change' else [dict(option, label=f'Now: {option["label"]}') for option in now['options']]
+        later = {'kind': 'change', 'edits': [{'field': 'tool', 'value': dict(tool, said=' '.join(today.sub(' ', said).split()), several=[])}], 'changes': [], 'note': 'This is the change for the What if. Type “undo” to take it back.'}
+        return {'kind': 'ask', 'question': 'Is this for today, or for the What if?', 'hint': '', 'options': [*for_now[:corrections.MAX_BUTTONS - 1], dict(later, label='What if')]}
     try:
         found = _understood(fields, said, tool['pick'])
     except SeedError as error:

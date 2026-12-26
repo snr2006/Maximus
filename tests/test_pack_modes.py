@@ -73,6 +73,9 @@ class ChoiceTests(unittest.TestCase):
         for words, now, then in (
                 ('What happens to our 21 days of stock if sales are 300 units a day?', 'Our 21 days of stock.', ['sales are 300 units a day']), ('What about 21 days of stock if the delay is 9 days?', '21 days of stock.', ['the delay is 9 days']),
                 ('Would they still switch with 21 days of stock if the delay is 9 days?', '21 days of stock.', ['the delay is 9 days']), ('What happens with a delay of 10 days if sales are 300?', 'A delay of 10 days.', ['sales are 300']),
+                ('Switch now. Do a what if. We have 21 days of stock. The supplier is 0 days late.', 'Switch now.  We have 21 days of stock. The supplier is 0 days late.', []), ('Stock: 21 days\nI want a what if.\nDelay: 0 days', 'Stock: 21 days\n\nDelay: 0 days', []),
+                ('What if the supplier is 10 days late? And we have 21 days of stock.', 'And we have 21 days of stock.', ['the supplier is 10 days late']), ('Compare with sales of 300 and a delay of 10 days.', '', ['sales of 300 and a delay of 10 days']),
+                ('Try sales of 300 and a delay of 10 days', '', ['sales of 300 and a delay of 10 days']), ('Simulate sales of 300 units a day with a delay of 10 days', '', ['sales of 300 units a day with a delay of 10 days']),
                 ('Compare 21 days of stock with 10 days of stock', '21 days of stock.', ['10 days of stock']), ('Test 200 units a day against 300 units a day', '200 units a day.', ['300 units a day']),
                 ('Scenario: the supplier is 10 days late.', '', ['the supplier is 10 days late']), ('Hypothetically the supplier is 10 days late.', '', ['the supplier is 10 days late']), ('Simulate the supplier being 10 days late.', '', ['the supplier being 10 days late']),
                 ('Try the scenario with sales of 300', '', ['sales of 300']), ('Whatif the supplier is 10 days late', '', ['the supplier is 10 days late']), ('What if the supplier is 10 days late? Or 15 days?', '', ['the supplier is 10 days late', '15 days']),
@@ -82,6 +85,9 @@ class ChoiceTests(unittest.TestCase):
                 rest, asked = pack_modes.take(words, 'what_if')
                 self.assertEqual((rest, asked), (now, then))
                 self.assertEqual(sorted(re.findall(r'\d+', words)), sorted(re.findall(r'\d+', rest + ' ' + ' '.join(asked))))
+                self.assertEqual(pack_modes.unused(words, rest, asked), [])
+        words = 'What happens in the next 30 days if the delay is 10 days?'
+        self.assertEqual(pack_modes.unused(words, *pack_modes.take(words, 'what_if')), ['30'], 'a number that is no figure is reported')
 
     def test_the_question_is_taken_out_and_its_numbers_are_kept(self):
         self.assertEqual(pack_modes.take('We have 21 days of stock and the supplier is 10 days late, what should we do?', 'plan'),
