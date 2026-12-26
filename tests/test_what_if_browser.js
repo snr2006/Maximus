@@ -170,6 +170,15 @@ const DECISION = 'Switch to the backup supplier now.', WHAT_IF = NOW + DECISION 
     await send(NOW + DECISION);
     await asks('^Is this right');
     assert.equal(await mode(), 'vote');
+    // Tapped first and typed afterwards: the words in the search bar are the change, and today's figures stay as they are.
+    await page.click('.pack-modes [data-mode="what_if"]');
+    await asks('^What should change in the What if\\?$');
+    await send('the supplier is 10 days late');
+    await page.locator('.pack-top .pack-two').waitFor();
+    assert.deepEqual((await table())[3], ['Delay', '0 days', '10 days changed']);
+    await send('just vote');
+    await page.waitForFunction(() => document.querySelector('.pack-modes [aria-pressed="true"]').dataset.mode === 'vote' && !document.getElementById('pack-start').disabled);
+    assert.match(await text('.pack-list'), /Delay: 0 days/);
     await page.click('#pack-start');
     await says('#pack-result', '256 of 256');
     assert.deepEqual(Object.keys(JSON.parse(requests.filter(item => item.path === '/api/packs/runs').pop().body)).sort(), ['fields', 'incognito', 'pack_sha256', 'session_id', 'text_sha256']);

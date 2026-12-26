@@ -51,7 +51,7 @@ RULES = {
 
 _LEADS = re.compile(r"\b(?:lead(?:er|s|ing)?(?![\s-]*times?\b)|led\s+by|persona|written\s+by|writes?|written|author|drafts?|drafted|in\s+charge|planner|make\s+the\s+plan|makes\s+the\s+plan)\b", re.I)
 _SMALL = re.compile(r"\b(?:please|can|could|you|use|let|have|make|ask|pick|choose|take|try|change|switch|set|it|to|be|is|as|the|an?|with|by|instead|analyst|manager|economist|specialist|expert|person|i|want|would|like|should|do|this|plan|now|ok(?:ay)?|no|and)\b|[\s.,!?“”\"':;-]", re.I)
-_UNSURE = re.compile(r"\b(?:not|never|without|except|instead\s+of|rather\s+than|or|who|why|which|what|how)\b|n't\b", re.I)
+_UNSURE = re.compile(r"\bno\s+(?!,)|\b(?:not|never|without|except|instead\s+of|rather\s+than|or|who|why|which|what|how)\b|n't\b", re.I)
 _QUESTION = re.compile(r"(?:(?:please\s+)?(?:change|set|make)\s+)?(?:the|my)\s+question\s*(?:should\s+be|must\s+be|is|to|:|=)+\s*[:“\"]?\s*(?P<said>\S.*?)[”\"]?\s*", re.I | re.S)
 _ID = re.compile(r'\b[a-z_]+-[a-z_]+-\d{3}\b')
 
@@ -86,7 +86,7 @@ def shape(tool):
 
 def start(asked):
     """The plan part for what was typed. A question that is too long is asked for again, never cut."""
-    question = ' '.join(dict.fromkeys(said['said'] if (said := _QUESTION.fullmatch(text)) else text for text in asked))
+    question = ' '.join(dict.fromkeys(said['said'] if (said := _QUESTION.fullmatch(text)) and said['said'].endswith('?') else text for text in asked))
     return {'mode': 'plan', 'lead': '', 'question': question if len(question) <= seed_input.MAX_QUESTION else ''}
 
 
@@ -221,6 +221,8 @@ def correct(fields, tool, text):
     """A correction while a plan is open. The figures are read as for a vote; a plan has no decision to change."""
     tool = shape(tool)
     said = isinstance(text, str) and _QUESTION.fullmatch(text.strip())
+    if said and not (said['said'].endswith('?') or re.search(r'[:=“"]', text) or re.match(r'(?:what|how|which|where|when|who|should|can|suggest|give|help)\b', said['said'], re.I)):
+        return {'kind': 'answer', 'text': f'Type the new question, for example “my question is: How do we keep the costs down?” {corrections.NOTHING}', 'again': True}
     if said and len(said['said']) <= seed_input.MAX_QUESTION:
         return _new_question(tool, ' '.join(said['said'].split()))
     answer = corrections.read({'fields': dict(fields, statement=STAND_IN) if isinstance(fields, dict) else fields, 'text': text})

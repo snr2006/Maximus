@@ -287,7 +287,8 @@
     lead.append(...swapped(body.plan.lead.shown, crossed('lead')), node('span', ` It writes the plan. Chosen because ${body.plan.lead.why}.`));
     others.setAttribute('role', 'group'); others.setAttribute('aria-label', 'Another lead persona');
     others.append(...body.plan.others.map(item => button(`Use the ${item.label}`, () => apply([{field: 'tool.lead', value: item.id}]))));
-    box.append(asked, lead, others); return box;
+    box.append(asked); if (body.fields.question) box.append(node('p', `It is also given your other question: “${body.fields.question}”`, 'pack-hint'));
+    box.append(lead, others); return box;
   }
   function finishReview(body, hint) {
     const out = body.left_out.map(item => item.item.length > 60 ? `${item.item.slice(0, 57)}…` : item.item);

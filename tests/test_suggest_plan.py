@@ -16,7 +16,7 @@ from core.ingestion import PROJECT_ROOT
 from core.swarm_packs import load_pack
 from tests import isolation
 from tests.test_lead_persona import Fixture, PROPOSAL, context, wait_for
-from tests.test_seed_input import RunBoundary, StatementIsDataTests as _Statement, no_model, start_web
+from tests.test_seed_input import RunBoundary, StatementIsDataTests as _Statement, STORY, STORY_FOUND, no_model, start_web
 from tests.test_simple_input import HOSTILE, SWITCH
 from tests.test_what_if import PRICES, edited, read
 from utils import pack_ledger
@@ -173,6 +173,20 @@ class CorrectionTests(unittest.TestCase):
                 answer = self.say(text)
                 self.assertEqual((answer['kind'], answer['question'], len(answer['options'])), ('ask', 'Which persona should lead?', 3))
         self.assertIn('There is no persona', self.say('supply_chain-logistics-999')['text'])
+
+    def test_a_changed_question_is_the_only_one_that_is_sent(self):
+        card = pack_tools.preview(dict(self.card['fields'], question='Is it wise?'), self.card['tool'])
+        self.assertIn('Is it wise?', card['text'], 'another question of the user stays, and the card shows it')
+        with no_model(STORY_FOUND):
+            card = pack_tools.read({'text': STORY + ' How do we cope with a delay of 10 days?', 'file': None, 'choice': '', 'pack': 'supply_chain'})
+        self.assertEqual((card['fields']['question'], card['tool']['question']), ('', 'How do we cope with a delay of 10 days?'))
+        after = edited(card, self.say('How do we cut costs?', card)['edits'])
+        self.assertNotIn('cope', after['text'])
+
+    def test_no_and_a_wrong_question_are_understood(self):
+        self.assertEqual(self.say('no climate analyst')['kind'], 'ask')
+        self.assertEqual(self.say('no, the climate analyst')['kind'], 'change')
+        self.assertIn('Type the new question', self.say('My question is wrong')['text'])
 
     def test_figures_the_question_and_the_kind_of_run_can_be_typed(self):
         self.assertEqual(self.say('the lead time is 12 days')['edits'], [{'field': 'rows.0.values.2', 'value': '12'}], '"lead time" is a figure')

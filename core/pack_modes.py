@@ -26,7 +26,7 @@ _FILLER = re.compile(r"(?:(?:and|but|so|or|now|also|then|ok(?:ay)?|well|please|h
 # ---- What if
 _ASK_IF = r"(?:when|if)"
 WHAT_IF = re.compile(
-    rf"\bwhat[\s-]+if(?:'s)?\b(?P<noun>(?:\s+(?:analysis|scenario|test|run|comparison|vote|question|check|case))?)"
+    rf"\bwhat[\s-]*if(?:'s)?\b(?P<noun>(?:\s+(?:analysis|scenario|test|run|comparison|vote|question|check|case))?)"
     rf"|\b(?:what|how)\s+(?:happens|would\s+happen|will\s+happen|could\s+happen|changes|would\s+change|will\s+change|about)\b(?:\s+(?!{_ASK_IF}\b)[^\s,;?]+){{0,6}}?\s+{_ASK_IF}\b"
     rf"|\b(?:how|what)\s+(?:would|will|do|does|could)\s+(?:the\s+|our\s+|my\s+|your\s+|their\s+)?(?:votes?|result|results|answer|answers|personas?|outcome|decision|facts?|numbers?|this|that|it|things?)\s+(?:look|change|vary|differ|move|be|shift|vote|say|decide)\b(?:\s+(?!{_ASK_IF}\b)[^\s,;?]+){{0,4}}?\s+{_ASK_IF}\b"
     rf"|\b(?:would|will|does|do|could)\s+(?:the\s+|our\s+|my\s+|your\s+|their\s+)?(?:votes?|result|results|answer|answers|personas?|outcome|decision|facts?|numbers?|this|that|it|anything|things?)\s+(?:still\s+)?(?:change|be|differ|look|vote|hold|stay|say|decide|move)\b(?:\s+(?!{_ASK_IF}\b)[^\s,;?]+){{0,4}}?\s+{_ASK_IF}\b"
@@ -34,6 +34,9 @@ WHAT_IF = re.compile(
 # These may also describe the situation itself ("Suppose we have 21 days of stock"), so they are asked about.
 SUPPOSE = re.compile(r"(?:let's\s+|let\s+us\s+|just\s+|can\s+you\s+|could\s+you\s+|we\s+|i\s+)?(?:suppos(?:e|ing)|imagin(?:e|ing)|assum(?:e|ing)|pretend|picture|say|in\s+case)\b(?:\s+that\b)?\s*,?", re.I)
 IF = re.compile(r"(?<!\bas\s)(?<!\bonly\s)\b(?:even\s+)?if\b(?!\s+(?:possible|you\s+can|needed|necessary|so|not|any|relevant|useful)\b)", re.I)
+SCENARIO = re.compile(r".*\b(?:scenario|hypothetical(?:ly)?)\b(?:\s+(?:in\s+which|that|with|where|of))?", re.I)
+TRIED = re.compile(r"(?:compare|contrast|simulate|try|test)\b(?:\s+(?:it|this|that|them))?(?:\s+(?:with|against))?", re.I)
+MORE = re.compile(r"(?:or|and|maybe|perhaps)\b(?=.*\d)", re.I)              # "What if it is 10 days late? Or 15 days?"
 COMPARE = re.compile(r"(?:compare|contrast|simulate|try|test)\b(?=.*\d)|.*\b(?:scenario|hypothetical(?:ly)?)\b", re.I)
 WITH = re.compile(r'\b(?:would|will|could)\b.*\b(?:with|at)\b.*\d', re.I)
 # "What if we switch to the backup now?" is a decision, not a changed figure.
@@ -65,6 +68,23 @@ ASKS_US = re.compile(r"(?:can|could|would|will)\s+you\b|please\b|i\s+(?:want|nee
 _TAIL = re.compile(r"\s*(?:[,;–—]|\s-)\s*(?:then\s+|and\s+|so\s+)?(?=(?:should|shall|do|does|would|will|is|are|can|could|what|how|which)\s)|\s+then\s+(?=(?:should|do|would|will|what)\b)", re.I)
 _BREAK = re.compile(r"(?:[,;:–—-]\s*now\b|[\s,;:–—-]|\b(?:and|so|but|then|or)\b)*$", re.I)
 _LEAD_IN = re.compile(r"(?:(?:please|can\s+you|could\s+you|i\s+want(?:\s+to)?|i\s+wonder|let's|let\s+us|now)\s+)*(?:(?:run|do|make|try|show|give|want|see|wonder)\s*)?(?:(?:me|us)\s*)?(?:an?|the|another)?[\s,]*", re.I)
+
+
+# On an open card, "How do I change this?" is a question about the card. Only words that plainly ask for a plan change the run.
+_ASKS_PLAN = re.compile(
+    rf"(?:(?:can|could|would|will)\s+you\s+(?:please\s+)?|i(?:'d|\s+would)?\s+(?:want|like)\s+(?:you\s+to\s+)?)?(?:"
+    rf"what\s+(?:should|can|could|must|do|would)\s+(?:we|i|you)\s+(?:do|try|suggest|recommend|advise|propose)(?:\s+(?:now|next|here|first|about\s+.+|to\s+.+))?"
+    rf"|(?:suggest|recommend|propose|draft|give|write|create|make|need|want|show|find)\s+(?:(?:me|us)\s+)?(?:(?:a|an|some|any|one|good|better|clear|simple|short|new)\s+)*{_THING}(?:\s+(?:instead|now|for\s+.+|to\s+.+|by\s+.+|led\s+by\s+.+|please))?"
+    rf"|(?:i|we)\s+(?:need|want)\s+(?:a|some)\s+{_THING}|advise\s+(?:me|us)|help\s+(?:me|us)\s+(?:to\s+)?decide|what\s+now|any\s+(?:ideas|suggestions|advice))[\s.!?]*", re.I)
+_ON_THE_CARD = re.compile(r"\b(?:this|it|that|undo|save|stop|seed|card|list|buttons?|press|click|tap|close|run|again|mistakes?|typed?|figures?|numbers?|personas?|change|remove|delete|edit|question|plan|lead|vote|stock|delay|sales)\b", re.I)
+
+
+def asks_for_a_plan(text, open_plan=False):
+    """Words typed on an open card that plainly ask for a plan. With a plan open, another "How do we ...?" is its new question."""
+    bare = _bare(_masked(text.strip()))
+    if re.search(r'\d', bare) or len(sentences(text)) != 1:
+        return False
+    return bool(_ASKS_PLAN.fullmatch(bare)) or open_plan and bool(re.match(rf"how\s+(?:should|can|could|do|would)\s+(?:we|the\s+(?:team|company|business))\s+{_ACT}\b", bare, re.I)) and not _ON_THE_CARD.search(bare)
 
 
 def sentences(text):
@@ -163,9 +183,19 @@ def take(words, mode):
     text = translator.unwrapped(words)
     if mode == 'vote':
         return words, []
-    kept, taken, at = [], [], 0
+    kept, taken, at, listed = [], [], 0, None         # ``listed``: the lines under a bare "What if:" hold the changes
     for start, end in sentences(text):
         found = (_take_what_if if mode == 'what_if' else _take_question)(text[start:end])
+        if found is None and mode == 'what_if':
+            line, blank = text[start:end].strip(), text[at:start].count('\n') > 1
+            if listed and not blank and re.search(r'\d', line) and not DECISION.match(line):
+                found = [], [re.sub(r'^\s*(?:[-*•+]|\d+[.)](?=\s))\s*', '', line).strip(' .;,')]
+            elif listed is False and not blank and MORE.match(line):
+                found = [], [re.sub(r'^(?:(?:or|and|maybe|perhaps)\b[\s,]*)+(?:(?:what\s+)?if\b)?', '', line, flags=re.I).strip(' .!?,')]
+            else:
+                listed = None
+        elif found is not None:
+            listed = not found[1]
         if found is None:
             continue
         left, asked = found
@@ -176,6 +206,18 @@ def take(words, mode):
     return ''.join(kept).strip(), taken
 
 
+def _figures_before(text):
+    """The part of "What happens to our 21 days of stock if" that holds a figure of today, or ''."""
+    if not (digit := re.search(r'[$€£¥₹]?\d', text)):
+        return ''
+    words = []
+    for word in reversed(text[:digit.start()].split()):
+        if re.fullmatch(r"(?:what|how|compare|contrast|simulate|test|try|happens?|would|will|could|do|does|changes?|about|to|with|at|on|they|we|you|i|it|still|switch|vote|votes|say|support|be|for|and|if|when)", word.strip(',:;'), re.I):
+            break
+        words.insert(0, word)
+    return ' '.join([*words, re.sub(r'\s+(?:if|when|with|against|to|and)\s*$', '', text[digit.start():], flags=re.I)])
+
+
 def _take_what_if(sentence):
     said = _masked(sentence)
     if LABELLED.match(_bare(said)):
@@ -183,18 +225,25 @@ def _take_what_if(sentence):
     match = _said(WHAT_IF, said)
     begin, stop = match.span() if match else _asks_if(said) or (None, None)
     if begin is None:
-        match = COMPARE.match(_bare(said))
-        number = match and re.search(r'\b(?:with|at|to|and|against|where|of)\b(?=[^,;]*\d)', said, re.I)
-        if not number:
+        if not COMPARE.match(_bare(said)):
             return None
-        begin, stop = 0, number.end()
+        begin = len(said) - len(_bare(said))
+        cue = SCENARIO.match(said) or TRIED.match(said, begin)
+        beside = not SCENARIO.match(said) and re.search(r'\b(?:with|against|to|and)\b(?=[^,;]*\d)', said[cue.end():], re.I)
+        stop = cue.end() + beside.end() if beside else cue.end()
+        if not re.search(r'\d', said[stop:]):
+            return None
     before = _BREAK.sub('', sentence[:begin])
     before = '' if _FILLER.fullmatch(before + ' ') or _LEAD_IN.fullmatch(before) else before
     supposed, tail = _clause(sentence, stop)
     supposed = supposed.strip(' .!?')
+    more = []
+    if tail and _said(WHAT_IF, _masked(tail)) and (second := _take_what_if(tail)):     # "..., what if sales are 300?"
+        tail, more = ' '.join(filter(None, second[0])), second[1]
+    today = _figures_before(sentence[begin:stop])
     ends = '?' if SHOULD.match(_bare(before)) or re.match(r'(?:do|does|would|will|can|could|is|are|how|what)\b', _bare(before), re.I) else '.'
     asks = '.' if DECISION.match(tail) else '?'
-    return [_sentence(before, ends), _sentence(tail.rstrip('?') if asks == '.' else tail, asks)], [supposed] if supposed else []
+    return [_sentence(before, ends), _sentence(today), _sentence(tail.rstrip('?') if asks == '.' else tail, asks)], ([supposed] if supposed else []) + more
 
 
 def _take_question(sentence):

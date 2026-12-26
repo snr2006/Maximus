@@ -22,7 +22,7 @@ WHAT_IF = (
     'and what if stock is only 10 days?', 'What about if the delay grows to 20 days?', 'Run a what-if with a delay of 10 days', 'What if it gets worse?', 'Would they still support it if the price was 90?',
     'Does the answer change if the backup takes 9 days?', 'Buy now. What would change if the last price is 80?', 'Stay with the current supplier. What if the disruption lasts 40 days?',
     'Hi Maximus, what if the delay is 9 days?', 'We have 21 days of stock and delivery takes 14 days, what if the supplier is 10 days late?', 'What will happen when the supplier is 10 days late?',
-    'Would you still switch if the delay was 3 days?', 'Should we buy? What if the price falls to 80?', 'What’s the result, what if the delay is 9 days?', 'OK so what if the backup costs 30% more?')
+    'Would you still switch if the delay was 3 days?', 'Should we buy? What if the price falls to 80?', 'What’s the result, what if the delay is 9 days?', 'OK so what if the backup costs 30% more?', 'Whatif the supplier is 10 days late')
 PLAN = (
     'What should I do?', 'What should we do?', 'what can we do now?', 'What do you suggest?', 'What would you recommend?', 'Suggest a plan.', 'Please give me a plan', 'Help me decide', 'How should we respond?',
     'How do we avoid running out?', 'What is the best course of action?', 'Any ideas?', 'What are my options?', 'what now?', 'Can you suggest something?', 'I need a plan.', 'Make a plan to keep the next shipment on time.',
@@ -68,6 +68,20 @@ class ChoiceTests(unittest.TestCase):
             with self.subTest(words=words):
                 self.assertEqual(tuple(pack_modes.take(words, 'what_if')), (rest, asked))
                 self.assertFalse(set(re.findall(r'\d+', ' '.join(asked))) & set(re.findall(r'\d+', rest)), 'a supposed number never stays with the data')
+
+    def test_every_typed_number_stays_with_the_data_or_becomes_the_change(self):
+        for words, now, then in (
+                ('What happens to our 21 days of stock if sales are 300 units a day?', 'Our 21 days of stock.', ['sales are 300 units a day']), ('What about 21 days of stock if the delay is 9 days?', '21 days of stock.', ['the delay is 9 days']),
+                ('Would they still switch with 21 days of stock if the delay is 9 days?', '21 days of stock.', ['the delay is 9 days']), ('What happens with a delay of 10 days if sales are 300?', 'A delay of 10 days.', ['sales are 300']),
+                ('Compare 21 days of stock with 10 days of stock', '21 days of stock.', ['10 days of stock']), ('Test 200 units a day against 300 units a day', '200 units a day.', ['300 units a day']),
+                ('Scenario: the supplier is 10 days late.', '', ['the supplier is 10 days late']), ('Hypothetically the supplier is 10 days late.', '', ['the supplier is 10 days late']), ('Simulate the supplier being 10 days late.', '', ['the supplier being 10 days late']),
+                ('Try the scenario with sales of 300', '', ['sales of 300']), ('Whatif the supplier is 10 days late', '', ['the supplier is 10 days late']), ('What if the supplier is 10 days late? Or 15 days?', '', ['the supplier is 10 days late', '15 days']),
+                ('The supplier is 10 days late, what if sales are 300?', 'The supplier is 10 days late.', ['sales are 300']), ('What if the supplier is 10 days late, what if sales are 300?', '', ['the supplier is 10 days late', 'sales are 300']),
+                ('Stock: 21 days\nSwitch now.\nWhat if:\n- Delay: 10 days\n- Sales: 300 units/day\n\nBackup: 5 days', 'Stock: 21 days\nSwitch now.\n\n\n\n\nBackup: 5 days', ['Delay: 10 days', 'Sales: 300 units/day'])):
+            with self.subTest(words=words):
+                rest, asked = pack_modes.take(words, 'what_if')
+                self.assertEqual((rest, asked), (now, then))
+                self.assertEqual(sorted(re.findall(r'\d+', words)), sorted(re.findall(r'\d+', rest + ' ' + ' '.join(asked))))
 
     def test_the_question_is_taken_out_and_its_numbers_are_kept(self):
         self.assertEqual(pack_modes.take('We have 21 days of stock and the supplier is 10 days late, what should we do?', 'plan'),

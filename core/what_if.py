@@ -12,6 +12,7 @@ from decimal import Decimal
 import re
 
 from core import corrections, pack_runs, plain_words, seed_input
+from core.calculator import show
 from core.live_replay import digest
 from core.plain_words import label, phrase
 from utils import pack_ledger
@@ -21,13 +22,14 @@ MAX_SAID = 300
 MAX_CHANGES = 16
 MAX_SEVERAL = 5
 MAX_REASONS = 3
+MAX_ROWS_SHOWN = 6
 EXAMPLE = {'supply_chain': 'For example: the supplier is 10 days late', 'finance': 'For example: the last price is 90', 'defense': 'For example: the disruption lasts 40 days'}
 HALVES = ('now', 'what_if')
 SAME_UNIT = 'Use the same unit as now.'
 
 # "What if sales rose to 300": the same words a correction uses. Growth without "to" stays a difference, which is asked about.
 _UP, _DOWN = r'(?:rises?|rose|grows?|grew|jumps?|jumped|climbs?|climbed|increases?|increased|go(?:es)?\s+up|went\s+up)', r'(?:drops?|dropped|falls?|fell|shrinks?|shrank|declines?|declined|decreases?|decreased|reduces?|go(?:es)?\s+down|went\s+down)'
-WORDING = ((re.compile(r'\b(?:was|were|would\s+be|will\s+be|becomes?|became|gets?|got|(?:turns?|turned)\s+out\s+to\s+be)\b', re.I), 'is'),
+WORDING = ((re.compile(r'\b(?:lasts|lasted|last(?=\s+(?:for\s+)?\d)|(?:continues?|goes\s+on)\s+for|being)\b', re.I), 'is'), (re.compile(r'\b(?:was|were|would\s+be|will\s+be|becomes?|became|gets?|got|(?:turns?|turned)\s+out\s+to\s+be)\b', re.I), 'is'),
            (re.compile(r'\bhad\b', re.I), 'have'),
            (re.compile(rf'\b(?:{_UP}|{_DOWN}|changes?|changed|go(?:es)?|went|moves?|moved)\s+to\s+(?=[$€£¥₹]?\s?\d)', re.I), 'is '),
            (re.compile(r'\b(?:doubles?|doubled)\b', re.I), 'increase by 100%'), (re.compile(r'\b(?:triples?|tripled)\b', re.I), 'increase by 200%'),
@@ -45,8 +47,8 @@ def shape(tool):
         if not isinstance(part, str) or len(part) > limit or any(ord(char) < 32 and char not in '\n\t' for char in part):
             raise SeedError(f'Describe the change in at most {MAX_SAID} characters.')
     for change in tool['changes']:
-        if (not isinstance(change, dict) or set(change) != {'row', 'name', 'value'} or type(change['row']) is not int or not 0 <= change['row'] < seed_input.MAX_ROWS
-                or any(not isinstance(change[key], str) or len(change[key]) > 64 for key in ('name', 'value'))):
+        if (not isinstance(change, dict) or set(change) != {'row', 'name', 'value', 'unit'} or type(change['row']) is not int or not 0 <= change['row'] < seed_input.MAX_ROWS
+                or any(not isinstance(change[key], str) or len(change[key]) > 64 for key in ('name', 'value', 'unit'))):
             raise stale
     places = [(change['row'], change['name']) for change in tool['changes']]
     if len(set(places)) != len(places):
@@ -54,8 +56,8 @@ def shape(tool):
     return {'mode': 'what_if', 'said': ' '.join(tool['said'].split()), 'several': [' '.join(part.split()) for part in tool['several']], 'pick': tool['pick'].strip(), 'changes': [dict(change) for change in tool['changes']]}
 
 
-def new(said='', changes=(), several=()):
-    return {'mode': 'what_if', 'said': said if len(said) <= MAX_SAID else '', 'several': [part for part in several if len(part) <= MAX_SAID][:MAX_SEVERAL], 'pick': '', 'changes': list(changes)}
+def new(said='', changes=(), several=(), pick=''):
+    return {'mode': 'what_if', 'said': said if len(said) <= MAX_SAID else '', 'several': [part for part in several if len(part) <= MAX_SAID][:MAX_SEVERAL], 'pick': pick, 'changes': list(changes)}
 
 
 def start(asked):
@@ -68,11 +70,11 @@ def _index(fields, name):
 
 
 def changed(fields, changes):
-    """Today's fields with the changes made, or None when a changed figure or row is no longer in use."""
+    """Today's fields with the changes made, or None when a changed figure or row is no longer in use, or has another unit."""
     fields = deepcopy(fields)
     for change in changes:
         at = _index(fields, change['name'])
-        if at is None or change['row'] >= len(fields['rows']) or not fields['rows'][change['row']]['use']:
+        if at is None or change['row'] >= len(fields['rows']) or not fields['rows'][change['row']]['use'] or fields['metrics'][at]['unit'] != change['unit']:
             return None
         fields['rows'][change['row']]['values'][at] = change['value']
     return fields
@@ -93,7 +95,7 @@ def split(fields, edits):
         for row, values in enumerate(after['rows']):
             now = fields['rows'][row]['values'][old] if old is not None else ''
             if values['values'][at] != now:
-                changes.append({'row': row, 'name': metric['name'], 'value': values['values'][at]})
+                changes.append({'row': row, 'name': metric['name'], 'value': values['values'][at], 'unit': metric['unit']})
             today['rows'][row]['values'][at] = now
     return (today, changes) if changes else None
 
@@ -111,8 +113,13 @@ def _understood(fields, said, pick):
     for pattern, words in WORDING:
         text = pattern.sub(words, text)
     answer = corrections.read({'fields': fields, 'text': text})
+    if (by := corrections.RELATIVE.search(text) or re.search(r'%', text)) and sum(row['use'] for row in fields['rows']) > 1:
+        return _by_row(fields, text, answer, by)
     if answer['kind'] == 'change':
         if found := split(fields, answer['edits']):
+            if any(change['name'].casefold() == 'backup_extra_cost' for change in found[1]) and not re.search(r'%|per\s?cent|backup|extra|surcharge|premium|\bmore\b|dearer|higher', said, re.I):
+                value = phrase(found[1][-1]['value'], found[1][-1]['unit'])          # "the price is 90": of what, and in what?
+                return f'Do you mean that the backup supplier costs {value} more?', '', [(f'Yes, {value} more', *found)]
             return found
         return '', SAME_UNIT, []
     if answer['kind'] == 'ask':
@@ -123,9 +130,55 @@ def _understood(fields, said, pick):
             if again['kind'] == 'change' and (found := split(options[0][1], again['edits'])):
                 return found
         if options:
-            return answer['question'], answer['hint'], options
+            return answer['question'], answer['hint'] or _other_money(options[0][1], options[0][2], said), options
         return '', SAME_UNIT if len(answer['options']) else answer['hint'], []
     return '', corrections.plain_reason(answer['text']) if answer['kind'] == 'answer' else '', []
+
+
+def _by_row(fields, text, answer, by):
+    """"What if the price drops 10%?" with several rows: the new value is worked out for each row, and the user picks one."""
+    options = [answer] if answer['kind'] == 'change' else answer.get('options', [])
+    places = {int(match[2]) for option in options for edit in option['edits'] if (match := re.fullmatch(r'rows\.(\d+)\.values\.(\d+)', edit['field']))}
+    numbers = re.findall(r'\d[\d,]*(?:\.\d+)?', text)
+    word = by.groupdict().get('word') if by.groupdict() else None
+    ask = '', 'Type the new number itself, for example “the last price is 90”.', []
+    if len(places) != 1 or len(numbers) != 1 or not word:
+        return ask
+    at, = places
+    metric, amount = fields['metrics'][at], Decimal(numbers[0].replace(',', ''))
+    down, percent = re.fullmatch(corrections.DOWN, word, re.I), re.search(r'%|per\s?cent', text, re.I)
+    found = []
+    for row, item in enumerate(fields['rows']):
+        if not item['use'] or not re.fullmatch(r'[+-]?\d+(?:\.\d+)?', item['values'][at]):
+            continue
+        old = Decimal(item['values'][at])
+        value = old + (old * amount / 100 if percent else amount) * (-1 if down else 1)
+        change = {'row': row, 'name': metric['name'], 'value': show(value), 'unit': metric['unit']}
+        found.append((f'{_where(fields, change)}: {phrase(item["values"][at], metric["unit"])} → {phrase(change["value"], metric["unit"])}', deepcopy(fields), [change]))
+    return (f'Which {label(metric["name"]).lower()} should change?', 'Only that one row changes.' if len(found) <= MAX_ROWS_SHOWN else f'Only that one row changes. These are the newest {MAX_ROWS_SHOWN} rows. For another one, type its new number.', found[-MAX_ROWS_SHOWN:]) if found else ask
+
+
+def _other_money(fields, changes, said):
+    """Say it when the words hold another currency than the figure."""
+    units = {change['unit'].casefold() for change in changes}
+    wrote = [money for word, money in corrections.MONEY.items() if re.search(rf'(?<!\w){re.escape(word)}s?(?!\w)' if word.isalpha() or ' ' in word else re.escape(word), said, re.I)]
+    wrote += [money for money in set(corrections.MONEY.values()) if re.search(rf'\b{money}\b', said, re.I)]
+    known = {corrections.MONEY.get(unit, unit) for unit in units}
+    return f'You wrote another currency. This figure is in {changes[0]["unit"]}.' if wrote and known & set(corrections.MONEY.values()) and not set(wrote) & known else ''
+
+
+def names_a_change(fields, asked):
+    """True when the words after "what if" name a figure or a value of this card, so that they can be a change."""
+    if seed_input.prepare(fields)['missing']:
+        return any(re.search(r'\d', text) for text in asked)
+    for text in asked:
+        try:
+            found = _understood(seed_input.prepare(fields)['fields'], text, '') if len(text) <= MAX_SAID else ()
+        except SeedError:
+            continue
+        if len(found) == 2 or len(found) == 3 and found[2]:
+            return True
+    return False
 
 
 def _about(fields, tool, hint='', typed=''):
@@ -179,8 +232,11 @@ def prepare(fields, tool):
             base = seed_input.prepare(today)
             if base['missing']:
                 return _open(base, tool, _today(base, tool))
-    if not tool['changes']:
+    if not tool['changes'] or tool['pick']:
         return _open(base, tool, _about(base['fields'], tool))
+    if other := next((change for change in tool['changes'] if (at := _index(base['fields'], change['name'])) is not None and base['fields']['metrics'][at]['unit'] != change['unit']), None):
+        tool = new(changes=[change for change in tool['changes'] if change['name'] != other['name']], pick=other['name'])       # 10 days never becomes 10 weeks
+        return _open(base, tool, _about(base['fields'], tool, f'Its unit changed from {other["unit"]}.'))
     after = changed(base['fields'], tool['changes'])
     if after is None:
         return _open(base, new(), _about(base['fields'], new(), 'The figure that changed is no longer on the list.'))
@@ -263,10 +319,13 @@ def correct(fields, tool, text):
     """A correction while a What if is open. A figure that has two values is only changed on the side the words plainly name."""
     tool = shape(tool)
     now = corrections.read({'fields': fields, 'text': text})
-    after = changed(fields, tool['changes']) if tool['changes'] else None
-    if after is None:
+    base = seed_input.prepare(fields)
+    if now['kind'] == 'undo' or base['missing']:           # the open question is about today
         return now
-    if now['kind'] == 'undo':
+    if tool['said'] or tool['several'] or tool['pick'] or not tool['changes']:
+        return _the_change(base['fields'], tool, text, now)
+    after = changed(fields, tool['changes'])
+    if after is None:
         return now
     then = corrections.read({'fields': after, 'text': text})
     if now['kind'] == 'answer' or then['kind'] == 'answer':
@@ -297,6 +356,20 @@ def correct(fields, tool, text):
                 options.append(dict(changed_option, label=f'{side}: {option["label"]}' if places & both else option['label']))
     ask = now if now['kind'] == 'ask' else then
     return {'kind': 'ask', 'question': ask['question'], 'hint': 'Now and What if have different values.' if any(option['label'].startswith('What if') for option in options) else ask['hint'], 'options': options[:corrections.MAX_BUTTONS]}
+
+
+def _the_change(fields, tool, text, now):
+    """Typed while the card asks what should change: the words are the change, never a correction of today."""
+    said = ' '.join(text.split())
+    if now['kind'] == 'change' and all(edit['field'] == 'statement' for edit in now['edits']) or len(said) > MAX_SAID:
+        return now
+    try:
+        found = _understood(fields, said, tool['pick'])
+    except SeedError as error:
+        return {'kind': 'answer', 'text': f'{error} {corrections.NOTHING}', 'again': True}
+    if len(found) == 2 or found[2]:
+        return {'kind': 'change', 'edits': [{'field': 'tool', 'value': dict(tool, said=said, several=[])}], 'changes': [], 'note': 'This is the change for the What if. Type “undo” to take it back.'}
+    return now if now['kind'] == 'answer' else {'kind': 'answer', 'text': f'{found[1] or "Type the change with its new number."} {corrections.NOTHING}', 'again': True}
 
 
 def _touched(fields, edits):
@@ -339,7 +412,8 @@ def again(fields, tool, asked):
     fresh = dict(new(said), changes=[])
     changes = {'kind': 'change', 'edits': [{'field': 'tool', 'value': fresh}], 'changes': [], 'note': 'The What if was changed. Type “undo” to take it back.'}
     found = _understood(fields, said, '') if tool['changes'] else ()
-    if len(found) != 2 or {(item['row'], item['name']) for item in tool['changes']} <= {(item['row'], item['name']) for item in found[1]}:
+    told = [found[1]] if len(found) == 2 else [option[2] for option in found[2]] if found else []
+    if all({(item['row'], item['name']) for item in tool['changes']} <= {(item['row'], item['name']) for item in more} for more in told):
         return changes
     kept = '; '.join(label(item['name']).lower() for item in tool['changes'])
     return {'kind': 'ask', 'question': 'Only this change, or both together?', 'hint': f'The What if already changes {kept}.', 'options': [
