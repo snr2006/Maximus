@@ -735,3 +735,5 @@ main:not(.pack-open):has(.pack-panel:not([hidden])) > .replay-panel { flex-shrin
 .pack-halves .pack-list { font-size: 13px; overflow-wrap: anywhere; }
 .pack-halves .pack-tally { overflow-wrap: anywhere; }
 @media (max-width: 650px) { .pack-two th, .pack-two td { padding: 5px 6px; } .pack-halves { gap: 8px; } .pack-halves section { padding: 8px; } }
+.pack-plan { display: grid; gap: 8px; }
+.pack-plan .pack-fact span:last-child:not(.sr-only) { color: var(--muted); }

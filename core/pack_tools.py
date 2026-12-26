@@ -7,10 +7,10 @@ and correcting start nothing.
 """
 import re
 
-from core import corrections, pack_modes, pack_runs, seed_files, seed_input, what_if
+from core import corrections, pack_modes, pack_runs, seed_files, seed_input, suggest_plan, what_if
 from utils.seed_readers import SeedError, detect
 
-TOOLS = {'what_if': what_if}
+TOOLS = {'what_if': what_if, 'plan': suggest_plan}
 JUST_VOTE = re.compile(r"(?:(?:please|ok(?:ay)?|no|actually|let's|let\s+them|just|only|do|run|make\s+it|back\s+to|go\s+back\s+to|change\s+(?:it\s+)?to|switch\s+(?:it\s+)?to|i\s+(?:only\s+|just\s+)?want)[\s,]+)*(?:(?:an?|the)\s+)?(?:normal\s+|plain\s+|simple\s+)?vote(?:\s+(?:instead|only|please|now))*[\s.!]*", re.I)
 
 
@@ -52,6 +52,8 @@ def read(payload):
             return {'choose': {'question': 'What should Maximus do with this?', 'hint': 'Your words fit more than one. Nothing runs before you approve the next list.', 'modes': chosen['options']}}
     if mode == 'vote':
         return seed_files.read(payload)
+    if mode == 'plan':
+        suggest_plan.known(payload['pack'])                    # said at once, before a model reads anything
     rest, asked = pack_modes.take(words, mode)
     text = '\n'.join(filter(None, (rest, table)))
     if not text.strip() and payload.get('file') is None:
@@ -60,7 +62,7 @@ def read(payload):
     if 'choose' in result:
         return result
     body = dict(TOOLS[mode].prepare(result['fields'], TOOLS[mode].start(asked)), source=result['source'])
-    if (body['asking'] or {}).get('field') == 'statement':
+    if mode == 'what_if' and (body['asking'] or {}).get('field') == 'statement':
         body['asking'] = result['asking']                      # it also offers the user's own words
     return body
 
@@ -74,6 +76,8 @@ def correct(payload):
     """What is typed while the card is open: another request, or a correction for the one on the card."""
     fields, tool, text = payload.get('fields'), payload.get('tool'), payload.get('text')
     module = _of(tool)
+    if module is suggest_plan and (answer := suggest_plan.new_lead(fields, tool, text)):          # "let the climate analyst write the plan"
+        return answer
     if isinstance(text, str) and len(text) <= corrections.MAX_TEXT and (other := _other_request(fields, tool, text)):
         return other
     if module is None:

@@ -44,7 +44,7 @@ _WHO = r'(?:i|we|you|they|one|the\s+(?:team|company|business))'
 _THING = (r"(?:(?:action\s+|recovery\s+|response\s+|rescue\s+|step[\s-]by[\s-]step\s+)?plan(?!\s+b\b)s?|proposals?|strateg(?:y|ies)|course\s+of\s+action|next\s+(?:steps?|moves?|actions?)|way\s+(?:out|forward|ahead)|solutions?|fix(?:es)?|response"
           r"|advice|suggestions?|recommendations?|ideas?|options|actions?|steps?|something|what\s+to\s+do|how\s+to)")
 _ACT = (r'(?:do|respond|react|handle|deal|fix|solve|proceed|prepare|avoid|prevent|cope|act|manage|cover|bridge|get\s+(?:out|through|around|by)|plan|reduce|protect|survive|keep|mitigate|recover|improve|tackle|address|approach'
-        r'|go\s+(?:about|on|from|forward)|make\s+sure|save|stop|close|minimi[sz]e|limit|secure|ensure)')
+        r'|go\s+(?:about|on|from|forward)|make|save|stop|close|minimi[sz]e|limit|secure|ensure|cut|lower|raise|increase|decrease|stay|meet|reach|balance|stretch|replace|pay|afford|change|switch|fill|find|sell|win|speed)')
 PLAN = re.compile(
     rf"\bwhat\s+(?:else\s+|exactly\s+|on\s+earth\s+)?(?:should|can|could|would|must|do|shall|might|ought|to)\s+(?:{_WHO}\s+)?(?:best\s+|now\s+|need\s+to\s+|have\s+to\s+|then\s+|to\s+)?(?:do|try|suggest|recommend|advise|propose)\b"
     rf"|\bhow\s+(?:best\s+)?(?:should|can|could|do|would|must|shall|to)\s+(?:{_WHO}\s+)?(?:best\s+)?{_ACT}\b"

@@ -4,6 +4,7 @@
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const {checkLook} = require('./pack_look.js');
 const BASE = process.env.MAXIMUS_PACK_BASE, SESSION = process.env.MAXIMUS_PACK_SESSION, GATE = process.env.MAXIMUS_PACK_GATE, SHOT = process.env.MAXIMUS_PACK_SHOT;
 const NOW = 'Stock: 21 days\nSales: 200 units/day\nNormal delivery time: 14 days\nDelay: 0 days\nBackup delivery time: 5 days\n';
 const DECISION = 'Switch to the backup supplier now.', WHAT_IF = NOW + DECISION + ' What if the supplier is 10 days late?';
@@ -32,36 +33,7 @@ const DECISION = 'Switch to the backup supplier now.', WHAT_IF = NOW + DECISION 
     const table = () => page.$$eval('.pack-top .pack-two tbody tr', rows => rows.map(row => [...row.children].map(cell => cell.textContent)));
     const count = (path, method = 'POST') => requests.filter(item => item.path === path && item.method === method).length;
     const mode = () => page.locator('.pack-modes [aria-pressed="true"]').getAttribute('data-mode');
-    // Every size and both themes: nothing is cut off, nothing scrolls sideways, and the words are easy to read.
-    const look = async name => {
-      for (const viewport of [{width: 1280, height: 1000}, {width: 1000, height: 772}, {width: 360, height: 560}]) {
-        await page.setViewportSize(viewport);
-        for (const theme of ['dark', 'light']) {
-          await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
-          await page.evaluate(() => Promise.allSettled(document.getAnimations().filter(item => item instanceof CSSTransition).map(item => item.finished)));
-          const wrong = await page.evaluate(() => {
-            const numbers = color => color.match(/[\d.]+/g).map(Number), luminance = ([r, g, b]) => [r, g, b].map(v => v / 255).map(v => v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((sum, v, at) => sum + v * [.2126, .7152, .0722][at], 0);
-            const behind = item => { for (let node = item; node; node = node.parentElement) { const color = numbers(getComputedStyle(node).backgroundColor); if (color.length < 4 || color[3] === 1) return color; } return [255, 255, 255]; };
-            const found = [];
-            for (const item of document.querySelectorAll('#pack-panel, #pack-panel *, #composer, #composer *')) {
-              if (!item.offsetParent || item.closest('.sr-only') || /^(SELECT|OPTION|TEXTAREA)$/.test(item.tagName)) continue;
-              const style = getComputedStyle(item);
-              if (style.display !== 'inline' && item.clientWidth && item.scrollWidth > item.clientWidth + 1) found.push(`cut off: ${item.tagName} ${item.className} ${item.textContent.slice(0, 40)}`);
-              if (item.closest('.pack-doing, .pack-two, .pack-halves') && [...item.childNodes].some(node => node.nodeType === 3 && node.data.trim())) {
-                const [front, back] = [luminance(numbers(style.color)), luminance(behind(item))], contrast = (Math.max(front, back) + .05) / (Math.min(front, back) + .05);
-                if (contrast < 4.5) found.push(`contrast ${contrast.toFixed(2)}: ${item.tagName} ${item.textContent.slice(0, 40)}`);
-              }
-            }
-            if (document.documentElement.scrollWidth > innerWidth + 1) found.push('sideways scrolling');
-            if (document.getElementById('composer').getBoundingClientRect().bottom > innerHeight + 1) found.push('the search bar is outside the window');
-            return found;
-          });
-          if (SHOT) await page.screenshot({path: SHOT.replace('MODE', `${name}-${theme}-${viewport.width}`)});
-          assert.deepEqual(wrong, [], `${name} ${theme} ${viewport.width}`);
-        }
-      }
-      await page.setViewportSize({width: 1280, height: 1000});
-    };
+    const look = name => checkLook(page, name, SHOT);
 
     // The search bar has no mode button: the words decide, and only when a pack is selected.
     assert.equal(await page.locator('#composer button:visible').count(), await page.locator('#composer button:visible').evaluateAll(nodes => nodes.filter(node => !/vote|what if|plan/i.test(node.textContent)).length));

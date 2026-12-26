@@ -22,7 +22,7 @@
   const MODES = {vote: {name: 'Vote', minutes: 40, does: 'run a vote. The 256 personas support or oppose one decision.'},
     what_if: {name: 'What if', minutes: 80, does: 'run a What if. The 256 personas vote twice on the same decision: once for now, once with your change.'},
     plan: {name: 'Suggest a plan', minutes: 35, does: 'suggest a plan. One persona writes it, and the other 255 say if they agree.'}};
-  const BLANK = {what_if: () => ({mode: 'what_if', said: '', several: [], pick: '', changes: []})};
+  const BLANK = {what_if: () => ({mode: 'what_if', said: '', several: [], pick: '', changes: []}), plan: () => ({mode: 'plan', lead: '', question: ''})};
   let packs = [], fields = null, tool = null, kept = {}, preview = null, ticket = 0, timer = null, privateNow = false;
   let attached = null, source = '', reading = false, readText = '';          // the file or long paste beside the search bar
   let job = null, starting = false, savedCount = 0, savedTicket = 0;
@@ -267,17 +267,27 @@
     const left = new Map([...marks].filter(([key]) => mode() === 'what_if' || !key.startsWith('then:'))), facts = node('ul', null, 'pack-list');
     const crossed = key => { const was = left.get(key); left.delete(key); return was; };
     if (body.what_if) return showBoth(body, crossed, left);
+    (body.plan ? ['statement'] : ['lead', 'question']).forEach(key => left.delete(key));
     facts.append(...body.plain.map(item => {
       const [, row, , at] = (item.field || '').split('.');
       return line(item.label, item.value, item.field && crossed(`${row}:${body.fields.metrics[at].name}`));
     }));
-    const vote = node('p', 'The personas vote on: ', 'pack-fact'); vote.append(...swapped(body.fields.statement, crossed('statement')));
+    const vote = body.plan ? asPlan(body, crossed) : node('p', 'The personas vote on: ', 'pack-fact'); if (!body.plan) vote.append(...swapped(body.fields.statement, crossed('statement')));
     left.forEach(was => facts.append(line(was.label, was.now, was)));        // a day in the middle, or a figure that was left out
     top.replaceChildren(title('Is this right?'));
     if (source) top.append(node('p', `From ${source}`, 'pack-hint'));
     top.append(facts, vote);
     if (body.fact) top.append(node('p', body.fact, 'pack-fact'));
-    finishReview(body, 'Something wrong? Just type the correction.');
+    finishReview(body, body.plan ? 'Something wrong? Just type it, for example “the delay is 12 days” or “let the climate analyst lead”.' : 'Something wrong? Just type the correction.');
+  }
+  // A plan: the question, and the persona that writes it, with one tap for another one. Any persona can also be typed.
+  function asPlan(body, crossed) {
+    const box = node('div', null, 'pack-plan'), asked = node('p', 'The plan answers: ', 'pack-fact'), lead = node('p', 'Lead persona: ', 'pack-fact'), others = node('div', null, 'pack-modes');
+    asked.append(...swapped(body.plan.question, crossed('question')));
+    lead.append(...swapped(body.plan.lead.shown, crossed('lead')), node('span', ` It writes the plan. Chosen because ${body.plan.lead.why}.`));
+    others.setAttribute('role', 'group'); others.setAttribute('aria-label', 'Another lead persona');
+    others.append(...body.plan.others.map(item => button(`Use the ${item.label}`, () => apply([{field: 'tool.lead', value: item.id}]))));
+    box.append(asked, lead, others); return box;
   }
   function finishReview(body, hint) {
     const out = body.left_out.map(item => item.item.length > 60 ? `${item.item.slice(0, 57)}…` : item.item);
@@ -346,7 +356,7 @@
     if (options.label) input.setAttribute('aria-label', options.label);
     input.addEventListener('input', () => {
       const [list, at, , index] = name.split('.');
-      touch(...list === 'rows' ? [`${at}:${fields.metrics[index]?.name}`] : list === 'metrics' ? fields.rows.map((_, row) => `${row}:${fields.metrics[at].name}`) : [name]);
+      touch(...list === 'rows' ? [`${at}:${fields.metrics[index]?.name}`] : list === 'metrics' ? fields.rows.map((_, row) => `${row}:${fields.metrics[at].name}`) : [name.replace('tool.', '')]);
       set(input.value); changed();
     });
     return input;
@@ -362,8 +372,9 @@
     form.append(node('legend', 'The data, field by field'), labelled('Read as', type),
       labelled('Cutoff: ignore data after (optional)', control('cutoff', fields.cutoff, value => { fields.cutoff = value; })),
       labelled('Random seed (makes a run repeatable; it is not your data)', control('seed', fields.seed, value => { fields.seed = value; })),
-      labelled('Personas will vote on', control('statement', fields.statement, value => { fields.statement = value; }), true),
-      labelled('My question (optional)', control('question', fields.question, value => { fields.question = value; }), true),
+      mode() === 'plan' ? labelled('Question the plan answers', control('tool.question', tool.question, value => { tool.question = value; }), true)
+        : labelled('Personas will vote on', control('statement', fields.statement, value => { fields.statement = value; }), true),
+      labelled(mode() === 'plan' ? 'My other question (optional)' : 'My question (optional)', control('question', fields.question, value => { fields.question = value; }), true),
       labelled('Note: other facts personas should know (optional)', control('brief', fields.brief, value => { fields.brief = value; }, {tag: 'textarea', rows: 3}), true));
     const group = (name, ...parts) => { const box = node('div', null, 'pack-row wide'); box.setAttribute('role', 'group'); box.setAttribute('aria-label', name); box.append(...parts); form.append(box); };
     const use = (text, label, value, set, key) => { const box = node('label', null, 'pack-use'); box.append(tick(label, value, set, key), node('span', text)); return box; };
@@ -409,14 +420,15 @@
     if (body.facts.length || body.removed.length || body.skipped.length) box.append(factList(body));
     if (body.missing.length) box.append(node('h4', 'Missing or unclear'), list(body.missing.map(item => item.message)));
     else {
-      box.append(node('h4', body.what_if ? 'What the personas vote on, Now' : 'What the personas vote on'), node('pre', body.text, 'pack-text'), ...(body.what_if ? [node('h4', 'What the personas vote on, What if'), node('pre', body.what_if.text, 'pack-text')] : []),
-        node('p', `${body.bytes} of ${body.limit} bytes. All ${body.pack.personas} personas get all of it, with labels such as D1 and F1 added. A dated row shows only its date when no two rows share one.`, 'lead-note'),
+      box.append(node('h4', body.plan ? 'What the lead persona and the reviewers are given' : body.what_if ? 'What the personas vote on, Now' : 'What the personas vote on'), node('pre', body.text, 'pack-text'), ...(body.what_if ? [node('h4', 'What the personas vote on, What if'), node('pre', body.what_if.text, 'pack-text')] : []),
+        node('p', `${body.bytes} of ${body.limit} bytes. All ${body.pack.personas} personas get all of it${body.plan ? '' : ', with labels such as D1 and F1 added'}. A dated row shows only its date when no two rows share one.`, 'lead-note'),
         fold(`Used (${body.used.length})`, list(body.used)));
     }
     const out = body.left_out.map(item => `${item.item}: ${item.reason}`);
     box.append(out.length ? fold(`Left out (${out.length})`, list(out), true) : node('p', 'Nothing was left out.', 'lead-note'));
     if (preview) {
-      const example = node('div'); example.append(node('p', 'This is the full message for the first persona. The others get the same text with their own role, mandate, priority and focus.', 'lead-note'), node('pre', body.example, 'pack-text'));
+      const example = node('div'); example.append(node('p', body.plan ? 'This is the full message for the lead persona. The reviewers get the same data with the finished plan and their own role.'
+        : 'This is the full message for the first persona. The others get the same text with their own role, mandate, priority and focus.', 'lead-note'), node('pre', body.example, 'pack-text'));
       box.append(fold('Full message for one persona', example));
     }
     ready();
@@ -450,7 +462,7 @@
     } catch (error) { say(error.message, 'error'); }
     finally { starting = false; delete runBox.dataset.starting; ready(); }
   }
-  const STAGES = {now: 'Vote 1 of 2, Now: ', what_if: 'Vote 2 of 2, What if: '};
+  const STAGES = {drafting: 'Step 1 of 2: the lead persona is writing the plan', reviewing: 'Step 2 of 2, reviews: ', now: 'Vote 1 of 2, Now: ', what_if: 'Vote 2 of 2, What if: '};
   async function poll(item) {
     if (job !== item) return;
     try {
@@ -458,7 +470,7 @@
       if (job !== item) return;
       item.misses = 0;
       if (body.state === 'queued') progress.textContent = 'Waiting for a background slot';
-      else if (body.state === 'running') progress.textContent = (STAGES[body.progress.stage] || '') + `${body.progress.completed} of ${body.progress.total} personas have answered` + (body.progress.failed ? `, ${body.progress.failed} could not` : '');
+      else if (body.state === 'running') progress.textContent = (STAGES[body.progress.stage] || '') + (body.progress.stage === 'drafting' ? '' : `${body.progress.completed} of ${body.progress.total} personas have answered` + (body.progress.failed ? `, ${body.progress.failed} could not` : ''));
       else return finish(item, body.state);
     } catch (error) {
       if (job !== item) return;
@@ -474,11 +486,12 @@
   }
   async function finish(item, state) {
     if (state === 'cancelled' && item.mode !== 'what_if') return ended(item, 'Cancelled. Nothing was saved or sent to Chat.');
-    if (state === 'failed') return ended(item, 'The run failed: no persona gave an answer. Check that Ollama is running, then try again.');
+    if (state === 'failed' && item.mode !== 'plan') return ended(item, 'The run failed: no persona gave an answer. Check that Ollama is running, then try again.');
     let body;
     try { body = await api('GET', `/api/packs/runs/${item.id}/result?${owner(item)}`); }
     catch (error) { if (job === item) ended(item, error.message); return; }
     if (job !== item) return;
+    if (state === 'failed') return ended(item, `No plan: ${body.result?.reason || 'the run stopped'}. Check that Ollama is running, then try again.`);
     if (!body.result) return ended(item, 'Cancelled. Nothing was saved or sent to Chat.');       // a What if keeps a half that finished
     job = null; select.value = ''; stateLine.textContent = ''; showMode(); showResult(body.result, false);
     if (!body.result.chat) return;
@@ -586,7 +599,29 @@
     resultBox.append(fold('Details', technical));
     endResult(doc);
   }
-  const SHOW = {what_if: showWhatIf};
+  function showPlan(doc, replayed) {
+    const section = (name, items) => { const box = node('div', null, 'lead-section'); box.append(node('h4', name), items); return box; };
+    const names = {support: 'agree', oppose: 'disagree', uncertain: 'not sure'}, votes = {support: doc.votes.agree, oppose: doc.votes.disagree, uncertain: doc.votes.unsure};
+    const verdict = node('p', `${votes.support} of ${doc.reviewers} personas agree with this plan, and ${votes.oppose} disagree.`, 'lead-verdict'), [bar] = counted(votes, VOTES);
+    verdict.dataset.position = !doc.enough || votes.support === votes.oppose ? 'tie' : votes.support > votes.oppose ? 'support' : 'oppose';
+    resultBox.append(node('h3', `Suggested plan: ${doc.pack.name}`), node('p', `Your question: “${doc.tool.question}”`, 'pack-fact'), node('p', doc.warning, 'lead-notice'), workedOut(doc),
+      section(`The plan, by the ${doc.lead.shown}`, node('p', doc.plan.summary, 'pack-fact')), section('What to do', list(doc.plan.actions)));
+    if (doc.plan.risks.length) resultBox.append(section('Risks it names', list(doc.plan.risks)));
+    resultBox.append(verdict, bar, node('p', VOTES.map(name => `${votes[name]} ${names[name]}`).join(' · ') + (doc.invalid ? ` · ${doc.invalid} no usable answer` : '') + (doc.unavailable ? ` · ${doc.unavailable} could not be reached` : ''), 'pack-tally'));
+    if (!doc.enough) resultBox.append(node('p', `Fewer than ${doc.quorum} personas gave a clear answer, so this says little.`, 'pack-hint'));
+    const against = node('ul', null, 'lead-reasons');
+    doc.objections.forEach(item => { const line = node('li'); line.append(node('span', item.text), node('small', `${item.count} ${item.count === 1 ? 'persona' : 'personas'} · ${item.roles.join(', ')}`)); against.append(line); });
+    resultBox.append(section('Strongest objections', doc.objections.length ? against : node('p', 'No persona objected.', 'pack-hint')),
+      node('p', 'A simulated plan and simulated reviews from local personas. This is not a decision, and no action was taken. All personas use one local model.', 'lead-notice'), node('p', stored(doc, replayed), 'pack-hint'));
+    const technical = node('div', null, 'lead-section'), facts = node('dl', null, 'calibration-facts');
+    for (const [key, value] of [['Lead persona', `${doc.lead.id}, chosen because ${doc.lead.why}`], ['Weighted agreement', doc.weighted === null ? 'n/a' : `${(100 * doc.weighted).toFixed(1)}%`],
+      ['Random seed', doc.seed], ['Pack version', doc.pack.sha256.slice(0, 12)], ['Model', doc.model], ['Run time', minutes(doc.elapsed_seconds)]]) facts.append(node('dt', key), node('dd', value));
+    technical.append(facts, node('h4', 'What the personas were given'), node('pre', doc.text, 'pack-text'));
+    if (doc.left_out.length) technical.append(node('h4', `Left out (${doc.left_out.length})`), list(doc.left_out.map(item => `${item.item}: ${item.reason}`)));
+    resultBox.append(fold('Details', technical));
+    endResult(doc);
+  }
+  const SHOW = {what_if: showWhatIf, plan: showPlan};
   function workedOut(doc) {
     const box = node('div', null, 'lead-section');
     box.append(node('h4', 'Calculated facts (done in code, not by the model)'));

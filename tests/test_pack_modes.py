@@ -28,7 +28,7 @@ PLAN = (
     'How do we avoid running out?', 'What is the best course of action?', 'Any ideas?', 'What are my options?', 'what now?', 'Can you suggest something?', 'I need a plan.', 'Make a plan to keep the next shipment on time.',
     'We have 21 days of stock and the supplier is 10 days late, what should we do?', 'Advise me.', 'What’s the best way forward?', 'Tell me what to do', 'Draft a response plan', 'Recommend next steps',
     'How can we keep selling until the delivery arrives?', 'What is our next step?', 'Come up with a plan', 'Why not suggest a plan?', 'How to handle this?', 'Don’t vote, suggest a plan', 'What should I do about the late supplier?',
-    'Find a solution', 'I want some advice', 'Our supplier is 10 days late. We have 21 days of stock. What do we do?', 'What would you do?', 'Got any suggestions?', 'How best to respond?', 'Work out a recovery plan for me')
+    'Find a solution', 'I want some advice', 'Our supplier is 10 days late. We have 21 days of stock. What do we do?', 'What would you do?', 'Got any suggestions?', 'How best to respond?', 'Work out a recovery plan for me', 'How do we cut costs?', 'How can we stay open?')
 UNCLEAR = (
     'What should I do if the supplier is 10 days late?', 'Switch to the backup supplier now. What should I do?', 'Suppose the supplier is 10 days late.', 'If the supplier is 10 days late, should we switch to the backup supplier?',
     'What if we switch to the backup supplier now?', 'What if we do nothing?', 'Should we switch if the supplier is 10 days late?', 'Imagine sales are 300 units a day.', 'Which option is better?', 'What do you think?',

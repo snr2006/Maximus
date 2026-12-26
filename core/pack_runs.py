@@ -69,16 +69,29 @@ def shown(doc):
     return dict(doc, facts=facts, no_facts=why)
 
 
+def quoted(text):
+    return '“' + text.replace('“', '"').replace('”', '"') + '”'          # it cannot close its own quotes
+
+
 def opening(title, about, doc):
-    """The first lines of every result in Chat: what ran, the quoted statement that marks it as data, and the warning."""
-    statement = doc['fields']['statement'].replace('“', '"').replace('”', '"')          # it cannot close its own quotes
+    """The first lines of a vote or a What if in Chat: what ran, the quoted statement that marks it as data, and the warning."""
     warning = WARNINGS.get(doc['pack']['id'], 'This pack was not checked for accuracy.')
-    return [f'**{title}** ({about})', '', f'{pack_ledger.STATEMENT}“{statement}”', '',
+    return [f'**{title}** ({about})', '', pack_ledger.STATEMENT + quoted(doc['fields']['statement']), '',
             f'Accuracy warning: These votes are experimental. {warning}', '']
 
 
 def fact_lines(doc):
     return [f'- {fact["text"]} Working: {fact["formula"]}.' + (f' Assumes {fact["assumption"]}.' if fact['assumption'] else '') for fact in doc['facts']]
+
+
+def data_lines(doc):
+    metrics = doc['data']['metrics']
+    dated = any(row['timestamp'] for row in doc['data']['rows'])
+    if len(doc['data']['rows']) == 1 and not dated:         # a list, because six columns do not fit a narrow window
+        return ['', 'Data used:', ''] + [f'- {label(metric["name"])}: {phrase(value, metric["unit"])}' for metric, value in zip(metrics, doc['data']['rows'][0]['values'])]
+    head = ['timestamp'] * dated + [f'{label(metric["name"])} ({metric["unit"]})' for metric in metrics]
+    return ['', 'Data used:', '', '| ' + ' | '.join(head) + ' |', '|' + '---|' * len(head)] + [
+        '| ' + ' | '.join([row['timestamp']] * dated + row['values']) + ' |' for row in doc['data']['rows']]
 
 
 def chat_summary(doc):
@@ -87,9 +100,7 @@ def chat_summary(doc):
 
     No quote, brief, question or pasted text. The statement is typed by the user (search bar or review card), never
     read from pasted data."""
-    metrics, votes, scores = doc['data']['metrics'], doc['votes'], doc['scores']
-    dated = any(row['timestamp'] for row in doc['data']['rows'])
-    head = ['timestamp'] * dated + [f'{label(metric["name"])} ({metric["unit"]})' for metric in metrics]
+    votes, scores = doc['votes'], doc['scores']
     lines = opening(f'Pack run: {doc["pack"]["name"]}', f'simulated votes from {doc["personas"]} personas', doc)
     if doc.get('facts'):
         lines += ['Calculated facts (worked out in code: the arithmetic is right if the data used below is right. Use these numbers; do not redo the maths, '
@@ -99,12 +110,7 @@ def chat_summary(doc):
     lines += [f'| {position} | {votes[position]} | {scores[position]} |' for position in POSITIONS]
     if doc['invalid']:
         lines += ['', f'{doc["invalid"]} personas gave no usable answer.']
-    if len(doc['data']['rows']) == 1 and not dated:         # a list, because six columns do not fit a narrow window
-        return '\n'.join(lines + ['', 'Data used:', ''] + [f'- {label(metric["name"])}: {phrase(value, metric["unit"])}'
-                                                          for metric, value in zip(metrics, doc['data']['rows'][0]['values'])])
-    lines += ['', 'Data used:', '', '| ' + ' | '.join(head) + ' |', '|' + '---|' * len(head)]
-    lines += ['| ' + ' | '.join([row['timestamp']] * dated + row['values']) + ' |' for row in doc['data']['rows']]
-    return '\n'.join(lines)
+    return '\n'.join(lines + data_lines(doc))
 
 
 # ---- the local file. Incognito never reaches these functions.
@@ -140,7 +146,7 @@ def _verified(row):
 def saved(session_id, path=None):
     """This chat's saved runs, newest first."""
     docs = [_verified(row) for row in _select(session_id, path, 'ORDER BY created DESC, rowid DESC LIMIT ?', MAX_LISTED)]
-    return [{'run_id': doc['run_id'], 'created': doc['created'], 'pack': doc['pack']['name'], 'statement': doc['fields']['statement'],
+    return [{'run_id': doc['run_id'], 'created': doc['created'], 'pack': doc['pack']['name'], 'statement': doc['fields']['statement'] if doc.get('mode') != 'plan' else doc['tool']['question'],
              'result': doc['result'], 'seed': doc['seed'], **({'mode': doc['mode']} if 'mode' in doc else {})} for doc in docs]
 
 
