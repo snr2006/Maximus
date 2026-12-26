@@ -31,7 +31,8 @@ LASTS = 'The supplies will last until the disruption ends.'
 RUNS_OUT = "Your stock lasts 21 days, but the delivery from your current supplier takes 24 days. You'll run out 3 days before it arrives and miss 600 sales."
 SPARE = "Your stock lasts 21 days, and the delivery from your current supplier takes 14 days. You'll have 7 days of stock left when it arrives."
 BACKUP = "The backup supplier takes 5 days. You'd have 16 days of stock left."
-AGAINST = 'This goes against the facts above. Trust the facts, not the votes.'
+TRUST = 'Trust the facts, not the votes.'
+OVER_21, OVER_7 = 'Watch for: a backup delivery that takes more than 21 days. Then you run out with that supplier too.', 'Watch for: a delay of more than 7 days. Then you run out.'
 HARD_WORDS = re.compile(r'\b(?:packs?|weighted|ballots?|models?|metrics?|personas? vote|consensus|quorum|oppose|statement)\b', re.I)
 PROMISES = re.compile(r"\b(?:right|correct|safe|certain|sure thing|guarantee\w*|definitely|you should|must)\b", re.I)
 
@@ -83,18 +84,18 @@ def lines(doc):
 class VoteTests(unittest.TestCase):
     def test_facts_first_then_votes_then_the_limit_and_one_last_line(self):
         self.assertEqual(simple_words.result(vote(LATE + SWITCH, 200, 56)), {'title': 'In simple words', 'end': END, 'lines': [
-            RUNS_OUT, BACKUP, 'Most personas (AI advisers) say: switch to the backup supplier now. That is 200 of 256.', 'Watch for: a backup delivery that takes more than 21 days.']})
+            RUNS_OUT, BACKUP, 'Most personas (AI advisers) say: switch to the backup supplier now. That is 200 of 256.', OVER_21]})
         self.assertEqual(lines(vote(ON_TIME + SWITCH, 6, 250)), [
-            SPARE, BACKUP, "Most personas (AI advisers) say: don't switch to the backup supplier now. That is 250 of 256.", 'Watch for: a delay of more than 7 days.'])
+            SPARE, BACKUP, "Most personas (AI advisers) say: don't switch to the backup supplier now. That is 250 of 256.", OVER_7])
 
     def test_defense_and_finance(self):
         self.assertEqual(lines(vote(SHORT + LASTS, 0, 256, pack='defense')), [
-            "Your supplies last 10 days, but the disruption lasts 30 days. You'll run out 20 days before it ends.", f'All 256 personas (AI advisers) say no to “{LASTS}”'])
+            "Your supplies last 10 days, but the disruption lasts 30 days. You'll run out 20 days before it ends.", f'All 256 personas (AI advisers) disagree with “{LASTS}”'])
         self.assertEqual(lines(vote(ENOUGH + LASTS, 200, 56, pack='defense')), [
             "Your supplies last 40 days, and the disruption lasts 30 days. You'll have 10 days of supplies left when it ends.",
-            f'Most personas (AI advisers) say yes to “{LASTS}” That is 200 of 256.', 'Watch for: a disruption of more than 40 days.'])
+            f'Most personas (AI advisers) agree with “{LASTS}” That is 200 of 256.', 'Watch for: a disruption of more than 40 days. Then you run out.'])
         self.assertEqual(lines(vote('Buy now.\n' + PRICES, 40, 200, 16, pack='finance')), [
-            'The price went down from 100 to 97 USD over your dates (3%).', 'Most recently it went down from 103 to 97 USD (5.8%).', "Most personas (AI advisers) say: don't buy now. That is 200 of 256."])
+            'From your first date to your last, the price went down from 100 to 97 USD (3%).', 'The latest change was down, from 103 to 97 USD (5.8%).', "Most personas (AI advisers) say: don't buy now. That is 200 of 256."])
 
     def test_the_edge_and_one_day(self):
         self.assertIn('Your stock runs out on the day the delivery from your current supplier arrives.', lines(vote(LATE.replace('Delay: 10', 'Delay: 7') + SWITCH, 200, 56)))
@@ -104,7 +105,7 @@ class VoteTests(unittest.TestCase):
         self.assertIn('miss 36,000 sales', big, 'large numbers can be read')
         self.assertIn('miss 600 crates of sales', lines(vote(LATE.replace('200 units', '200 crates') + SWITCH, 200, 56))[0])
         flat = 'date,price (USD)\n2026-03-01T09:00:00Z,100\n2026-03-02T09:00:00Z,100\n'
-        self.assertEqual(lines(vote('Buy now.\n' + flat, 200, 56, pack='finance'))[0], 'The price ended where it started, at 100 USD.')
+        self.assertEqual(lines(vote('Buy now.\n' + flat, 200, 56, pack='finance'))[0], 'The price is the same on your first and last date, 100 USD.')
 
     def test_a_missing_fact_leaves_its_line_out_and_nothing_is_filled_in(self):
         no_sales = lines(vote(LATE.replace('Sales: 200 units/day\n', '') + SWITCH, 200, 56))
@@ -132,7 +133,7 @@ class VoteTests(unittest.TestCase):
             self.assertIn(f'{votes[0]} say yes', said)
             self.assertIn(f'{votes[1]} say no', said)
             self.assertIn('AI personas', said)
-            self.assertNotIn(AGAINST, lines(vote(LATE + SWITCH, *votes)), 'a split is on no side')
+            self.assertNotIn(TRUST, ' '.join(lines(vote(LATE + SWITCH, *votes))), 'a split is on no side')
         self.assertNotIn('split', ' '.join(lines(vote(LATE + SWITCH, 160, 96))))
         doc = dict(vote(LATE + SWITCH, 160, 96), result='oppose')
         self.assertIn('split', ' '.join(lines(doc)), 'when the two ways of counting disagree, neither side is called the winner')
@@ -145,26 +146,28 @@ class VoteTests(unittest.TestCase):
         self.assertIn('None of the 256 personas (AI advisers) gave a usable answer.', lines(vote(LATE + SWITCH, 0, 0, 0, silent=256)))
 
     def test_votes_against_the_facts_are_called_out(self):
-        for text, votes, pack in ((LATE + SWITCH, (20, 236), 'supply_chain'), (ON_TIME + SWITCH, (236, 20), 'supply_chain'), (LATE + 'Stay with the current supplier.', (236, 20), 'supply_chain'),
-                                  (LATE + 'Do not switch to the backup supplier now.', (236, 20), 'supply_chain'), (SHORT + LASTS, (236, 20), 'defense'), (ENOUGH + LASTS, (20, 236), 'defense'),
-                                  (SHORT + 'Ask for more supplies now.', (20, 236), 'defense'), ('The price rose over this period.\n' + PRICES, (236, 20), 'finance')):
+        needed, enough = 'you run out with your current supplier, but not with the backup supplier', 'you have enough stock without switching'
+        worse, fewer = LATE.replace('Backup delivery time: 5', 'Backup delivery time: 30'), LATE.replace('Backup delivery time: 5', 'Backup delivery time: 23')
+        for text, votes, pack, why in ((LATE + SWITCH, (20, 236), 'supply_chain', needed), (ON_TIME + SWITCH, (236, 20), 'supply_chain', enough), (LATE + 'Stay with the current supplier.', (236, 20), 'supply_chain', needed),
+                                       (worse + SWITCH, (236, 20), 'supply_chain', 'with the backup supplier you run out for even longer'), (fewer + SWITCH, (20, 236), 'supply_chain', 'with the backup supplier you run out for a shorter time'),
+                                       (LATE + 'Do not switch to the backup supplier now.', (236, 20), 'supply_chain', needed), (SHORT + LASTS, (236, 20), 'defense', 'your supplies do not last until the end'), (ENOUGH + LASTS, (20, 236), 'defense', 'your supplies last until the end'),
+                                       (SHORT + 'Ask for more supplies now.', (20, 236), 'defense', 'your supplies do not last until the end'), ('The price rose over this period.\n' + PRICES, (236, 20), 'finance', 'the price went down')):
             with self.subTest(text=text.splitlines()[-1], votes=votes):
                 said = lines(vote(text, *votes, pack=pack))
-                self.assertIn(AGAINST, said)
-                self.assertLess(max(at for at, line in enumerate(said) if 'days' in line or 'USD' in line), said.index(AGAINST), 'the facts come first')
-                self.assertNotIn(AGAINST, lines(vote(text, *reversed(votes), pack=pack)))
+                self.assertEqual(said[-1], f'This goes against the facts: {why}. {TRUST}', 'after the facts and the votes')
+                self.assertNotIn(TRUST, ' '.join(lines(vote(text, *reversed(votes), pack=pack))))
 
     def test_a_delay_that_is_there_already_is_named_beside_the_limit(self):
-        self.assertEqual(lines(vote(LATE.replace('Stock: 21', 'Stock: 60') + SWITCH, 43, 213))[-1], 'Watch for: a delay of more than 46 days in total. It is 10 days now.')
+        self.assertEqual(lines(vote(LATE.replace('Stock: 21', 'Stock: 60') + SWITCH, 43, 213))[-1], 'Watch for: a delay of more than 46 days in total (10 days now). Then you run out.')
 
     def test_what_code_cannot_judge_is_never_called_against_the_facts(self):
         for text, pack in (('Buy now.\n' + PRICES, 'finance'), ('Sell now.\n' + PRICES, 'finance'), (LATE + 'Order from both suppliers now.', 'supply_chain'), (LATE + 'Switch to the backup supplier if the delay grows.', 'supply_chain'),
                            (LATE + 'Our customers will not notice the delay.', 'supply_chain'), (LATE.replace('Delay: 10', 'Delay: 7') + SWITCH, 'supply_chain'), (LATE.replace('Backup delivery time: 5 days\n', '') + SWITCH, 'supply_chain')):
             for votes in ((250, 6), (6, 250)):
-                self.assertNotIn(AGAINST, lines(vote(text, *votes, pack=pack)), text)
+                self.assertNotIn(TRUST, ' '.join(lines(vote(text, *votes, pack=pack))), text)
         body = read(LATE + SWITCH)
         noted = pack_tools.preview(dict(body['fields'], brief='The backup supplier is closed this month.'))
-        self.assertNotIn(AGAINST, lines(pack_runs.document(report(6, 250), noted)), 'a note can change what is sensible')
+        self.assertNotIn(TRUST, ' '.join(lines(pack_runs.document(report(6, 250), noted))), 'a note can change what is sensible')
 
     def test_the_side_of_the_facts_agrees_with_every_labelled_scenario(self):
         """The 42 made-up scenarios with a known answer (docs/vote-scenarios.json), and their opposites."""
@@ -196,10 +199,10 @@ class VoteTests(unittest.TestCase):
 
     def test_a_long_or_unusual_decision(self):
         long = 'Tell every one of our customers in all regions that their orders will be late and offer them a voucher for the next one they place.'
-        self.assertIn('Most personas (AI advisers) say yes to your decision. That is 200 of 256.', lines(vote(LATE + '\n' + long, 200, 56)))
+        self.assertIn('Most personas (AI advisers) agree with your decision. That is 200 of 256.', lines(vote(LATE + '\n' + long, 200, 56)))
         body = read(LATE + SWITCH)
         body = pack_tools.preview(dict(body['fields'], statement='Say “yes” to <b>Bob</b>'))
-        self.assertIn('Most personas (AI advisers) say yes to “Say "yes" to <b>Bob</b>” That is 200 of 256.', lines(pack_runs.document(report(200, 56), body)))
+        self.assertIn('Most personas (AI advisers) agree with “Say "yes" to <b>Bob</b>” That is 200 of 256.', lines(pack_runs.document(report(200, 56), body)))
 
 
 class WhatIfTests(unittest.TestCase):
@@ -210,18 +213,18 @@ class WhatIfTests(unittest.TestCase):
             "If your current supplier is on time, you won't run out. You'll have 7 days of stock left when the delivery arrives.",
             "If your current supplier is 10 days late, you'll run out 3 days before the delivery arrives and miss 600 sales.",
             "Most personas (AI advisers) say: don't switch to the backup supplier now, but do switch if the delay happens.",
-            'Watch for: a delay of more than 7 days.'])
+            OVER_7])
 
     def test_other_packs_and_other_changes(self):
         defense = both(f'{ENOUGH}{LASTS} What if the disruption is 60 days?', (250, 6), (3, 253), pack='defense')
-        self.assertEqual(lines(defense), ["As things are now, you'll have 10 days of supplies left when the disruption ends.", "If the disruption is 60 days, you'll run out 20 days before it ends.",
-                                          f'Most personas (AI advisers) say yes to “{LASTS}” now, but no if that happens.', 'Watch for: a disruption of more than 40 days.'])
+        self.assertEqual(lines(defense), ["As things are now, your supplies last 40 days, and the disruption lasts 30 days. You'll have 10 days of supplies left when it ends.", "If the disruption is 60 days, you'll run out 20 days before it ends.",
+                                          f'Most personas (AI advisers) agree with “{LASTS}” now, but disagree if that happens.', 'Watch for: a disruption of more than 40 days. Then you run out.'])
         finance = both('Buy now. What if the price on 3 March is 80 USD?\n' + PRICES, (200, 56), (190, 66), pack='finance')
-        self.assertEqual(lines(finance), ['As things are now, the price went down from 100 to 97 USD over your dates (3%).', 'If the price on 3 Mar 2026 is 80 USD, it went down from 100 to 80 USD (20%).',
+        self.assertEqual(lines(finance), ['From your first date to your last, the price went down from 100 to 97 USD (3%).', 'If the price on 3 Mar 2026 is 80 USD, it went down from 100 to 80 USD (20%).',
                                           'Most personas (AI advisers) say the same both times: buy.'])
         stock = both(f'{ON_TIME}{SWITCH} What if the stock is 10 days?', (6, 250), (250, 6))
         self.assertEqual(lines(stock), ["As things are now, you'll have 7 days of stock left when the delivery arrives.", "If the stock is 10 days, you'll run out 4 days before the delivery arrives and miss 800 sales.",
-                                        "Most personas (AI advisers) say: don't switch to the backup supplier now, but do switch if that happens.", 'Watch for: less than 14 days of stock.'])
+                                        "Most personas (AI advisers) say: don't switch to the backup supplier now, but do switch if that happens.", 'Watch for: less than 14 days of stock. Then you run out before the delivery arrives.'])
         backup = both(f'{LATE}{SWITCH} What if the backup supplier takes 25 days?', (250, 6), (6, 250))
         self.assertEqual(lines(backup)[:2], ["As things are now, the backup supplier leaves you with 16 days of stock.", "If the backup delivery time is 25 days, you'd run out 4 days before the backup delivery arrives and miss 800 sales."])
         sales = both(f'{ON_TIME}{SWITCH} What if sales are 400 a day?', (6, 250), (6, 250))
@@ -241,9 +244,11 @@ class WhatIfTests(unittest.TestCase):
         self.assertIn('Most personas (AI advisers) are not sure, both times.', lines(both(self.ASKED, (6, 20, 230), (6, 20, 230))))
 
     def test_votes_against_the_facts_name_the_half(self):
-        self.assertIn('The answer for the delay goes against the facts above. Trust the facts, not the votes.', lines(both(self.ASKED, (6, 250), (6, 250))))
-        self.assertIn('The answer for now goes against the facts above. Trust the facts, not the votes.', lines(both(self.ASKED, (250, 6), (250, 6))))
-        self.assertIn('Both answers go against the facts above. Trust the facts, not the votes.', lines(both(self.ASKED, (250, 6), (6, 250))))
+        self.assertIn(f'If the delay happens, their answer goes against the facts: you run out with your current supplier, but not with the backup supplier. {TRUST}', lines(both(self.ASKED, (6, 250), (6, 250))))
+        self.assertIn(f'Their answer for now goes against the facts: you have enough stock without switching. {TRUST}', lines(both(self.ASKED, (250, 6), (250, 6))))
+        self.assertIn(f'Both answers go against the facts above. {TRUST}', lines(both(self.ASKED, (250, 6), (6, 250))))
+        defense = both(f'{ENOUGH}{LASTS} What if the disruption is 60 days?', (250, 6), (250, 6), pack='defense')
+        self.assertEqual(lines(defense)[2:], [f'Most personas (AI advisers) agree both times with “{LASTS}”', f'With the change, their answer goes against the facts: your supplies do not last until the end. {TRUST}'])
         for votes in (((6, 250), (6, 250)), ((250, 6), (250, 6)), ((250, 6), (6, 250))):
             self.assertLessEqual(len(lines(both(self.ASKED, *votes))), 4)
 
@@ -260,22 +265,22 @@ class PlanTests(unittest.TestCase):
 
     def test_the_main_facts_and_how_many_agree(self):
         clean = dict(PROPOSAL, summary='Call the backup supplier.', actions=['Call them today.'], risks=[])
-        self.assertEqual(lines(plan(self.ASKED, 222, 33, proposal=clean)), [RUNS_OUT, BACKUP, 'Most personas (AI advisers) agree with the plan below. That is 222 of 255.', 'Watch for: a backup delivery that takes more than 21 days.'])
+        self.assertEqual(lines(plan(self.ASKED, 222, 33, proposal=clean)), [RUNS_OUT, BACKUP, 'Most personas (AI advisers) agree with the suggested plan below. That is 222 of 255.', OVER_21])
         defense = lines(plan(f'{SHORT}What should we do?', 255, 0, proposal=clean, pack='defense'))
-        self.assertEqual(defense[1:], ['All 255 personas (AI advisers) agree with the plan below.'])
+        self.assertEqual(defense[1:], ['All 255 personas (AI advisers) agree with the suggested plan below.'])
         finance = lines(plan('What should we do?\n' + PRICES, 100, 155, proposal=clean, pack='finance'))
-        self.assertEqual(finance[2:], ['Most personas (AI advisers) do not agree with the plan below. That is 155 of 255.'])
+        self.assertEqual(finance[2:], ['Most personas (AI advisers) disagree with the suggested plan below. That is 155 of 255.'])
 
     def test_warnings_are_pointed_at_and_no_sentence_of_the_plan_is_repeated(self):
         said = lines(plan(self.ASKED, 255, 0, proposal=self.BAD))
-        self.assertEqual(said, [RUNS_OUT, BACKUP, 'All 255 personas (AI advisers) agree with the plan below.', self.WARNED])
+        self.assertEqual(said, [RUNS_OUT, BACKUP, 'All 255 personas (AI advisers) agree with the suggested plan below.', self.WARNED])
         self.assertNotIn('in 3 days', ' '.join(said))
         unsure = lines(plan(self.ASKED, 255, 0, proposal=dict(self.BAD, summary='Order 600 units.')))
         self.assertEqual(unsure[3], 'Some numbers in this plan could not be checked. See the notes below.')
         self.assertIn(self.WARNED, lines(plan(f'{SHORT}What should we do?', 255, 0, proposal=dict(self.BAD, summary='Supplies run out in 25 days.'), pack='defense')))
 
     def test_split_few_and_unfinished(self):
-        self.assertIn('The advisers are split on the plan below: 130 agree and 125 do not. They are AI personas.', lines(plan(self.ASKED, 130, 125)))
+        self.assertIn('The advisers are split on the suggested plan below: 130 agree and 125 disagree. They are AI personas.', lines(plan(self.ASKED, 130, 125)))
         self.assertIn('Only 40 of 255 personas (AI advisers) gave a clear answer, so their reviews say little.', lines(plan(self.ASKED, 30, 10, 0, silent=215)))
         self.assertEqual(lines(plan(self.ASKED, 200, 15, unreached=40)), ['This run did not finish: 40 of 255 personas (AI advisers) could not be reached.', 'So there is no answer here. You can run it again.'])
 
@@ -283,9 +288,9 @@ class PlanTests(unittest.TestCase):
 class CardTests(unittest.TestCase):
     def test_before_a_run_only_the_facts_are_shown(self):
         card = simple_words.on_card(read(LATE + SWITCH))
-        self.assertEqual(card['simple'], {'title': 'In simple words', 'end': '', 'lines': [RUNS_OUT, BACKUP, 'Watch for: a backup delivery that takes more than 21 days.']})
+        self.assertEqual(card['simple'], {'title': 'In simple words', 'end': '', 'lines': [RUNS_OUT, BACKUP, OVER_21]})
         half = simple_words.on_card(read(WhatIfTests.ASKED))['simple']['lines']
-        self.assertEqual(half, lines(both(WhatIfTests.ASKED, (0, 256), (225, 31)))[:2] + ['Watch for: a delay of more than 7 days.'])
+        self.assertEqual(half, lines(both(WhatIfTests.ASKED, (0, 256), (225, 31)))[:2] + [OVER_7])
         self.assertEqual(simple_words.on_card(read(f'{SHORT}What should we do?', 'defense'))['simple']['lines'], ["Your supplies last 10 days, but the disruption lasts 30 days. You'll run out 20 days before it ends."])
         for words in ('persona', 'adviser', 'vote', 'say'):
             self.assertNotIn(words, ' '.join(card['simple']['lines'] + half))

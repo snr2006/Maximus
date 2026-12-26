@@ -11,7 +11,7 @@ const DATA = 'Stock: 21 days\nSales: 200 units/day\nNormal delivery time: 14 day
 const SWITCH = 'Switch to the backup supplier now.', TITLE = 'In simple words', END = 'This is help for thinking, not a final decision.';
 const FACTS = ["Your stock lasts 21 days, but the delivery from your current supplier takes 24 days. You'll run out 3 days before it arrives and miss 600 sales.", "The backup supplier takes 5 days. You'd have 16 days of stock left."];
 const STORY = 'Normal delivery takes 14 days. Our supplier is 10 days late. We have 21 days of stock and sell 200 units a day.';
-const WATCH = 'Watch for: a backup delivery that takes more than 21 days.', USED = 'Your numbers and decision were used. The rest of your text was not.';
+const WATCH = 'Watch for: a backup delivery that takes more than 21 days. Then you run out with that supplier too.', USED = 'Your numbers and decision were used. The rest of your text was not.';
 
 (async () => {
   const browser = await chromium.launch({headless: true, args: ['--renderer-process-limit=2'],
@@ -103,11 +103,11 @@ const WATCH = 'Watch for: a backup delivery that takes more than 21 days.', USED
     // A What if.
     await typed(DATA.replace('Delay: 10', 'Delay: 0') + SWITCH + ' What if the supplier is 10 days late?');
     const halves = ["If your current supplier is on time, you won't run out. You'll have 7 days of stock left when the delivery arrives.", "If your current supplier is 10 days late, you'll run out 3 days before the delivery arrives and miss 600 sales."];
-    assert.deepEqual(await box('#pack-card'), [[TITLE, ...halves, 'Watch for: a delay of more than 7 days.']]);
+    assert.deepEqual(await box('#pack-card'), [[TITLE, ...halves, 'Watch for: a delay of more than 7 days. Then you run out.']]);
     await checkLook(page, 'what-if-card', SHOT);
     await page.click('#pack-start');
     await says('#pack-result', 'personas changed their vote');
-    assert.deepEqual(await box('#pack-panel'), [[TITLE, ...halves, "Most personas (AI advisers) say: don't switch to the backup supplier now, but do switch if the delay happens.", 'Watch for: a delay of more than 7 days.', END]]);
+    assert.deepEqual(await box('#pack-panel'), [[TITLE, ...halves, "Most personas (AI advisers) say: don't switch to the backup supplier now, but do switch if the delay happens.", 'Watch for: a delay of more than 7 days. Then you run out.', END]]);
     await checkLook(page, 'what-if', SHOT);
     await closed();
 
@@ -115,7 +115,7 @@ const WATCH = 'Watch for: a backup delivery that takes more than 21 days.', USED
     await typed(DATA + 'What should we do?');
     await page.click('#pack-start');
     await says('#pack-result', 'Strongest objections');
-    assert.deepEqual(await box('#pack-panel'), [[TITLE, ...FACTS, 'All 255 personas (AI advisers) agree with the plan below.', 'Some numbers in this plan may be wrong. See the warnings below.', END]]);
+    assert.deepEqual(await box('#pack-panel'), [[TITLE, ...FACTS, 'All 255 personas (AI advisers) agree with the suggested plan below.', 'Some numbers in this plan may be wrong. See the warnings below.', END]]);
     assert.ok((await text('#pack-result')).includes('This may be wrong: “3 days”'));
     await checkLook(page, 'plan', SHOT);
     await closed();
