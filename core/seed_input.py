@@ -59,6 +59,10 @@ HEADING_UNIT = re.compile(r'(.*\S)\s*[(\[]\s*(%|[$€£¥₹]|[A-Z]{3}|percent|d
 # never a valid name, so the user is asked.
 WHOSE = '?'
 KINDS = (*READERS, 'text')
+ONLY_FIGURES = 'only the figures in them are sent. Put anything else the personas need in Brief.'
+NOT_READ = 'only the figures in them are sent, and numbers written as words were not read. Put anything else the personas need in Brief.'
+NUMBER_WORDS = re.compile(r'\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?|millions?|billions?|dozens?'
+                          r'|half|halves|halv(?:ed|ing)|thirds?|quarters?|fifths?|sixths?|sevenths?|eighths?|ninths?|tenths?|(?:two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|many)fold|once|twice|thrice|couple|pair|double[ds]?|doubling|triple[ds]?|tripling)\b', re.I)
 MODEL_ROOM = 3000            # bytes of pasted text the local model reads; the rest is listed as not read
 # Measured with the facts-first ballot (docs/persona-vote-findings.md): a hidden set of clear-cut scenarios, 96 votes a pack, and one run of all 256.
 WARNINGS = {'finance': '100% of votes were right in a small test of clear-cut cases; no full run was tested. Do not rely on votes. Check the calculated facts first.',
@@ -98,7 +102,7 @@ def _from_text(text, pack_id, question):
     parts = translator.passages(text)
     kept = translator.choose(parts, question, lambda candidate: _size(candidate) <= MODEL_ROOM)
     metrics, values, dropped, used = translator.extract('\n'.join(parts[at] for at in kept), pack_id)
-    left = [{'item': 'Your sentences', 'reason': 'only the figures are sent. Put anything else the personas need in Brief.'}]
+    left = [{'item': plain_words.SENTENCES, 'reason': NOT_READ if NUMBER_WORDS.search(text) else ONLY_FIGURES}]
     left += dropped + translator.left_out(parts, kept, used)
     if len(left) > 64:                     # the review card accepts 64 entries
         left = left[:63] + [{'item': f'{len(left) - 63} more items', 'reason': 'not used'}]

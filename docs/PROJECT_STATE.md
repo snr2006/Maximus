@@ -7,6 +7,18 @@
 
 ## Current Status
 
+### In simple words (December 27, 2026)
+
+- **What it does:** a box of at most four plain lines above every Vote, What if and plan, and above the review card (facts only there). `core/simple_words.py` writes it with plain
+  code from the calculated facts and the vote counts, never the model. `core/swarm_jobs.py` adds it when something is shown: nothing of it is saved, sent to Chat or to a persona.
+- **Never guessed:** a missing fact has no line, "Watch for" needs an exact limit, close votes are "split", votes against the facts are named only for wordings in a fixed table.
+- **Card:** "Left out: Your sentences" became "Your numbers and decision were used. The rest of your text was not.", only when that is true (`ONLY_FIGURES`, `NUMBER_WORDS` in `core/seed_input.py`).
+- **Untouched:** `core/swarm.py`, `core/backtest.py`, `core/ballots.py`, `core/lead_persona.py`, personas, scoring, models and the text personas get.
+- **Rules and limits:** [docs/search-bar-tools.md](search-bar-tools.md). A new line must be true for every input: two code review rounds each found false ones.
+- **Tests:** `tests/test_simple_words.py` with a browser test (pictures in `build/simple-words/`). On this Mac Google Chrome 159 closes itself after about 30 seconds of a browser test,
+  with older code too: set `MAXIMUS_TEST_CHROME` to Brave.
+- **Undo:** tag `before-simple-words`.
+
 ### Memory search no longer depends on the clock (December 26, 2026)
 
 - **The fault:** the search vector of a stored record hashes all its words, time stamps too, and one hash can cancel another. Day
@@ -5450,6 +5462,7 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
+- 2026-12-27 — "In simple words": a plain summary above every result and card. 1,315 tests.
 - 2026-12-26 — A suggested plan shows warnings beside numbers that are wrong, not from the data or not checked. 1,268 tests.
 - 2026-12-26 — Memory search finds a record whatever the hour it was stored; reads after a write are faster. 1,241 tests.
 - 2026-12-26 — What if and Suggest a plan from the search bar, chosen by the typed words and approved on the card. 1,233 tests.

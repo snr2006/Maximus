@@ -53,6 +53,25 @@ One line at the top counts them and says that the agree votes do not prove the n
 Chat get what they always got, and the saved bytes do not change: the check is worked out again each time a result is opened, so plans saved
 before it existed have it too. A fault in the check shows "Not checked" and never costs a finished run.
 
+**In simple words** (`core/simple_words.py`, added December 27, 2026; undo tag `before-simple-words`). A box above every result, and above the review card, with at
+most four plain lines: the calculated facts, then the votes, then "Watch for". Plain code writes it from the facts' own words, the user's figures and the vote counts;
+the model is never asked. `core/swarm_jobs.py` adds it each time something is shown, so it is not saved, Chat and the personas never get it, and older saved results have it too.
+
+| It says | When |
+|---|---|
+| "Most personas (AI advisers) say ..." | one side has at least 60% of the usable answers, and more than half of all personas |
+| "The advisers are split" | the votes are closer than that, or the plain count and the weighted score name different winners |
+| "Only 40 of 256 ... gave a usable answer, so their votes say little" | fewer than half gave a usable answer |
+| "213 of 256 ... gave a usable answer on ... 128 say yes and 85 say no" | one side leads clearly, but has no more than half of all personas: only the counts, no winner |
+| "This goes against the facts: ... Trust the facts, not the votes." | the decision is, from start to end, one of the fixed sentences in `SAYS`, and the facts settle it. With a note, an unusual extra cost or a figure outside the facts it stays silent |
+| "Watch for: ..." | the limit is exact: stock less the normal delivery time gives the longest delay (with a delay there already, how much longer it can get). Two changes at once, or prices, have no such limit, so there is no line |
+| "This run did not finish" or "You cancelled this run" | instead of everything else; no conclusion |
+| "Some numbers in this plan may be wrong. See the warnings below." | the number check has a warning. No sentence of the plan is ever repeated |
+
+The card shows only the fact lines and the limit, and nothing about votes. "Left out: Your sentences" is now "Your numbers and decision were used. The rest of your text was not."
+It is shown only when every number was used: a number written as a word ("seven shops"), an unticked figure or any other unused number keeps the old kind of list. A fault in this code
+shows no box and never costs a result.
+
 **Chat** gets the quoted decision or question, checked numbers and counts, and the warning. Reasons, objections and the plan stay in the result,
 because a model wrote them. As after a vote, Chat has no tools while such a message is in view.
 
@@ -91,6 +110,7 @@ The What if label was 80 minutes before this run and is 90 since. The answers fo
 
 ## Known limits
 
+- "In simple words" judges votes against the facts only for the wordings in its table; another wording of the same decision gets no such line. It counts stock and time, not money.
 - The number check reads fixed wordings in English. About 4 in 10 right sentences get "Not checked", mostly conditions, advice and finance. A mistake in unusual words
   can also be only "Not checked", or can get no note.
 - It checks numbers only. "We have enough supplies for the 45-day disruption" names the right number and a wrong conclusion: no note.

@@ -16,7 +16,7 @@ async function checkLook(page, name, SHOT) {
           if (!item.offsetParent || item.closest('.sr-only') || /^(SELECT|OPTION|TEXTAREA)$/.test(item.tagName)) continue;
           const style = getComputedStyle(item);
           if (style.display !== 'inline' && item.clientWidth && item.scrollWidth > item.clientWidth + 1) found.push(`cut off: ${item.tagName} ${item.className} ${item.textContent.slice(0, 40)}`);
-          if (item.closest('.pack-doing, .pack-two, .pack-halves, .pack-plan, #pack-result') && [...item.childNodes].some(node => node.nodeType === 3 && node.data.trim())) {
+          if (item.closest('.pack-simple, .pack-doing, .pack-two, .pack-halves, .pack-plan, #pack-result') && [...item.childNodes].some(node => node.nodeType === 3 && node.data.trim())) {
             const [front, back] = [luminance(numbers(style.color)), luminance(behind(item))], contrast = (Math.max(front, back) + .05) / (Math.min(front, back) + .05);
             if (contrast < 4.5) found.push(`contrast ${contrast.toFixed(2)}: ${item.tagName} ${item.textContent.slice(0, 40)}`);
           }

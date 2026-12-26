@@ -24,6 +24,7 @@ IMPORTANT = ('current', 'cover', 'change', 'backup', 'wait')
 LOOSE_DATES = ('%d %B %Y', '%d %b %Y', '%B %d, %Y', '%b %d, %Y', '%B %d %Y', '%b %d %Y', '%Y/%m/%d')
 SLASHED = re.compile(r'(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})')
 MAX_OPTIONS = 5
+SENTENCES = 'Your sentences'            # how the words around the figures are listed among what was left out
 
 
 def label(name):
@@ -34,6 +35,11 @@ def label(name):
         return LABELS[known]
     words = ' '.join(re.sub(r'(?<=[a-z])(?=[A-Z])', ' ', name).replace('_', ' ').split())
     return (words[:1].upper() + words[1:]) or 'Figure'
+
+
+def unused(item):
+    """One item that was left out, by a name that says what it is."""
+    return 'The rest of your text' if item == SENTENCES else item
 
 
 def phrase(value, unit):
