@@ -287,6 +287,39 @@ class SentenceTests(unittest.TestCase):
         self.table(FALLING, 'finance', FINANCE)
         self.table(RISING, 'finance', UP)
 
+    def test_the_reviewers_sentences(self):
+        """Over 800 sentences and 19 sets of figures. "Not checked" is allowed for both kinds; these are the two faults that are not."""
+        figures, lines, name = {}, [], ''
+        for line in (Path(__file__).parent / 'fixtures' / 'plan_sentences.txt').read_text().splitlines():
+            if line.startswith('FIGURES '):
+                _, name, pack = line.split()
+                figures[name] = [pack, []]
+            elif line.startswith('  '):
+                figures[name][1].append(line[2:])
+            elif line and not line.startswith('#'):
+                lines.append(line.split(' ', 2))
+        docs = {name: plan_doc('\n'.join(text), pack) for name, (pack, text) in figures.items()}
+        found = {'G': [], 'B': [], 'N': []}
+        for name, label, sentence in lines:
+            kind = worst(docs[name], sentence)
+            found[label].append(kind)
+            with self.subTest(figures=name, sentence=sentence):
+                if label == 'G':
+                    self.assertNotEqual(kind, 'wrong', 'a right sentence')
+                else:
+                    self.assertNotEqual(kind, '', 'a wrong or unknown number without a note')
+        self.assertGreater(len(lines), 800)
+        self.assertGreater(found['B'].count('wrong') / len(found['B']), .75, 'and most wrong ones are called wrong')
+        self.assertGreater(found['G'].count('') / len(found['G']), .6, 'and most right ones have no note')
+
+    def test_sentences_the_model_wrote_for_other_figures(self):
+        self.table('Stock: 42 days\nSales: 75 units/day\nNormal delivery time: 19 days\nDelay: 15 days\nBackup delivery time: 10 days\nBackup extra cost: 30%\nWhat should we do?', 'supply_chain', (
+            ("Given the current supplier's 15-day delay, stock will last 8 days beyond the expected delivery.", ''), ('Switching to the backup supplier would ensure timely delivery but at a 30% higher cost.', '')))
+        self.table('Stock: 9 days\nSales: 1500 units/day\nNormal delivery time: 18 days\nDelay: 8 days\nWhat should we do?', 'supply_chain', (
+            ("Current supplier's delay will cause a 25,500-unit shortage in 17 days.", 'wrong'), ('Expedite current order to the supplier to reduce the 26-day delivery time.', '')))
+        self.table('Supplies: 16 days\nDisruption: 52 days\nWhat should we do?', 'defense', (
+            ('The current supply can last until day 36 of a 52-day disruption, leaving a 16-day gap.', 'wrong'), ('The current supply will deplete 36 days before the 52-day disruption ends.', '')))
+
     def test_with_no_delay_the_current_supplier_has_stock_to_spare(self):
         self.table(ON_TIME, 'supply_chain', (
             ('The current supplier delivers in 14 days.', ''), ('The current supplier arrives with 7 days of stock left.', ''), ('Stock runs out 7 days before the delivery arrives.', 'wrong'),
@@ -374,7 +407,7 @@ class SafetyTests(unittest.TestCase):
                 self.assertEqual(''.join(piece['text'] for piece in check['summary']), text)
 
     def test_a_fault_in_the_check_never_costs_the_result(self):
-        doc = plan_doc(LATE, summary='Stock lasts 21 days. Act now.')
+        doc = plan_doc(LATE, summary='Stock lasts three weeks. Act now.')
         with patch.object(plan_check, '_judge', side_effect=RuntimeError('fault')), self.assertLogs(plan_check.LOG):
             check = plan_check.check(doc)
         self.assertEqual([[note['say'] for note in piece['notes']] for piece in check['summary']], [['Not checked'], []])
