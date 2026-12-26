@@ -436,11 +436,12 @@ class ReviewTests(unittest.TestCase):
         said = lines(both(f'{LATE}{SWITCH} What if the supplier is 30 days late?', (6, 250), (6, 250)))
         self.assertEqual(said[-1], f'Both answers go against the facts: you run out with your current supplier, but not with the backup supplier. {TRUST}')
 
-    def test_a_price_beside_supply_figures_can_explain_the_votes(self):
-        fields = copy.deepcopy(read(ON_TIME + SWITCH)['fields'])
-        fields['metrics'].append({'name': 'price', 'unit': 'USD', 'use': True})
-        fields['rows'][0]['values'].append('900')
-        self.assertNotIn(TRUST, ' '.join(lines(pack_runs.document(report(250, 6), pack_tools.preview(fields)))))
+    def test_a_figure_that_these_facts_do_not_use_can_explain_the_votes(self):
+        for name, value, unit in (('price', '900', 'USD'), ('disruption_days', '60', 'days')):
+            fields = copy.deepcopy(read(ON_TIME + SWITCH)['fields'])
+            fields['metrics'].append({'name': name, 'unit': unit, 'use': True})
+            fields['rows'][0]['values'].append(value)
+            self.assertNotIn(TRUST, ' '.join(lines(pack_runs.document(report(250, 6), pack_tools.preview(fields)))), name)
 
     def test_small_words(self):
         body = read(LATE + SWITCH)

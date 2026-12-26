@@ -354,6 +354,9 @@ def _so(half, key):
     return change[1] == Decimal(re.search(r': (-?[\d.]+) ', edge['text'])[1]) if change and edge else None
 
 
+COUNTED = {'supply_chain': ('stock', 'sales', 'lead', 'delay', 'backup'), 'defense': ('supply', 'disruption')}        # the figures that the facts use
+
+
 def _only_time_counts(half):
     """No figure is in use that the facts about stock and supplies leave out, except an extra cost like those in the labelled scenarios."""
     for metric, value in zip(half['data']['metrics'], half['data']['rows'][-1]['values']):
@@ -361,7 +364,7 @@ def _only_time_counts(half):
         if name == 'backup_extra_cost':
             if metric['unit'].casefold() not in ('percent', '%') or not 0 <= Decimal(value) <= USUAL_COST:
                 return False
-        elif not any(name in names for role, names in NAMES.items() if role != 'price'):
+        elif not any(name in NAMES[role] for role in COUNTED[half['pack']['id']]):
             return False
     return True
 
