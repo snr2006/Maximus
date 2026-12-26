@@ -147,6 +147,23 @@ class CardTests(unittest.TestCase):
         with self.assertRaisesRegex(SeedError, 'at most 8 changes'):
             read(f'{NOW}\n{SWITCH}\nWhat if:\n' + '\n'.join(lines * 2))
 
+    def test_what_goes_on_after_a_what_if_is_asked_about_and_never_todays_figure(self):
+        data = NOW.replace('Sales: 200 units/day\n', '')
+        for text in ('What if the supplier is 10 days late. And sales rise to 300 units a day.', 'What if the supplier is 10 days late? Then sales fall to 300 units a day.', 'What if the supplier is 10 days late? In that case sales are 300 units a day.',
+                     'What if: the supplier is 10 days late. Sales are 300 units a day.', 'What if the following happens:\n- the supplier is 10 days late\n- sales are 300 units a day'):
+            with self.subTest(text=text):
+                body = read(f'{data}\n{SWITCH} {text}')
+                self.assertEqual(body['asking']['question'], 'Which change should the What if have?')
+                self.assertEqual(len(body['asking']['options']), 3)
+                self.assertNotIn('300', json.dumps(body['fields']['rows']))
+        with self.assertRaisesRegex(SeedError, 'cannot be a table'):
+            read(f'{NOW}\n{SWITCH}\nWhat if:\n\n| Figure | Value |\n|---|---|\n| Delay | 10 days |')
+
+    def test_a_figure_that_was_there_twice_can_still_change(self):
+        body = read(f'Stock: 21 days\nDelay: 0 days\nDelay: 10 days\n{SWITCH}', mode='what_if')
+        body = edited(body, next(option for option in body['asking']['options'] if option['label'].startswith('0'))['edits'])
+        self.assertEqual(rows(edited(body, [{'field': 'tool.said', 'value': 'the delay is 10 days'}])), {'Delay': ('0 days', '10 days')})
+
     def test_a_number_that_is_no_figure_is_listed_as_left_out(self):
         body = read(f'{NOW}\n{SWITCH} What happens in the next 30 days if the delay is 10 days?')
         self.assertEqual((body['missing'], rows(body)), ([], {'Delay': ('0 days', '10 days')}))
@@ -279,6 +296,10 @@ class CorrectionTests(unittest.TestCase):
             return read(f'Buy now. {text}', pack='finance', file=('prices.csv', table))['asking']
         for text, label in (('What if the last price drops 10%?', 'Price on 3 Mar 2026: 97 USD → 87.3 USD'), ('What if the price on 2 March drops 10%?', 'Price on 2 Mar 2026: 103 USD → 92.7 USD')):
             self.assertEqual([option['label'] for option in asked(text)['options']], [label])
+        equal = PRICES.replace(',97,', ',100,')
+        self.assertEqual(len(asked('What if the price doubles?', equal)['options']), 3, 'a price of 100 is a row like the others')
+        self.assertEqual(len(asked('What if the last two prices drop 10%?')['options']), 3)
+        self.assertIn('one day at a time', asked('What if the price on 2 March is 90 and the last volume is 5000?')['hint'])
         for text in ('What if the price drops by 200 USD?', 'What if the price does not drop 10%?', 'What if the price is 10%?'):
             self.assertEqual(asked(text)['question'], 'What should change in the What if?', text)
         for text in ('What if the price is 90 or lower?', 'What if the price is more than 90?'):
@@ -309,6 +330,18 @@ class CorrectionTests(unittest.TestCase):
                 with self.subTest(text=text, mode=(card.get('tool') or {}).get('mode', 'vote')):
                     self.assertEqual(self.say(text, card)['kind'], 'answer')
         self.assertEqual(self.say('We need a fix: the delay is 12 days', vote)['question'], 'Should delay be exactly 12 days?')
+
+    def test_a_value_that_one_side_has_already_never_changes_the_other_side_silently(self):
+        card = read(f'{NOW}\n{SWITCH} What if the supplier is 10 days late and sales are 300?')
+        for text, label in (('the delay is 10 days', 'Now: 0 days → 10 days'), ('sales are 300', 'Now: 200 units a day → 300 units a day'), ('the delay is 0 days', 'What if: 10 days → 0 days')):
+            answer = self.say(text, card)
+            self.assertEqual((answer['kind'], [option['label'] for option in answer.get('options', ())]), ('ask', [label]), text)
+
+    def test_no_what_if_starts_no_what_if(self):
+        vote = read(f'{NOW}\n{SWITCH}')
+        for text in ('no plan', 'no plan please', 'no what if'):
+            self.assertNotIn('tool', json.dumps(self.say(text, vote)), text)
+        self.assertEqual(edited(vote, self.say('no, a plan', vote)['edits'])['tool']['mode'], 'plan')
 
     def test_the_kind_of_run_can_be_changed_by_typing(self):
         for start, text, mode in ((self.card, 'cancel the what if', None), (self.card, 'make it a plan', 'plan'), (read(f'{NOW}\n{SWITCH}'), 'make this a what if', 'what_if'), (read(f'{NOW}\n{SWITCH}'), 'Switch to a plan', 'plan'), (read(f'{NOW}\n{SWITCH}'), 'Suggest a plan', 'plan')):

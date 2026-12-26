@@ -39,6 +39,9 @@ SCENARIO = re.compile(r".*\b(?:scenario(?:\s+(?:\d+|[a-z])(?=\s*[:,.–—-]))?|
 TRIED = re.compile(r"(?:compare|contrast|simulate|try|test)\b(?:\s+(?:it|this|that|them))?(?:\s+(?:with|against))?", re.I)
 MORE = re.compile(r"(?:or|and|maybe|perhaps)\b[\s,]*(?:(?:(?:what\s+)?if|with|by|even|only)\s+)*[$€£¥₹]?\d[\d.,]*\s?%?(?:\s*[^\W\d]+){0,3}\s*[?.!]*"
                   r"|(?:or|and|maybe|perhaps)\b(?!.*\b(?:we|i|our|my|have|has|now|today|currently|normally|usually)\b)(?=.*\d).*\?", re.I)              # "What if it is 10 days late? Or 15 days?"
+# A sentence behind a What if that goes on with it: "Then sales fall to 100." Words about today keep it with the data.
+GOES_ON = re.compile(r"(?=.*\d)(?!.*\b(?:we|i|our|my|have|has|now|today|currently|normally|usually)\b)(?:(?:and|then|also|plus|or|in\s+that\s+case|at\s+the\s+same\s+time|meanwhile)\b.*"
+                     r"|.*\b(?:rise|fall|drop|grow|increase|decrease|jump|climb|shrink|go(?:es)?\s+(?:up|down)|double)s?\b.*)", re.I | re.S)
 COMPARE = re.compile(r"(?:compare|contrast|simulate|try|test)\b(?=.*\d)|.*\b(?:scenario|hypothetical(?:ly)?)\b", re.I)
 WITH = re.compile(r'\b(?:would|will|could)\b.*\b(?:with|at)\b.*\d', re.I)
 # "What if we switch to the backup now?" is a decision, not a changed figure.
@@ -198,7 +201,7 @@ def take(words, mode):
     text = translator.unwrapped(words)
     if mode == 'vote':
         return words, []
-    kept, taken, at, listed, numbered = [], [], 0, None, False         # ``listed``: the lines under a bare "What if:" hold the changes
+    kept, taken, at, listed, numbered, colon = [], [], 0, None, False, False         # ``listed``: the lines under a bare "What if:" hold the changes
     for start, end in _spoken(text):
         found = (_take_what_if if mode == 'what_if' else _take_question)(text[start:end])
         if found is None and mode == 'what_if':
@@ -208,12 +211,19 @@ def take(words, mode):
                 found = [], []
             elif listed and gap.count('\n') < 2 and (listed == ':' or bulleted or numbered) and re.search(r'\d', line) and not DECISION.match(line):
                 found = [], [re.sub(r'^\s*(?:[-*•+]|\d+[.)](?=\s))\s*', '', line).strip(' .;,')]
-            elif listed is False and gap.count('\n') < 2 and MORE.fullmatch(line):
-                found = [], [re.sub(r'^(?:(?:or|and|maybe|perhaps)\b[\s,]*)+(?:(?:what\s+)?if\b)?', '', line, flags=re.I).strip(' .!?,')]
+            elif listed is False and gap.count('\n') < 2 and (MORE.fullmatch(line) or GOES_ON.fullmatch(line) or colon and '\n' not in gap and re.search(r'\d', line) and not DECISION.match(line)):
+                found = [], [re.sub(r'^(?:(?:or|and|maybe|perhaps|then|also|plus|in\s+that\s+case|at\s+the\s+same\s+time|meanwhile)\b[\s,]*)+(?:(?:what\s+)?if\b)?', '', line, flags=re.I).strip(' .!?,')]
             else:
                 listed = None
             numbered = found == ([], [])
-        elif found is not None:
+        elif found is not None and mode == 'what_if':
+            colon = bool(re.search(r'what[\s-]*if\s*:', text[start:end], re.I))
+            if text[start:end].rstrip().endswith(':') and found[1] and not re.search(r'\d', ' '.join(found[1])):
+                found = found[0], []                           # "What if the following happens:"
+                listed, numbered = ':', False
+                kept.append(text[at:start] + ' '.join(filter(None, found[0])))
+                at = end
+                continue
             listed, numbered = False if found[1] else re.search(r'what[\s-]*if\s*([:?]?)$', text[start:end].strip(), re.I) and (text[start:end].strip()[-1:] if text[start:end].strip()[-1:] == ':' else '-') or None, False
         if found is None:
             continue

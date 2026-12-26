@@ -109,8 +109,30 @@ def _edits(fields, today, tool):
 
 
 def _understood(fields, said, pick):
+    """The same as ``_read_change``. A figure that is there twice, with one of them left out, is read as the one in use."""
+    names = {metric['name'] for metric in fields['metrics'] if metric['use']}
+    twice = [at for at, metric in enumerate(fields['metrics']) if not metric['use'] and metric['name'] in names]
+    if not twice:
+        return _read_change(fields, said, pick)
+    real, fields = [metric['name'] for metric in fields['metrics']], deepcopy(fields)
+    for at in twice:
+        fields['metrics'][at]['name'] = f'left_out_{at}'
+
+    def back(today):
+        today = deepcopy(today)
+        for metric in today['metrics']:
+            if metric['name'].startswith('left_out_'):
+                metric['name'] = real[int(metric['name'].removeprefix('left_out_'))]
+        return today
+    found = _read_change(fields, said, pick)
+    return (back(found[0]), found[1]) if len(found) == 2 else (*found[:2], [(text, back(today), changes) for text, today, changes in found[2]])
+
+
+def _read_change(fields, said, pick):
     """(today, changes) when the words are plain, else (question, hint, [(label, today, changes)])."""
     text = said
+    if corrections.DATE.search(said) and (corrections.LAST.search(said) or corrections.FIRST.search(said)):
+        return '', 'Name one day at a time, for example “the price on 2 March is 90”.', []
     if pick and re.fullmatch(r'[$€£¥₹]?\s?[+-]?\d[\d.,]*\s*[^\W\d]*[%]?(?:\s?(?:/|a|per)\s?day)?', said):
         text = f'{label(pick)} {said}'
     for pattern, words in WORDING:
@@ -155,8 +177,11 @@ def _by_row(fields, text, answer, said):
     at, = figures
     metric, amount = fields['metrics'][at], Decimal(numbers[0].replace(',', ''))
     used = sorted((row for row, item in enumerate(fields['rows']) if item['use']), key=lambda row: (seed_input._moment(fields['rows'][row]['timestamp']) or 0, row))
-    named = {row for row, _ in places}
-    chosen = [used[-1]] if corrections.LAST.search(text) else [used[0]] if corrections.FIRST.search(text) else [row for row in used if row in named] if len(named) < len(used) else used
+    several = re.search(r'\b(?:first|last|latest|newest|oldest)\s+(?:\d+|two|three|four|five|six|few)\b', text, re.I)
+    if corrections.DATE.search(text) or corrections.ROW.search(text):
+        chosen = [row for row in used if row in {row for row, _ in places}]
+    else:
+        chosen = used if several else [used[-1]] if corrections.LAST.search(text) else [used[0]] if corrections.FIRST.search(text) else used
     found = []
     for row in chosen:
         value = fields['rows'][row]['values'][at]
@@ -346,7 +371,7 @@ def correct(fields, tool, text):
         return now
     then = corrections.read({'fields': after, 'text': text})
     if now['kind'] == 'answer' or then['kind'] == 'answer':
-        return _answered(fields, tool, now, then)
+        return _answered(fields, tool, now, then, text)
     both = {(change['row'], change['name']) for change in tool['changes']}
     if now['kind'] == then['kind'] == 'change':
         ours, theirs = _touched(fields, now['edits']), _touched(after, then['edits'])
@@ -414,12 +439,20 @@ def _other_side(fields, tool, answer):
     return dict(answer, edits=[{'field': 'tool', 'value': new(changes=merged(tool['changes'], found[1]))}], changes=changes, note=f'{told}. Type “undo” to take it back.')
 
 
-def _answered(fields, tool, now, then):
+def _answered(fields, tool, now, then, text):
     if now['kind'] == 'answer' and then['kind'] == 'answer':
         if now['text'] == then['text']:
             return now
         known = [(side, corrections.plain_reason(answer['text'])) for side, answer in (('Now', now), ('What if', then)) if 'is not on this list.' not in answer['text']]
         return dict(now, text=' '.join(f'{side}: {text}' for side, text in known) + f' {corrections.NOTHING}') if known else now
+    both = {(change['row'], change['name']) for change in tool['changes']}
+    ours, side = (now, 'Now') if now['kind'] != 'answer' else (then, 'What if')
+    places = _touched(fields if side == 'Now' else changed(fields, tool['changes']), ours.get('edits', []))
+    if ours['kind'] == 'change' and places & both and not re.search(r"\b(?:not|from|instead\s+of|rather\s+than)\b|n't\b", text, re.I):
+        option = now if side == 'Now' else _other_side(fields, tool, then)          # one side has this value already
+        if option:
+            return {'kind': 'ask', 'question': f'Change this {"for now" if side == "Now" else "in the What if"} too?', 'hint': 'Then it is the same now and in the What if.',
+                    'options': [dict(option, label=f'{side}: {ours["changes"][0]["old"]} → {ours["changes"][0]["new"]}')]}
     if now['kind'] == 'answer':                            # "the delay is 10, not 12" is news only to the What if
         return _other_side(fields, tool, then) if then['kind'] == 'change' else now
     return now
