@@ -358,9 +358,12 @@ class SafetyTests(unittest.TestCase):
         with patch('core.translator.ask', side_effect=AssertionError('model')), patch('core.swarm.local_reason', side_effect=AssertionError('model')):
             self.assertTrue(plan_check.check(plan_doc(LATE, summary=SUPPLY[0][0]))['line'])
 
+    def test_signs_the_check_uses_itself_change_nothing(self):
+        self.assertEqual(worst(plan_doc(LATE), 'Our #1 worry: stock will run out in ~3 days.'), 'wrong')
+
     def test_strange_and_long_texts_are_quick_and_never_fail(self):
         doc = plan_doc(LATE)
-        for text in ('3 days ' * 57, 'stock ' * 66, '9' * 400, '1,' * 200, 'run out in ' * 36, '3-' * 200, '$' * 400, 'one two three ' * 28, '٣ days', '3 days', '²³ days', '1e999 days', '0 days', '-0', '99.99.99', '(((((3%)))', '\ud83d 3 days',
+        for text in ('3 days ' * 57, 'stock ' * 66, '9' * 400, '1,' * 200, 'run out in ' * 36, '3-' * 200, '$' * 400, 'one two three ' * 28, '٣ days', '3 days', '²³ days', '1e999 days', '0 days', '-0', '99.99.99', '(((((3%)))', '#1 is ~3 days #2', '~~##',  '\ud83d 3 days',
                      'stock of the the the the the ' * 13 + '3 days', '.' * 400, '3. ' * 130):
             with self.subTest(text=text[:20]):
                 for part in plan_check._sentences(text):

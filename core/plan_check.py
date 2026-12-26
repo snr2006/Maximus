@@ -378,7 +378,7 @@ _ELSE = re.compile(r'\b(?:volumes?|interest|inflation|markets?|exposure|revenues
 
 def _mask(text, numbers, at):
     """The sentence in small letters with "#" for the number in question and "~" for the others."""
-    out, last = [], 0
+    out, last, text = [], 0, text.replace('#', ' ').replace('~', ' ')
     for index, number in enumerate(numbers):
         out += [text[last:number.start], '#' if index == at else '~']
         last = number.end
