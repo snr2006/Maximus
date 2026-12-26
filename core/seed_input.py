@@ -98,7 +98,7 @@ def _from_text(text, pack_id, question):
     parts = translator.passages(text)
     kept = translator.choose(parts, question, lambda candidate: _size(candidate) <= MODEL_ROOM)
     metrics, values, dropped, used = translator.extract('\n'.join(parts[at] for at in kept), pack_id)
-    left = [{'item': 'Your sentences', 'reason': 'only the figures are sent. Put anything else the personas need in Brief.'}]
+    left = [{'item': plain_words.SENTENCES, 'reason': 'only the figures are sent. Put anything else the personas need in Brief.'}]
     left += dropped + translator.left_out(parts, kept, used)
     if len(left) > 64:                     # the review card accepts 64 entries
         left = left[:63] + [{'item': f'{len(left) - 63} more items', 'reason': 'not used'}]

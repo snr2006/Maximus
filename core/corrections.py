@@ -862,7 +862,7 @@ class _Message:
             return 'A run takes about 40 minutes.'
         if re.search(r'\bleft\s+out\b|\bmissing\b|\bnot\s+used\b', question, re.I):
             out = self.result['left_out']
-            return f'Left out: {"; ".join(item["item"][:80] for item in out[:3])}{f"; and {len(out) - 3} more" if len(out) > 3 else ""}. The reasons are in Details.' if out else 'Nothing was left out.'
+            return f'Left out: {"; ".join(plain_words.unused(item["item"])[:80] for item in out[:3])}{f"; and {len(out) - 3} more" if len(out) > 3 else ""}. The reasons are in Details.' if out else 'Nothing was left out.'
         if re.search(r'\b(?:personas?|votes?|voting|voters?|statement)\b', question, re.I):
             return f'The {self.result["pack"]["personas"]} personas are simulated by one local model. They vote on “{self.fields["statement"]}”'
         if about:

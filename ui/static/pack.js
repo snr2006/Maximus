@@ -13,7 +13,7 @@
   if (!select || !composer) return;
   const panel = $('pack-panel'), stateLine = $('pack-state'), chip = $('pack-chip'), attachButton = $('pack-attach'), fileInput = $('pack-file');
   const card = $('pack-card'), runBox = $('pack-run'), progress = $('pack-progress'), cancelButton = $('pack-cancel');
-  const resultBox = $('pack-result'), savedBox = $('pack-saved'), savedList = $('pack-saved-list'), POLL_MS = 1000, SLOW_MS = 1200;
+  const resultBox = $('pack-result'), simpleBox = $('pack-simple'), savedBox = $('pack-saved'), savedList = $('pack-saved-list'), POLL_MS = 1000, SLOW_MS = 1200;
   const SEED_NOTE = 'At the current settings the seed does not change votes.';
   const CHAT_PLACEHOLDER = question.placeholder, MAX_BYTES = 5 * 1024 * 1024, KINDS = {text: 'Plain text', csv: 'Table', json: 'JSON'};
   const LONG_PASTE = 1500, LONG_LINES = 12, PASTED = 'Pasted text';
@@ -61,6 +61,16 @@
   const currentSession = () => (privateMode() ? typeof privateId === 'string' && privateId : typeof activeId === 'string' && activeId) || null;
   const owner = item => `session_id=${encodeURIComponent(item.session)}&incognito=${item.private}`;
   const here = () => ({session: currentSession(), private: privateMode()});
+
+  // ---- "In simple words": a few plain lines the daemon wrote from the calculated facts and the vote counts, above a card or a result
+  function inSimpleWords(simple, id) {
+    if (!simple) return [];
+    const box = node('section', null, 'pack-simple'), name = node('h2', simple.title);
+    box.id = id; name.id = `${id}-title`; box.setAttribute('aria-labelledby', name.id);
+    box.append(name, ...simple.lines.map(line => node('p', line))); if (simple.end) box.append(node('p', simple.end, 'pack-simple-end'));
+    return [box];
+  }
+  function emptyResult() { resultBox.replaceChildren(); simpleBox.replaceChildren(); }
 
   // ---- the dropdown
   function layout() {
@@ -121,7 +131,7 @@
     const text = question.value.trim(), item = attached, pack = select.value;
     if (!text && !item) { say('Type or paste your data, or attach a file.', 'error'); return; }
     const mine = ++ticket;
-    reading = true; readText = question.value; clear(); resultBox.replaceChildren(); say('Reading your data…');
+    reading = true; readText = question.value; clear(); emptyResult(); say('Reading your data…');
     const slow = setTimeout(() => { if (mine === ticket) say('Reading your text. This can take up to a minute.'); }, SLOW_MS);
     try {
       const file = item ? {name: item.name.slice(-120), data: await encoded(item.file)} : null;
@@ -136,7 +146,7 @@
   }
 
   // ---- the review: one short list, or one question
-  const top = node('div', null, 'pack-top'), details = node('div', null, 'pack-details');
+  const top = node('div', null, 'pack-top'), details = node('div', null, 'pack-details'), summed = node('div', null, 'pack-summed');
   details.id = 'pack-details';
   function write(text) { question.value = text; question.dispatchEvent(new Event('input')); }
   function clear() {
@@ -147,7 +157,7 @@
   function closeCard() { ticket += 1; clear(); say(''); question.focus(); }
   function openCard(body, keepOpen) {
     fields = body.fields; tool = body.tool || null; preview = null; details.replaceChildren(); buildCard(); details.hidden = !keepOpen;
-    card.replaceChildren(...doing(), top, details); showPreview(body); layout(); panel.scrollTop = 0; heading()?.focus();
+    card.replaceChildren(summed, ...doing(), top, details); showPreview(body); layout(); panel.scrollTop = 0; heading()?.focus({preventScroll: true});
   }
   // What will run, in one sentence, with the other two one tap away. What was filled in for one of them is kept.
   const mode = () => tool?.mode || 'vote';
@@ -168,10 +178,10 @@
     if (await apply([{field: 'tool', value: name === 'vote' ? null : kept[name] || BLANK[name]()}])) kept[now] = had;
   }
   const heading = () => top.querySelector('h3');
-  function title(text) { const item = node('h3', text); item.tabIndex = -1; return item; }
+  function title(text) { const item = node('h3', text); item.tabIndex = -1; if (summed.firstChild) item.setAttribute('aria-describedby', 'pack-simple-card'); return item; }
   // One question: buttons to tap, and a box when the answer can be typed. Every button carries the changes it makes.
   function ask(item, quiet) {
-    top.replaceChildren(title(item.question));
+    summed.replaceChildren(); top.replaceChildren(title(item.question));
     if (item.hint) top.append(node('p', item.hint, 'pack-hint'));
     const choices = node('div', null, 'pack-choices');
     (item.options || []).forEach(option => choices.append(button(option.label, option.act || (() => apply(option.edits)))));
@@ -183,7 +193,7 @@
       line.addEventListener('submit', event => { event.preventDefault(); if (input.value.trim()) apply([{field: item.field, value: input.value.trim()}]); });
     }
     const foot = node('div', null, 'pack-foot'); foot.append(button(item.back ? 'Go back' : 'Start again', item.back || closeCard)); top.append(foot);
-    if (!quiet) card.replaceChildren(...doing(), top, details);                // moving Details would take the cursor out of it
+    if (!quiet) card.replaceChildren(summed, ...doing(), top, details);                // moving Details would take the cursor out of it
     layout();
     if (!quiet) { panel.scrollTop = 0; heading().focus(); }        // someone typing in Details keeps the cursor
   }
@@ -291,7 +301,8 @@
     box.append(lead, others); return box;
   }
   function finishReview(body, hint) {
-    const out = body.left_out.map(item => item.item.length > 60 ? `${item.item.slice(0, 57)}…` : item.item);
+    const out = body.not_used.items.map(item => item.length > 60 ? `${item.slice(0, 57)}…` : item);
+    if (body.not_used.note) top.append(node('p', body.not_used.note, 'pack-hint'));
     if (out.length) top.append(node('p', `Left out: ${out.slice(0, 2).join('; ')}${out.length > 2 ? `; and ${out.length - 2} more (see Details)` : ''}`, 'pack-hint'));
     if (body.warning) top.append(node('p', body.warning, 'lead-notice'));
     const actions = node('div', null, 'pack-choices'), run = button('Yes, run it', start); run.id = 'pack-start';
@@ -416,6 +427,7 @@
   function showPreview(body, quiet) {
     if (stateLine.dataset.kind === 'error' && !details.hidden) say('');
     preview = body.missing.length ? null : body;
+    summed.replaceChildren(...inSimpleWords(body.simple, 'pack-simple-card'));
     if (preview) showReview(body); else ask(body.asking, quiet);
     const box = details.querySelector('#pack-check'); box.replaceChildren(); mark(body.missing);
     if (body.facts.length || body.removed.length || body.skipped.length) box.append(factList(body));
@@ -454,7 +466,7 @@
         text_sha256: approved.text_sha256, pack_sha256: approved.pack.sha256});
       const item = {...place, id: body.id, ...asked, mode: asked.tool?.mode || 'vote', total: approved.pack.personas, misses: 0};
       if (currentSession() !== place.session) { release(item); return; }      // the chat was left while this was starting
-      job = item; clear(); resultBox.replaceChildren();
+      job = item; clear(); emptyResult();
       if (attached === file) detach();                             // anything added since then was not a part of this run
       if (question.value === readText) { question.value = ''; question.style.height = 'auto'; }
       if (!question.value && !attached) select.value = '';
@@ -472,7 +484,7 @@
       item.misses = 0;
       if (body.state === 'queued') progress.textContent = 'Waiting for a background slot';
       else if (body.state === 'running') progress.textContent = (STAGES[body.progress.stage] || '') + (body.progress.stage === 'drafting' ? '' : `${body.progress.completed} of ${body.progress.total} personas have answered` + (body.progress.failed ? `, ${body.progress.failed} could not` : ''));
-      else return finish(item, body.state);
+      else return finish(item, body.state, body.simple);
     } catch (error) {
       if (job !== item) return;
       // A long run survives a brief hiccup; a run the service no longer knows is over.
@@ -480,20 +492,20 @@
     }
     setTimeout(() => poll(item), POLL_MS);
   }
-  function ended(item, message) {
+  function ended(item, message, simple) {
     job = null; stateLine.textContent = message; stateLine.dataset.kind = 'error'; select.value = ''; showMode();
-    resultBox.replaceChildren(); const actions = node('div', null, 'pack-choices');
+    emptyResult(); simpleBox.append(...inSimpleWords(simple, 'pack-simple-result')); const actions = node('div', null, 'pack-choices');
     actions.append(button('Back to review', () => reopen(item)), button('Close', closeResult)); resultBox.append(actions); layout();
   }
-  async function finish(item, state) {
-    if (state === 'cancelled' && item.mode !== 'what_if') return ended(item, 'Cancelled. Nothing was saved or sent to Chat.');
-    if (state === 'failed' && item.mode !== 'plan') return ended(item, 'The run failed: no persona gave an answer. Check that Ollama is running, then try again.');
+  async function finish(item, state, simple) {
+    if (state === 'cancelled' && item.mode !== 'what_if') return ended(item, 'Cancelled. Nothing was saved or sent to Chat.', simple);
+    if (state === 'failed' && item.mode !== 'plan') return ended(item, 'The run failed: no persona gave an answer. Check that Ollama is running, then try again.', simple);
     let body;
     try { body = await api('GET', `/api/packs/runs/${item.id}/result?${owner(item)}`); }
     catch (error) { if (job === item) ended(item, error.message); return; }
     if (job !== item) return;
-    if (state === 'failed') return ended(item, `No plan: ${body.result?.reason || 'the run stopped'}. Check that Ollama is running, then try again.`);
-    if (!body.result) return ended(item, 'Cancelled. Nothing was saved or sent to Chat.');       // a What if keeps a half that finished
+    if (state === 'failed') return ended(item, `No plan: ${body.result?.reason || 'the run stopped'}. Check that Ollama is running, then try again.`, simple);
+    if (!body.result) return ended(item, 'Cancelled. Nothing was saved or sent to Chat.', simple);       // a What if keeps a half that finished
     job = null; select.value = ''; stateLine.textContent = ''; showMode(); showResult(body.result, false);
     if (!body.result.chat) return;
     if (item.private) {
@@ -511,9 +523,9 @@
   // ---- results, replay and running again
   const RESULTS = {support: 'The personas support this', oppose: 'The personas oppose this', uncertain: 'The personas are uncertain', tie: 'Tie', none: 'No usable votes'};
   const when = text => new Date(text).toLocaleString();
-  function closeResult() { resultBox.replaceChildren(); stateLine.textContent = ''; layout(); question.focus(); }
+  function closeResult() { emptyResult(); stateLine.textContent = ''; layout(); question.focus(); }
   function showResult(doc, replayed) {
-    resultBox.replaceChildren();
+    emptyResult(); simpleBox.append(...inSimpleWords(doc.simple, 'pack-simple-result'));
     if (doc.mode) return SHOW[doc.mode](doc, replayed);
     const verdict = node('p', `${RESULTS[doc.result]}: “${doc.fields.statement}”`, 'lead-verdict'); verdict.dataset.position = doc.result;
     const facts = node('dl', null, 'calibration-facts');
@@ -681,7 +693,7 @@
     try {
       const body = await api('POST', '/api/packs/preview', sent(saved));
       if (mine !== ticket) return;
-      resultBox.replaceChildren(); select.value = body.fields.pack; stateLine.textContent = ''; source = readText = ''; showMode(); openCard(body);
+      emptyResult(); select.value = body.fields.pack; stateLine.textContent = ''; source = readText = ''; showMode(); openCard(body);
       if (!was.removed && body.facts.length) say('This run was made before calculated facts existed, so the text now includes them.', 'error');
       if (version && version !== body.pack.sha256) say('This pack has changed since that run, so the result can differ.', 'error');
     } catch (error) { if (mine === ticket) say(error.message, 'error'); }
@@ -701,7 +713,7 @@
   function sync() {
     // Leaving the chat ends its run, and its result leaves the screen.
     if (job && job.session !== currentSession()) { release(job); job = null; stateLine.textContent = ''; }
-    if (shownIn !== currentSession()) { shownIn = currentSession(); if (!job) resultBox.replaceChildren(); loadSaved(); }
+    if (shownIn !== currentSession()) { shownIn = currentSession(); if (!job) emptyResult(); loadSaved(); }
     layout();
   }
   let shownIn = null;

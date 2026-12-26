@@ -619,6 +619,12 @@ h1 { font-size: clamp(26px,3vw,36px); font-weight: 500; letter-spacing: -1px; ma
 .lead-notice { margin: 0; padding: 8px 10px; border-left: 2px solid var(--accent); background: var(--surface); color: var(--text); }
 @media (max-width: 640px) { .lead-option { grid-template-columns: minmax(0, 1fr); } }
 
+/* "In simple words", above the card's list and above a result */
+#pack-simple:empty, .pack-summed:empty { display: none; }
+.pack-simple { display: grid; gap: 7px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 10px; background: var(--surface); }
+.pack-simple h2 { margin: 0; color: var(--text); font-size: 15px; font-weight: 600; }
+.pack-simple p { margin: 0; color: var(--text); font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.pack-simple .pack-simple-end { color: var(--muted); font-size: 12px; }
 /* Search-bar packs: the Chat/pack dropdown, the attached file, and the review: one short list or one question. */
 .pack-control { display: inline-flex; align-items: center; gap: 8px; min-width: 0; margin-right: auto; }
 .pack-control select { max-width: 100%; padding: 5px 8px; border: 1px solid var(--line-soft); border-radius: 6px; background: var(--surface); color: var(--text); font: 11px var(--mono); cursor: pointer; }

@@ -653,12 +653,12 @@ def handle_pack(payload, *, ledger_path=None):
         return seed_input.prepare(seed_input.translate(payload.get('text'), payload.get('input_type'),
                                                        payload.get('pack'), payload.get('question', '')))
     if operation == 'pack_file':
-        return pack_tools.read(payload)
+        return _on_card(pack_tools.read(payload))
     if operation == 'pack_preview':
-        return pack_tools.preview(payload.get('fields'), payload.get('tool'))
+        return _on_card(pack_tools.preview(payload.get('fields'), payload.get('tool')))
     if operation == 'pack_correct':
         return pack_tools.correct(payload)
-    from core import pack_runs
+    from core import pack_runs, simple_words
     sid, private = payload.get('session_id'), payload.get('incognito', False)
     validate_session(sid, private)
     if operation == 'pack_submit':
@@ -669,9 +669,20 @@ def handle_pack(payload, *, ledger_path=None):
         run_id = payload.get('run_id')
         if private or not isinstance(run_id, str):
             raise LookupError('Unknown pack run for this session')
-        return (pack_runs.replay if operation == 'pack_replay' else pack_runs.delete)(run_id, sid, ledger_path)
+        if operation == 'pack_delete':
+            return pack_runs.delete(run_id, sid, ledger_path)
+        saved = pack_runs.replay(run_id, sid, ledger_path)
+        return dict(saved, simple=simple_words.result(saved))
     public, document = JOBS.pack_run(payload.get('job_id'), sid, private, cancel=operation == 'pack_cancel')
-    return dict(public, result=document) if operation == 'pack_result' else public
+    if box := simple_words.stopped(public['state']):
+        public['simple'] = box
+    return dict(public, result=document and dict(document, simple=simple_words.result(document))) if operation == 'pack_result' else public
+
+
+def _on_card(body):
+    """The card with its box in simple words. A question about which sheet or which tool has no figures yet."""
+    from core import simple_words
+    return body if 'choose' in body else simple_words.on_card(body)
 
 
 def _submit_pack(payload, session_id, private):
