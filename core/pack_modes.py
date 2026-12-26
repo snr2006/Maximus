@@ -40,8 +40,8 @@ TRIED = re.compile(r"(?:compare|contrast|simulate|try|test)\b(?:\s+(?:it|this|th
 MORE = re.compile(r"(?:or|and|maybe|perhaps)\b[\s,]*(?:(?:(?:what\s+)?if|with|by|even|only)\s+)*[$€£¥₹]?\d[\d.,]*\s?%?(?:\s*[^\W\d]+){0,3}\s*[?.!]*"
                   r"|(?:or|and|maybe|perhaps)\b(?!.*\b(?:we|i|our|my|have|has|now|today|currently|normally|usually)\b)(?=.*\d).*\?", re.I)              # "What if it is 10 days late? Or 15 days?"
 # A sentence behind a What if that goes on with it: "Then sales fall to 100." Words about today keep it with the data.
-GOES_ON = re.compile(r"(?=.*\d)(?:(?!.*\b(?:we|i|our|my|have|has|now|today|currently|normal|normally|usual|usually|current)\b)(?:and|then|also|plus|or|in\s+that\s+case|at\s+the\s+same\s+time|meanwhile)\b.*"
-                     r"|(?!.*\b(?:now|today|currently|normally|usually)\b)(?!.*\b(?:we|i)\s+(?:still\s+|only\s+)?have\s+\D{0,12}\d[\d.,]*\D*\Z).*\b(?:rise|fall|drop|grow|increase|decrease|jump|climb|shrink|go(?:es)?\s+(?:up|down)|double)s?\b.*)", re.I | re.S)
+GOES_ON = re.compile(r"(?=.*\d)(?:(?:(?:and|so|but)\s+)?(?:then(?!\s+again\b)|in\s+that\s+case)\b.*|(?!.*\b(?:we|i|our|my|have|has|now|today|currently|normal|normally|usual|usually|current)\b)(?:and|then(?!\s+again\b)|also|plus|or|in\s+that\s+case|at\s+the\s+same\s+time|meanwhile)\b.*"
+                     r"|(?!.*\b(?:now|today|currently|normally|usually)\b)(?!(?:we|i)\s+(?:still\s+|only\s+)?have\s+\D{0,12}\d[\d.,]*\D*\Z).*\b(?:rise|fall|drop|grow|increase|decrease|jump|climb|shrink|go(?:es)?\s+(?:up|down)|double)s?\b.*)", re.I | re.S)
 ABOUT_TODAY = re.compile(r"\b(?:we|i|our|my|have|has|now|today|currently|normal|normally|usual|usually|current)\b", re.I)
 COMPARE = re.compile(r"(?:compare|contrast|simulate|try|test)\b(?=.*\d)|.*\b(?:scenario|hypothetical(?:ly)?)\b", re.I)
 WITH = re.compile(r'\b(?:would|will|could)\b.*\b(?:with|at)\b.*\d', re.I)

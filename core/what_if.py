@@ -422,7 +422,7 @@ def _the_change(fields, tool, text, now):
     except SeedError as error:
         return {'kind': 'answer', 'text': f'{error} {corrections.NOTHING}', 'again': True}
     if len(found) == 2 or found[2]:
-        return {'kind': 'change', 'edits': [{'field': 'tool', 'value': dict(tool, said=said, several=[])}] + ([{'field': 'left_out', 'value': not_used(fields, tool['several'], [text for text in tool['several'] if text.casefold() != said.strip(' .!?').casefold()])}] if tool['several'] else []), 'changes': [], 'note': 'This is the change for the What if. Type “undo” to take it back.'}
+        return {'kind': 'change', 'edits': [{'field': 'tool', 'value': dict(tool, said=said, several=[])}] + ([{'field': 'left_out', 'value': not_used(fields, tool['several'], [text for text in tool['several'] if not re.search(rf'(?<!\w){re.escape(text)}(?!\w)', said, re.I)])}] if tool['several'] else []), 'changes': [], 'note': 'This is the change for the What if. Type “undo” to take it back.'}
     return now if now['kind'] == 'answer' else {'kind': 'answer', 'text': f'{found[1] or "Type the change with its new number."} {corrections.NOTHING}', 'again': True}
 
 

@@ -183,12 +183,29 @@ class CardTests(unittest.TestCase):
         self.assertIn('The backup supplier takes 5 days', [item['item'] for item in pack_tools.preview(body['fields'])['left_out']])       # the Vote button
         same = edited(body, pack_tools.correct({'fields': body['fields'], 'tool': body['tool'], 'text': 'the supplier is 10 days late'})['edits'])
         self.assertEqual([item['item'] for item in same['left_out'] if 'possible change' in item['reason']], ['The backup supplier takes 5 days'], 'the one that is used is not listed')
+        both = edited(body, pack_tools.correct({'fields': body['fields'], 'tool': body['tool'], 'text': 'the supplier is 10 days late and the backup supplier takes 5 days'})['edits'])
+        self.assertEqual([item for item in both['left_out'] if 'possible change' in item['reason']], [])
 
     def test_our_stock_behind_a_what_if_stays_with_today(self):
         text = f'{SWITCH} What if the supplier is 10 days late? We have 21 days of stock and sales increase in summer.'
         self.assertEqual(pack_modes.take(text, 'what_if')[1], ['the supplier is 10 days late'])
         both = pack_modes.take(f'{SWITCH} What if the supplier is 10 days late? We have 21 days of stock and sales fall to 100 units a day.', 'what_if')[1]
         self.assertEqual(len(both), 2, 'a second number may be a change, so it is asked about')
+
+    def test_we_have_behind_then_belongs_to_the_what_if(self):
+        for data, text in (('Stock: 21 days', 'Then we have only 100 units of sales a day because orders fall.'), ('Stock: 21 days', 'Then sales fall and we have 100 units a day of sales.'),
+                           ('Sales: 200 units/day', 'Then we have 5 days of stock and sales drop.'), ('Sales: 200 units/day', 'Then we have 5 days of stock.'),
+                           ('Sales: 200 units/day', 'In that case we have 5 days of stock.'), ('Sales: 200 units/day', 'So then our stock is 5 days.')):
+            with self.subTest(text=text):
+                body = read(f'{data}\nDelay: 0 days\n{SWITCH} What if the supplier is 10 days late? {text}')
+                self.assertEqual(body['asking']['question'], 'Which change should the What if have?')
+                self.assertEqual(len(body['fields']['metrics']), 2, 'it is not a figure of today')
+        self.assertEqual(pack_modes.take(f'{SWITCH} What if the supplier is 10 days late? Then again, stock is 21 days.', 'what_if')[1], ['the supplier is 10 days late'])
+
+    def test_a_change_in_words_with_todays_table_behind_it_is_not_refused(self):
+        body = read('Buy now. What if the last price doubles?\n\n' + PRICES, pack='finance')
+        self.assertTrue(body['asking'] or body['tool']['changes'])
+        self.assertGreater(len(body['fields']['rows']), 1)
 
     def test_after_a_what_if_with_a_colon_our_own_figures_stay_with_today(self):
         for text in ('We have 21 days of stock.', 'Our stock is 21 days now.'):

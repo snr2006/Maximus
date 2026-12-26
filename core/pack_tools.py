@@ -13,7 +13,7 @@ from utils.seed_readers import SeedError, detect
 TOOLS = {'what_if': what_if, 'plan': suggest_plan}
 _AS = r"(?:(?:please|ok(?:ay)?|no(?=\s*,)|actually|let's|just|only|instead)[\s,]+)*(?:(?:do|run|make|turn|switch|change|go|i\s+want)\s+(?:(?:it|this|that)\s+)?(?:(?:in)?to\s+)?an?\s+|(?:an?\s+)?)"
 NAMED = {mode: re.compile(rf"{_AS}{words}(?:\s+(?:instead|please|now|run))*[\s.!]*", re.I) for mode, words in (('what_if', r'what[\s-]*if'), ('plan', 'plan'))}
-_NO_NUMBER = r'what[\s-]*if[^|\d]*'                            # nothing but a table can hold the change, and a table cannot be read as one
+_NO_NUMBER = r'what[\s-]*if(?:(?!\b(?:doubl|halv|tripl))[^|\d])*'          # nothing but a table can hold the change, and a table cannot be read as one
 NO_MORE = {mode: re.compile(rf"(?:please\s+)?(?:cancel|stop|drop|remove|forget|no)\s+(?:(?:the|this|a)\s+)?{words}[\s.!]*", re.I) for mode, words in (('what_if', r'what[\s-]*if'), ('plan', 'plan'))}
 JUST_VOTE = re.compile(r"(?:(?:please|ok(?:ay)?|no(?=\s*,)|actually|let's|let\s+them|just|only|do|run|make\s+it|back\s+to|go\s+back\s+to|change\s+(?:it\s+)?to|switch\s+(?:it\s+)?to|i\s+(?:only\s+|just\s+)?want)[\s,]+)*(?:(?:an?|the)\s+)?(?:normal\s+|plain\s+|simple\s+)?vote(?:\s+(?:instead|only|please|now))*[\s.!]*", re.I)
 
@@ -60,7 +60,7 @@ def read(payload):
         suggest_plan.known(payload['pack'])                    # said at once, before a model reads anything
     before = payload['text'].replace('\r\n', '\n').replace('\r', '\n').partition(table)[0] if table and words else ''
     if mode == 'what_if' and (re.search(_NO_NUMBER + r'\n\s*\|[^\n]*\|', words, re.I) or re.search(_NO_NUMBER + r'\Z', before, re.I)):
-        raise SeedError('The change for a What if cannot be a table. Type it, for example “What if the delay is 10 days?”')
+        raise SeedError('The change for a What if cannot be a table. Type it with its number, for example “What if the delay is 10 days?”')
     rest, asked = pack_modes.take(words, mode)
     text = '\n'.join(filter(None, (rest, table)))
     if not text.strip() and payload.get('file') is None:
