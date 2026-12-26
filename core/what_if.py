@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 import re
 
-from core import corrections, pack_runs, plain_words, seed_input
+from core import corrections, pack_runs, plain_words, seed_files, seed_input
 from core.calculator import show
 from core.live_replay import digest
 from core.pack_modes import CONTROLS
@@ -131,7 +131,7 @@ def _understood(fields, said, pick):
 def _read_change(fields, said, pick):
     """(today, changes) when the words are plain, else (question, hint, [(label, today, changes)])."""
     text = said
-    if corrections.DATE.search(said) and (corrections.LAST.search(said) or corrections.FIRST.search(said)):
+    if (corrections.DATE.search(said) or corrections.ROW.search(said)) and (corrections.LAST.search(said) or corrections.FIRST.search(said)):
         return '', 'Name one day at a time, for example “the price on 2 March is 90”.', []
     if pick and re.fullmatch(r'[$€£¥₹]?\s?[+-]?\d[\d.,]*\s*[^\W\d]*[%]?(?:\s?(?:/|a|per)\s?day)?', said):
         text = f'{label(pick)} {said}'
@@ -245,6 +245,11 @@ def _open(base, tool, ask, message=''):
                 text=None, text_sha256=None, plain=[], fact=None, example=None)
 
 
+def _not_chosen(fields, several, at):
+    """The other sentences stay visible under "Left out": one of them may have been a figure of today."""
+    return seed_files._limited([{'item': (text[:1].upper() + text[1:])[:200], 'reason': 'you chose another change. Type it as a correction if it is true today'} for other, text in enumerate(several) if other != at] + fields['left_out'])
+
+
 def prepare(fields, tool):
     """The card for a What if: both halves checked and calculated, or the one question to put first."""
     tool = shape(tool)
@@ -254,7 +259,7 @@ def prepare(fields, tool):
     if tool['several']:
         together = ' and '.join(tool['several'])
         return _open(base, tool, {'field': 'tool.said', 'question': 'Which change should the What if have?', 'hint': 'You typed more than one.' + ('' if len(together) <= MAX_SAID else ' Together they are too long. Type them shorter to use all of them.'), 'typed': '', 'options': [
-            {'label': text[:1].upper() + text[1:], 'edits': [{'field': 'tool', 'value': new(text)}]} for text in tool['several']]
+            {'label': text[:1].upper() + text[1:], 'edits': [{'field': 'tool', 'value': new(text)}, {'field': 'left_out', 'value': _not_chosen(base['fields'], tool['several'], at)}]} for at, text in enumerate(tool['several'])]
             + [{'label': 'All of them together', 'edits': [{'field': 'tool', 'value': new(together)}]}] * (len(together) <= MAX_SAID)})
     if tool['said']:
         said = tool['said']
@@ -415,7 +420,7 @@ def _the_change(fields, tool, text, now):
     except SeedError as error:
         return {'kind': 'answer', 'text': f'{error} {corrections.NOTHING}', 'again': True}
     if len(found) == 2 or found[2]:
-        return {'kind': 'change', 'edits': [{'field': 'tool', 'value': dict(tool, said=said, several=[])}], 'changes': [], 'note': 'This is the change for the What if. Type “undo” to take it back.'}
+        return {'kind': 'change', 'edits': [{'field': 'tool', 'value': dict(tool, said=said, several=[])}] + ([{'field': 'left_out', 'value': _not_chosen(fields, tool['several'], -1)}] if tool['several'] else []), 'changes': [], 'note': 'This is the change for the What if. Type “undo” to take it back.'}
     return now if now['kind'] == 'answer' else {'kind': 'answer', 'text': f'{found[1] or "Type the change with its new number."} {corrections.NOTHING}', 'again': True}
 
 
@@ -451,8 +456,9 @@ def _answered(fields, tool, now, then, text):
     if ours['kind'] == 'change' and places & both and not re.search(r"\b(?:not|from|instead\s+of|rather\s+than)\b|n't\b", text, re.I):
         option = now if side == 'Now' else _other_side(fields, tool, then)          # one side has this value already
         if option:
+            told = '; '.join(f'{change["label"]} {change["old"]} → {change["new"]}' for change in ours['changes'])
             return {'kind': 'ask', 'question': f'Change this {"for now" if side == "Now" else "in the What if"} too?', 'hint': 'Then it is the same now and in the What if.',
-                    'options': [dict(option, label=f'{side}: {ours["changes"][0]["old"]} → {ours["changes"][0]["new"]}')]}
+                    'options': [dict(option, label=f'{side}: {told}')]}
     if now['kind'] == 'answer':                            # "the delay is 10, not 12" is news only to the What if
         return _other_side(fields, tool, then) if then['kind'] == 'change' else now
     return now

@@ -20,7 +20,17 @@ CSV, JSON, Excel (.xlsx), Word (.docx) or PDF.
 **2. Check one short list.** Something wrong? Type the correction, such as "The delay is 11 days, not 15". The old value is
 crossed out and the facts are worked out again. If a correction is unclear, Maximus asks which value you mean. It does not guess.
 
-**3. Press "Yes, run it".** The 256 personas vote in about 40 minutes, longer for big tables; stay in that chat until they finish. Read the calculated facts first and the votes second.
+**3. Press "Yes, run it".** What runs depends on your words. The card says which one it is and how long it takes, and one tap changes it.
+
+| You type | Maximus does | About |
+|---|---|---|
+| "Switch to the backup supplier now." | **Vote:** 256 personas support or oppose it | 40 min |
+| "... What if the supplier is 10 days late?" | **What if:** the same vote twice, for now and with your change, side by side | 80 min |
+| "... What should we do?" | **Suggest a plan:** one persona writes a plan, the other 255 agree or disagree | 35 min |
+
+If your words are unclear, the card asks. How good the suggested plans are has not been measured, and the app says so.
+
+For a vote, the 256 personas vote in about 40 minutes, longer for big tables; stay in that chat until they finish. Read the calculated facts first and the votes second.
 
 ![The result of an example run, with the calculated facts above the votes](docs/images/result.png)
 
@@ -82,7 +92,7 @@ search bar  ->  read the format  ->  find the figures  ->  calculate facts  ->  
 | Folder | What is in it |
 |---|---|
 | `app/` | terminal, web page and native window |
-| `core/` | packs, calculator, votes, replay, backtests |
+| `core/` | packs, calculator, votes, replay, backtests, What if and plans |
 | `memory/`, `models/` | SQLite storage, Ollama client |
 | `utils/` | file readers, confirmation gate, Mac actions, sandbox |
 | `ui/` | the page, in plain JavaScript, CSS and Three.js |

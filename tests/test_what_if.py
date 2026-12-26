@@ -12,7 +12,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from core import pack_tools, seed_files, seed_input, what_if
+from core import pack_modes, pack_tools, seed_files, seed_input, what_if
 from core.ingestion import PROJECT_ROOT
 from core.swarm import SwarmOrchestrator
 from tests import isolation
@@ -156,8 +156,28 @@ class CardTests(unittest.TestCase):
                 self.assertEqual(body['asking']['question'], 'Which change should the What if have?')
                 self.assertEqual(len(body['asking']['options']), 3)
                 self.assertNotIn('300', json.dumps(body['fields']['rows']))
+        for text in ('And our sales rise to 300 units a day.', 'And sales rise from the current 200 to 300 units a day.'):
+            self.assertEqual(read(f'{data}\n{SWITCH} What if the supplier is 10 days late. {text}')['asking']['question'], 'Which change should the What if have?', text)
+        for start in ('What if the delay is 10 days?', 'Run a what if with a delay of 10 days.'):
+            body = read(f'{SWITCH} {start}\n\n| Figure | Value |\n|---|---|\n| Stock | 21 days |\n| Delay | 0 days |')
+            self.assertEqual((body['missing'], rows(body)), ([], {'Delay': ('0 days', '10 days')}), 'a table under a whole What if is the data')
         with self.assertRaisesRegex(SeedError, 'cannot be a table'):
             read(f'{NOW}\n{SWITCH}\nWhat if:\n\n| Figure | Value |\n|---|---|\n| Delay | 10 days |')
+
+    def test_a_sentence_that_was_not_chosen_as_the_change_stays_visible(self):
+        body = read(f'{NOW}\n{SWITCH} What if the supplier is 10 days late? And the backup supplier takes 5 days.')
+        for option, other in zip(body['asking']['options'], ('The backup supplier takes 5 days', 'The supplier is 10 days late')):
+            self.assertIn(other, [item['item'] for item in edited(body, option['edits'])['left_out']])
+        self.assertEqual(body['asking']['options'][-1]['edits'][0]['field'], 'tool')
+        self.assertEqual(len(body['asking']['options'][-1]['edits']), 1, 'all of them together leaves nothing out')
+        typed = pack_tools.correct({'fields': body['fields'], 'tool': body['tool'], 'text': 'the delay is 9 days'})
+        self.assertEqual(len([item for item in edited(body, typed['edits'])['left_out'] if 'another change' in item['reason']]), 2)
+
+    def test_after_a_what_if_with_a_colon_our_own_figures_stay_with_today(self):
+        for text in ('We have 21 days of stock.', 'Our stock is 21 days now.'):
+            rest, asked = pack_modes.take(f'{SWITCH} What if: the supplier is 10 days late. {text}', 'what_if')
+            self.assertEqual(asked, ['the supplier is 10 days late'])
+            self.assertIn(text, rest)
 
     def test_a_figure_that_was_there_twice_can_still_change(self):
         body = read(f'Stock: 21 days\nDelay: 0 days\nDelay: 10 days\n{SWITCH}', mode='what_if')
@@ -299,7 +319,8 @@ class CorrectionTests(unittest.TestCase):
         equal = PRICES.replace(',97,', ',100,')
         self.assertEqual(len(asked('What if the price doubles?', equal)['options']), 3, 'a price of 100 is a row like the others')
         self.assertEqual(len(asked('What if the last two prices drop 10%?')['options']), 3)
-        self.assertIn('one day at a time', asked('What if the price on 2 March is 90 and the last volume is 5000?')['hint'])
+        for text in ('What if the price on 2 March is 90 and the last volume is 5000?', 'What if the price in row 2 is 90 and the last volume is 5000?', 'What if the first price is 90 and the volume in row 3 is 5000?'):
+            self.assertIn('one day at a time', asked(text)['hint'])
         for text in ('What if the price drops by 200 USD?', 'What if the price does not drop 10%?', 'What if the price is 10%?'):
             self.assertEqual(asked(text)['question'], 'What should change in the What if?', text)
         for text in ('What if the price is 90 or lower?', 'What if the price is more than 90?'):
@@ -333,9 +354,16 @@ class CorrectionTests(unittest.TestCase):
 
     def test_a_value_that_one_side_has_already_never_changes_the_other_side_silently(self):
         card = read(f'{NOW}\n{SWITCH} What if the supplier is 10 days late and sales are 300?')
-        for text, label in (('the delay is 10 days', 'Now: 0 days → 10 days'), ('sales are 300', 'Now: 200 units a day → 300 units a day'), ('the delay is 0 days', 'What if: 10 days → 0 days')):
+        for text, label in (('the delay is 10 days', 'Now: Delay 0 days → 10 days'), ('sales are 300', 'Now: Sales 200 units a day → 300 units a day'), ('the delay is 0 days', 'What if: Delay 10 days → 0 days')):
             answer = self.say(text, card)
             self.assertEqual((answer['kind'], [option['label'] for option in answer.get('options', ())]), ('ask', [label]), text)
+
+    def test_a_button_names_everything_it_changes(self):
+        card = read(f'{NOW}\n{SWITCH} What if the supplier is 10 days late and sales are 300 and stock is 10?')
+        answer = self.say('the delay is 10 and stock is 10', card)
+        self.assertEqual(answer['kind'], 'ask')
+        for name in ('Delay', 'Stock'):
+            self.assertIn(name, answer['options'][0]['label'])
 
     def test_no_what_if_starts_no_what_if(self):
         vote = read(f'{NOW}\n{SWITCH}')

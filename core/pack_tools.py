@@ -57,7 +57,7 @@ def read(payload):
         return seed_files.read(payload)
     if mode == 'plan':
         suggest_plan.known(payload['pack'])                    # said at once, before a model reads anything
-    if mode == 'what_if' and re.search(r'what[\s-]*if[^\n|]*:?\s*\n\s*\|[^\n]*\|', words, re.I):
+    if mode == 'what_if' and re.search(r'what[\s-]*if\s*[:?]?\s*\n\s*\|[^\n]*\|', words, re.I):
         raise SeedError('The change for a What if cannot be a table. Type it, for example “What if the delay is 10 days?”')
     rest, asked = pack_modes.take(words, mode)
     text = '\n'.join(filter(None, (rest, table)))

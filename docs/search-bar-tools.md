@@ -48,6 +48,9 @@ now ask too while any run is going.
 
 - A short paste (up to 1,500 characters and 12 lines) lands in the bar like typed words, so it counts as typed. Nothing runs from it either.
 - "Drops 10%" with several rows changes one row, which the user picks.
+- The change for a What if cannot be a table; the app says so. A list of up to 8 lines under "What if:" works.
+- A sentence behind a What if ("Then sales fall to 100") counts as a further change and is asked about. With "we", "our" or "now" in it, it is today's data.
+- A number in the question that is no figure of the pack ("in the next 30 days") is listed under "Left out".
 - One change is read from one sentence; "What if" with words instead of digits ("ten days") gets a question.
 - Only the figures reach the personas, as with a vote. Other facts go in the note under Details, and that note counts towards a plan's limit.
 - The lead rule looks at the question only, not at the data.
