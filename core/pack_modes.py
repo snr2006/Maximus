@@ -39,8 +39,8 @@ SCENARIO = re.compile(r".*\b(?:scenario(?:\s+(?:\d+|[a-z])(?=\s*[:,.–—-]))?|
 TRIED = re.compile(r"(?:compare|contrast|simulate|try|test)\b(?:\s+(?:it|this|that|them))?(?:\s+(?:with|against))?", re.I)
 MORE = re.compile(r"(?:or|and|maybe|perhaps)\b[\s,]*(?:(?:(?:what\s+)?if|with|by|even|only)\s+)*[$€£¥₹]?\d[\d.,]*\s?%?(?:\s*[^\W\d]+){0,3}\s*[?.!]*"
                   r"|(?:or|and|maybe|perhaps)\b(?!.*\b(?:we|i|our|my|have|has|now|today|currently|normally|usually)\b)(?=.*\d).*\?", re.I)              # "What if it is 10 days late? Or 15 days?"
-# A sentence behind a What if that goes on with it: "Then sales fall to 100." Words about today keep it with the data.
-GOES_ON = re.compile(r"(?=.*\d)(?:(?:(?:and|so|but)\s+)?(?:then(?!\s+again\b)|in\s+that\s+case)\b.*|(?!.*\b(?:we|i|our|my|have|has|now|today|currently|normal|normally|usual|usually|current)\b)(?:and|then(?!\s+again\b)|also|plus|or|in\s+that\s+case|at\s+the\s+same\s+time|meanwhile)\b.*"
+# A sentence behind a What if that goes on with it: "Then sales fall to 100.", "We would have 5 days of stock." Other words about today keep it with the data.
+GOES_ON = re.compile(r"(?=.*\d)(?:(?=.*(?:\b(?:would|will|then(?!\s+again\b)|in\s+(?:this|that|such\s+a)\s+case|after\s+that|that\s+(?:means|leaves))\b|['\u2019](?:d|ll)\b)).*|(?!.*\b(?:we|i|our|my|have|has|now|today|currently|normal|normally|usual|usually|current)\b)(?:and|then(?!\s+again\b)|also|plus|or|in\s+that\s+case|at\s+the\s+same\s+time|meanwhile)\b.*"
                      r"|(?!.*\b(?:now|today|currently|normally|usually)\b)(?!(?:we|i)\s+(?:still\s+|only\s+)?have\s+\D{0,12}\d[\d.,]*\D*\Z).*\b(?:rise|fall|drop|grow|increase|decrease|jump|climb|shrink|go(?:es)?\s+(?:up|down)|double)s?\b.*)", re.I | re.S)
 ABOUT_TODAY = re.compile(r"\b(?:we|i|our|my|have|has|now|today|currently|normal|normally|usual|usually|current)\b", re.I)
 COMPARE = re.compile(r"(?:compare|contrast|simulate|try|test)\b(?=.*\d)|.*\b(?:scenario|hypothetical(?:ly)?)\b", re.I)

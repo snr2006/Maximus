@@ -195,12 +195,16 @@ class CardTests(unittest.TestCase):
     def test_we_have_behind_then_belongs_to_the_what_if(self):
         for data, text in (('Stock: 21 days', 'Then we have only 100 units of sales a day because orders fall.'), ('Stock: 21 days', 'Then sales fall and we have 100 units a day of sales.'),
                            ('Sales: 200 units/day', 'Then we have 5 days of stock and sales drop.'), ('Sales: 200 units/day', 'Then we have 5 days of stock.'),
-                           ('Sales: 200 units/day', 'In that case we have 5 days of stock.'), ('Sales: 200 units/day', 'So then our stock is 5 days.')):
+                           ('Sales: 200 units/day', 'In that case we have 5 days of stock.'), ('Sales: 200 units/day', 'So then our stock is 5 days.'),
+                           *(('Sales: 200 units/day', text) for text in ('We would have 5 days of stock.', 'We will have 5 days of stock.', 'We’d then have 5 days of stock.', "We'd have 5 days of stock.", 'Our stock then is 5 days.',
+                             'In this case we have 5 days of stock.', 'In such a case our stock is 5 days.', 'That means we have 5 days of stock.', 'After that we have 5 days of stock.')), ('Stock: 21 days', 'We then sell 100 units a day.')):
             with self.subTest(text=text):
                 body = read(f'{data}\nDelay: 0 days\n{SWITCH} What if the supplier is 10 days late? {text}')
                 self.assertEqual(body['asking']['question'], 'Which change should the What if have?')
                 self.assertEqual(len(body['fields']['metrics']), 2, 'it is not a figure of today')
         self.assertEqual(pack_modes.take(f'{SWITCH} What if the supplier is 10 days late? Then again, stock is 21 days.', 'what_if')[1], ['the supplier is 10 days late'])
+        for text in ('We have 21 days of stock.', 'Our stock is 21 days.', 'Then again, we have 21 days of stock.'):
+            self.assertEqual(pack_modes.take(f'{SWITCH} What if the supplier is 10 days late? {text}', 'what_if')[1], ['the supplier is 10 days late'], text)
 
     def test_a_change_in_words_with_todays_table_behind_it_is_not_refused(self):
         body = read('Buy now. What if the last price doubles?\n\n' + PRICES, pack='finance')

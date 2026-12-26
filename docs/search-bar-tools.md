@@ -67,9 +67,9 @@ The What if label was 80 minutes before this run and is 90 since. The answers fo
 
 - A short paste (up to 1,500 characters and 12 lines) lands in the bar like typed words, so it counts as typed. Nothing runs from it either.
 - "Drops 10%" with several rows changes one row, which the user picks.
-- The change for a What if cannot be a table; the app says so. With a number between "What if" and the table ("What if in 2027 the figures are:") the table is
+- The change for a What if cannot be a table; the app says so. With a number or "doubles" between "What if" and the table ("What if in 2027 the figures are:") the table is
   read as today's data; the card shows it that way. "We have only 5 days of stock once sales increase" is read as today too. A list of up to 8 lines under "What if:" works.
-- A sentence behind a What if ("Then sales fall to 100") counts as a further change and is asked about. Without "then" or "in that case", and with "we", "our" or "now" in it, it is mostly read as today's data.
+- A sentence behind a What if ("Then sales fall to 100") counts as a further change and is asked about. With "we", "our" or "now" in it, and without a word such as "then", "would" or "in that case", it is mostly read as today's data ("And we have 5 days of stock").
 - A number in the question that is no figure of the pack ("in the next 30 days") is listed under "Left out".
 - One change is read from one sentence; "What if" with words instead of digits ("ten days") gets a question.
 - Only the figures reach the personas, as with a vote. Other facts go in the note under Details, and that note counts towards a plan's limit.
