@@ -7,6 +7,25 @@
 
 ## Current Status
 
+### Memory search no longer depends on the clock (December 26, 2026)
+
+- **The fault:** the search vector of a stored record hashes all its words, time stamps too, and one hash can cancel another. Day
+  and hour are hashed as one word: "26T08" cancelled "inventory", so a note typed on the 26th of a month from 08:00 to 09:00 UTC (13:30
+  to 14:30 IST) was saved but never found. On other days that hour was fine. Of 30 common words tried, 28 have such hours: "inventory" also
+  05T23, 15T03 and 20T12. Worst: "delay" was missed in 89% of random stamps, "port" in 12%, "energy" in 7%, "risk" in 6%.
+- **The fix:** `vectors_of()` in `core/graph_memory.py` makes a second vector without time stamps. `core/vector_index.py` uses it only for
+  records the first vector misses. The first vector still ranks, because a new order would change the evidence order of past decisions
+  (the golden replay value in `tests/test_credibility_live.py` guards this). So the clock can still change the order of results, and
+  which ones are kept when more match than fit.
+- **Stored data:** old vectors stay valid and unchanged. The second vector is an extra row in `graph_vectors` (negated version,
+  `is_active=2`), added once when an archive is first opened (about 14 s for 49,000 records). Older code reads past such rows, and what
+  it writes is completed at the next open, so undoing is safe.
+- **Speed:** after a write only new rows are read, not all of them. A search right after a write with 49,000 records takes 46 ms on
+  average (220 ms before); 2 ms with 2,500.
+- **Still open:** a number or another word can cancel a word in the same way (about 0.3% of the numbers tried; for a plain inventory note
+  only 837 and 870 below 1,000). This does not depend on the time.
+- **Tests:** `tests/test_memory_clock.py` (every hour of a month, 308 other dates, 30 words, old archives, two connections, past dates).
+
 ### What if and Suggest a plan from the search bar (December 26, 2026)
 
 - **What it does:** with a pack selected, the typed words choose between Vote (default), What if and Suggest a plan. `core/pack_modes.py`
@@ -19,8 +38,6 @@
 - **Real runs:** What if 88.5 min (0 to 225 of 256 support), plan 28 min (255 of 255 agree, with one wrong sentence in the plan). Details and limits
   are in [docs/search-bar-tools.md](search-bar-tools.md).
 - **Tests:** `tests/test_pack_modes.py`, `tests/test_what_if.py`, `tests/test_suggest_plan.py`, each of the last two with a browser test (pictures in `build/search-bar-tools/`).
-- **Clock-dependent test (older, open):** `test_unified_swarm_bridge` fails between 08:00 and 09:00 UTC, on the older code too. `embed()` in
-  `core/graph_memory.py` hashes the time stamp with the text, and "T08" cancels the word "inventory", so the memory search misses that note.
 - **Undo:** tag `before-search-bar-tools`.
 
 ### Daily figures and the "Full prediction (slow)" box (December 26, 2026)
@@ -5420,6 +5437,7 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
+- 2026-12-26 — Memory search finds a record whatever the hour it was stored; reads after a write are faster. 1,241 tests.
 - 2026-12-26 — What if and Suggest a plan from the search bar, chosen by the typed words and approved on the card. 1,233 tests.
 - 2026-12-26 — "a day" in every wording is read as daily, other periods are kept or asked about; "Full prediction (slow)" shows only for Chat. 1,148 tests.
 - 2026-12-25 — The monitor moved behind the Advanced row (closed on load, reports what it hides). 1,132 tests.
