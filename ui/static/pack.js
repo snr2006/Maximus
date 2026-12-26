@@ -606,12 +606,18 @@
     const box = document.createDocumentFragment(), said = pieces || [{text: words, notes: []}];
     let open = null;
     for (const {text, notes} of said) {
-      if (!open) box.append(open = node('p', '', 'pack-said'));
+      if (!open || notes.length) box.append(open = node('p', '', 'pack-said'));       // a sentence with a note stands alone, so the note can only mean it
       open.append(text);
       if (notes.length) open = null;
       notes.forEach(note => { const line = node('p', null, 'pack-warn'); line.dataset.kind = note.kind; line.append(node('strong', `${note.say}:`), NOTES[note.kind](note)); box.append(line); });
     }
     return box;
+  }
+  function topLine(check) {
+    if (!check?.line) return [];
+    const line = node('p', check.line, 'pack-warn pack-warn-top'), kinds = [check.summary, ...check.actions, ...check.risks].flat().flatMap(piece => piece.notes.map(note => note.kind));
+    line.dataset.kind = ['wrong', 'unknown', 'unchecked'].find(kind => kinds.includes(kind));
+    return [line];
   }
   const notedList = (texts, checks) => { const items = node('ul', null, 'lead-list'); texts.forEach((words, at) => { const item = node('li'); item.append(noted(words, checks?.[at])); items.append(item); }); return items; };
   function showPlan(doc, replayed) {
@@ -620,7 +626,7 @@
     const verdict = node('p', `${votes.support} of ${doc.reviewers} personas agree with this plan, and ${votes.oppose} disagree.`, 'lead-verdict'), [bar] = counted(votes, VOTES);
     verdict.dataset.position = !doc.enough || votes.support === votes.oppose ? 'tie' : votes.support > votes.oppose ? 'support' : 'oppose';
     resultBox.append(node('h3', `Suggested plan: ${doc.pack.name}`), node('p', `Your question: “${doc.tool.question}”`, 'pack-fact'), node('p', doc.warning, 'lead-notice'),
-      ...(doc.check?.line ? [node('p', doc.check.line, 'pack-warn pack-warn-top')] : []), workedOut(doc),
+      ...topLine(doc.check), workedOut(doc),
       section(`The plan, by the ${doc.lead.shown}`, noted(doc.plan.summary, doc.check?.summary)), section('What to do', notedList(doc.plan.actions, doc.check?.actions)));
     if (doc.plan.risks.length) resultBox.append(section('Risks it names', notedList(doc.plan.risks, doc.check?.risks)));
     resultBox.append(verdict, bar, node('p', VOTES.map(name => `${votes[name]} ${names[name]}`).join(' · ') + (doc.invalid ? ` · ${doc.invalid} no usable answer` : '') + (doc.unavailable ? ` · ${doc.unavailable} could not be reached` : ''), 'pack-tally'));

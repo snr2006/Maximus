@@ -288,7 +288,7 @@ class SentenceTests(unittest.TestCase):
         self.table(RISING, 'finance', UP)
 
     def test_the_reviewers_sentences(self):
-        """Over 800 sentences and 19 sets of figures. "Not checked" is allowed for both kinds; these are the two faults that are not."""
+        """Over 1,500 sentences by two reviewers. "Not checked" is allowed for both kinds; these are the two faults that are not."""
         figures, lines, name = {}, [], ''
         for line in (Path(__file__).parent / 'fixtures' / 'plan_sentences.txt').read_text().splitlines():
             if line.startswith('FIGURES '):
@@ -299,18 +299,35 @@ class SentenceTests(unittest.TestCase):
             elif line and not line.startswith('#'):
                 lines.append(line.split(' ', 2))
         docs = {name: plan_doc('\n'.join(text), pack) for name, (pack, text) in figures.items()}
-        found = {'G': [], 'B': [], 'N': []}
+        found = {}
         for name, label, sentence in lines:
             kind = worst(docs[name], sentence)
-            found[label].append(kind)
+            found.setdefault((name.startswith('two-'), label), []).append(kind)
             with self.subTest(figures=name, sentence=sentence):
                 if label == 'G':
                     self.assertNotEqual(kind, 'wrong', 'a right sentence')
                 else:
                     self.assertNotEqual(kind, '', 'a wrong or unknown number without a note')
-        self.assertGreater(len(lines), 800)
-        self.assertGreater(found['B'].count('wrong') / len(found['B']), .75, 'and most wrong ones are called wrong')
-        self.assertGreater(found['G'].count('') / len(found['G']), .6, 'and most right ones have no note')
+        self.assertGreater(len(lines), 1500)
+        for second, wrong, silent in ((False, .75, .6), (True, .7, .45)):      # what each set gave, a little lower
+            bad, good = found[second, 'B'], found[second, 'G']
+            self.assertGreater(bad.count('wrong') / len(bad), wrong, 'most wrong ones are called wrong')
+            self.assertGreater(good.count('') / len(good), silent, 'many right ones have no note')
+            self.assertLess(good.count('unknown') / len(good), .1, 'few right ones are "not from your data": sums the page does not show')
+
+    def test_other_wordings(self):
+        self.table(LATE, 'supply_chain', (
+            ('Lost demand from the shortage (600 units) hurts sales.', ''), ('Lost demand from the shortage (200 units) hurts sales.', 'wrong'),
+            ('We must cover 200 units of daily demand.', ''), ('We have 600 units of daily demand.', 'wrong'),
+            ('The supplier pushed the delivery back by 10 days.', ''), ('The supplier pushed the delivery back by 14 days.', 'wrong'),
+            ('Supplier delay: 10 days.', ''), ('Supplier delay: 21 days.', 'wrong'),
+            ('The order arrives 3 days after stock runs out.', ''), ('3 days after stock runs out, the delivery arrives.', ''), ('10 days after stock runs out, the delivery arrives.', 'wrong'),
+            ('3 days before the delivery, stock runs out.', ''), ('10 days before the delivery, stock runs out.', 'wrong'),
+            ('The backup supplier gives a safe buffer (16 days).', ''), ('The backup supplier gives a safe buffer (10 days).', 'wrong'),
+            ("The backup supplier's shortfall is 3 days.", 'wrong'), ('The backup supplier would cost us 600 units of demand.', 'unchecked'),
+            ('The current supplier delivers 16 days before stock runs out.', 'wrong'), ('The current supplier takes 19 days longer than the backup supplier.', ''),
+            ('The backup supplier delivers in 5 days, 16 days before stock runs out.', '')))
+        self.table(FALLING, 'finance', (('The price touched a 103 USD high.', ''), ('The price touched a 100 USD high.', 'wrong'), ('The price is near its 97 USD low.', ''), ('The price is near its 100 USD low.', 'wrong')))
 
     def test_sentences_the_model_wrote_for_other_figures(self):
         self.table('Stock: 42 days\nSales: 75 units/day\nNormal delivery time: 19 days\nDelay: 15 days\nBackup delivery time: 10 days\nBackup extra cost: 30%\nWhat should we do?', 'supply_chain', (
@@ -480,7 +497,7 @@ class BrowserTests(_PlanBoundary):
         self.assertTrue(Path(node).is_file(), 'The warnings check requires Node and Playwright')
         shots = PROJECT_ROOT / 'build' / 'plan-check'           # kept (git-ignored) for review
         shots.mkdir(parents=True, exist_ok=True)
-        drafts = [REAL, dict(REAL, summary='<b>Stock</b> lasts 21 days.', actions=['Order 600 units.'], risks=[]), dict(REAL, summary='Stock lasts 21 days.', actions=['Call the backup supplier.'], risks=[])]
+        drafts = [REAL, dict(REAL, summary='<b>Stock</b> lasts 21 days.', actions=['Call them today. Order 600 units.'], risks=[]), dict(REAL, summary='Stock lasts 21 days.', actions=['Call the backup supplier.'], risks=[])]
 
         class Drafts(Fixture):
             async def __call__(self, body):

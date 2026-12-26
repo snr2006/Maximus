@@ -46,8 +46,8 @@ const UNKNOWN = 'This number is not from your data: “10%”.';
     await checkLook(page, 'warnings', SHOT);
     for (const [width, height] of [[1280, 1000], [360, 560]]) {                  // the sentence and its warning, for the eye
       await page.setViewportSize({width, height});
-      await page.locator('.pack-warn[data-kind="wrong"]').scrollIntoViewIfNeeded();
-      for (const theme of ['dark', 'light']) { await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme); await page.evaluate(() => Promise.allSettled(document.getAnimations().filter(item => item instanceof CSSTransition).map(item => item.finished))); await page.screenshot({path: SHOT.replace('MODE', `sentence-${theme}-${width}`)}); }
+      await page.locator('.pack-warn[data-kind="wrong"]:not(.pack-warn-top)').scrollIntoViewIfNeeded();
+      for (const theme of ['dark', 'light']) { await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme); await page.evaluate(() => Promise.allSettled(document.getAnimations().filter(item => item instanceof CSSTransition).map(item => item.finished))); await page.waitForTimeout(500); await page.screenshot({path: SHOT.replace('MODE', `sentence-${theme}-${width}`)}); }
     }
     await page.setViewportSize({width: 1280, height: 1000});
     assert.ok(!/may be wrong|not from your data/.test(await text('#chat-log')), 'Chat is as before');
@@ -66,6 +66,8 @@ const UNKNOWN = 'This number is not from your data: “10%”.';
     assert.deepEqual(await all('.pack-warn'), ['Check the numbers in this plan: 1 was not checked. The agree votes do not prove that the numbers are right.', 'Not checked: “600 units”. What it stands for is not certain.']);
     assert.ok((await text('#pack-result')).includes('<b>Stock</b> lasts 21 days.'));
     assert.equal(await page.locator('#pack-result b').count(), 0);
+    assert.deepEqual(await page.$$eval('.pack-said', nodes => nodes.map(node => node.textContent.trim()).slice(1)), ['Call them today.', 'Order 600 units.'], 'the note stands under its own sentence only');
+    assert.equal(await page.locator('.pack-warn-top').getAttribute('data-kind'), 'unchecked');
     await page.getByRole('button', {name: 'Close', exact: true}).click();
 
     // Nothing found, in Incognito: no warning, no praise, and the accuracy message stays.

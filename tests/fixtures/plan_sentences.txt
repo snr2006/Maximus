@@ -957,3 +957,883 @@ FF B The price is up 3 USD.
 FA B The price fell to 44.90 USD.
 FA B The price dropped from 41.20 USD to 44.90 USD.
 FA B Volume fell to 21,000 shares.
+# The second reviewer's sentences (the same day).
+FIGURES two-ample supply_chain
+  Stock: 45 days
+  Sales: 120 units/day
+  Normal delivery time: 12 days
+  Delay: 8 days
+  Backup delivery time: 6 days
+  Backup extra cost: 9%
+  What should we do?
+FIGURES two-bothshort supply_chain
+  Stock: 5 days
+  Sales: 1200 units/day
+  Normal delivery time: 20 days
+  Delay: 15 days
+  Backup delivery time: 9 days
+  Backup extra cost: 40%
+  What should we do?
+FIGURES two-clear supply_chain
+  Stock: 17 days
+  Sales: 64 units/day
+  Normal delivery time: 22 days
+  Delay: 9 days
+  Backup delivery time: 11 days
+  Backup extra cost: 23%
+  What should we do?
+FIGURES two-dec supply_chain
+  Stock: 4.5 days
+  Sales: 32.5 units/day
+  Normal delivery time: 5 days
+  Delay: 2.5 days
+  Backup delivery time: 3 days
+  Backup extra cost: 7.5%
+  What should we do?
+FIGURES two-dok defense
+  Supplies: 60 days
+  Disruption: 25 days
+  What should we do?
+FIGURES two-dshort defense
+  Supplies: 12 days
+  Disruption: 45 days
+  What should we do?
+FIGURES two-dweeks defense
+  Supplies: 2 weeks
+  Disruption: 5 weeks
+  What should we do?
+FIGURES two-dzero defense
+  Supplies: 30 days
+  Disruption: 30 days
+  What should we do?
+FIGURES two-fdown finance
+  What should we do?
+  date,price (USD),volume (shares)
+  2026-05-01T09:00:00Z,250,12000
+  2026-05-02T09:00:00Z,240,15500
+  2026-05-03T09:00:00Z,228,21000
+  2026-05-04T09:00:00Z,231,18000
+FIGURES two-fflat finance
+  What should we do?
+  date,price (USD),volume (shares)
+  2026-07-01T09:00:00Z,60,8000
+  2026-07-02T09:00:00Z,66,9500
+  2026-07-03T09:00:00Z,63,7000
+  2026-07-04T09:00:00Z,60,6000
+FIGURES two-fone finance
+  What should we do?
+  date,price (USD),volume (shares)
+  2026-04-01T09:00:00Z,80,3000
+  2026-04-08T09:00:00Z,72,4500
+FIGURES two-fup finance
+  What should we do?
+  date,price (USD),volume (shares)
+  2026-06-01T09:00:00Z,12.50,900000
+  2026-06-02T09:00:00Z,13.25,1200000
+  2026-06-03T09:00:00Z,14.10,1500000
+FIGURES two-late supply_chain
+  Stock: 21 days
+  Sales: 200 units/day
+  Normal delivery time: 14 days
+  Delay: 10 days
+  Backup delivery time: 5 days
+  Backup extra cost: 15%
+  What should we do?
+FIGURES two-nodelay supply_chain
+  Stock: 16 days
+  Sales: 350 units/day
+  Normal delivery time: 11 days
+  Delay: 0 days
+  Backup delivery time: 4 days
+  Backup extra cost: 12%
+  What should we do?
+FIGURES two-nolead supply_chain
+  Stock: 13 days
+  Sales: 75 units/day
+  Backup delivery time: 16 days
+  Backup extra cost: 6%
+  What should we do?
+FIGURES two-slowbackup supply_chain
+  Stock: 9 days
+  Sales: 80 units/day
+  Normal delivery time: 7 days
+  Delay: 6 days
+  Backup delivery time: 18 days
+  Backup extra cost: 25%
+  What should we do?
+FIGURES two-some supply_chain
+  Stock: 6 days
+  Normal delivery time: 10 days
+  What should we do?
+FIGURES two-weeks supply_chain
+  Stock: 2 weeks
+  Sales: 90 units/day
+  Normal delivery time: 3 weeks
+  Delay: 1 week
+  Backup delivery time: 10 days
+  Backup extra cost: 18%
+  What should we do?
+FIGURES two-zero supply_chain
+  Stock: 20 days
+  Sales: 50 units/day
+  Normal delivery time: 13 days
+  Delay: 7 days
+  Backup delivery time: 8 days
+  Backup extra cost: 30%
+  What should we do?
+two-ample G Current stock of 45 days comfortably covers the 20-day wait for the current supplier.
+two-ample G With 45 days of stock and a 20-day delivery, we have 25 days to spare.
+two-ample G Stay with the current supplier, since the delivery arrives with 25 days of stock left.
+two-ample G The backup supplier would arrive in 6 days but costs 9% more, which is not needed now.
+two-ample G Avoid the 9% extra cost of the backup supplier while stock lasts 45 days.
+two-ample G The 8-day delay does not threaten sales of 120 units per day.
+two-ample G Even with the 8-day delay, the current supplier delivers 25 days before stock runs out.
+two-ample G Place an order with the current supplier today so it arrives in 20 days.
+two-ample G The order can wait up to 25 days before the current supplier's delivery would be too late.
+two-ample G If the delay grows by more than 25 days, stock will run out.
+two-ample G Keep the backup supplier as a fallback, with its 6-day lead time.
+two-ample G Track daily sales against the 120-unit average.
+two-ample G A 25-day cushion remains after the current supplier delivers.
+two-ample G Lead time has risen from 12 days to 20 days because of the delay.
+two-ample G Inventory covers 45 days of demand, more than double the 20-day wait.
+two-ample G There are 5,400 units in stock, enough for 45 days at 120 units per day.
+two-ample G Using the backup supplier would raise the buffer from 25 to 39 days.
+two-ample G The backup supplier would leave 39 days of stock, 14 more than the current supplier.
+two-ample G Do not pay the 9% premium for the backup supplier.
+two-ample G Current stock is 45 days, normal lead time is 12 days, and the delay is 8 days.
+two-ample B Stock will run out in 25 days if we stay with the current supplier.
+two-ample B Stock will be gone 25 days before the delivery arrives.
+two-ample B The current supplier will deliver in 12 days despite the delay.
+two-ample B We face a 25-day gap in supply with the current supplier.
+two-ample B The backup supplier takes 9 days to deliver.
+two-ample B The backup supplier delivers in 8 days at 9% extra cost.
+two-ample B Current stock lasts 20 days, just enough to cover the delivery.
+two-ample B The backup supplier would arrive with 25 days of stock left.
+two-ample B The current supplier's delivery arrives with 39 days of stock left.
+two-ample B The current supplier's delay is 20 days.
+two-ample B Daily sales of 45 units are stable.
+two-ample B The backup supplier is 9% cheaper than the current supplier.
+two-ample B Switching to the backup supplier costs 6% more.
+two-ample N Hold a safety stock of 30% above average demand.
+two-ample N Negotiate a 5% discount with the backup supplier.
+two-ample N Review stock levels every 7 days.
+two-ample N Set a reorder point at 2,000 units.
+two-ample N Demand could rise by 50% in the holiday season.
+two-ample N The backup supplier could cost $10,000 more.
+two-slowbackup G Stock lasts 9 days, but the current supplier needs 13 days to deliver, leaving a 4-day gap.
+two-slowbackup G The backup supplier is slower, taking 18 days, and would leave a 9-day gap.
+two-slowbackup G Staying with the current supplier limits the shortage to 320 units instead of 720 units.
+two-slowbackup G Stay with the current supplier because the backup takes 18 days and costs 25% more.
+two-slowbackup G Neither supplier can deliver before stock runs out in 9 days.
+two-slowbackup G Stock will run out in 9 days, 4 days before the current supplier delivers.
+two-slowbackup G Expect to miss 320 units of demand over 4 days.
+two-slowbackup G Ration sales during the 4-day shortfall.
+two-slowbackup G Reduce daily sales below 80 units to stretch the 9 days of stock.
+two-slowbackup G The backup supplier's 18-day lead time is 5 days longer than the current supplier's 13 days.
+two-slowbackup G Do not switch to the backup supplier, as it would leave us without stock for 9 days.
+two-slowbackup G With the backup supplier, 720 units of demand cannot be met.
+two-slowbackup G Ask the current supplier to cut the 6-day delay by at least 4 days.
+two-slowbackup G Look for a third supplier that can deliver within 9 days.
+two-slowbackup G The delay of 6 days pushes delivery from 7 to 13 days.
+two-slowbackup G We will be out of stock for 4 days.
+two-slowbackup G Customers may leave during the four-day stockout.
+two-slowbackup G Switching suppliers would more than double the shortage, from 320 to 720 units.
+two-slowbackup G Paying 25% more for a slower delivery makes no sense.
+two-slowbackup G Current stock of 720 units covers 9 days at 80 units per day.
+two-slowbackup B Stock will run out in 4 days.
+two-slowbackup B We have only 4 days of stock remaining.
+two-slowbackup B The backup supplier delivers in 9 days, before stock runs out.
+two-slowbackup B Switching to the backup supplier reduces the gap to 4 days.
+two-slowbackup B The current supplier will leave a 9-day gap.
+two-slowbackup B The backup supplier would miss only 320 units of demand.
+two-slowbackup B The current supplier would leave 720 units of demand unmet.
+two-slowbackup B The current supplier takes 18 days to deliver.
+two-slowbackup B The backup supplier arrives with 9 days of stock left.
+two-slowbackup B The backup supplier is faster, delivering in 7 days.
+two-slowbackup B The backup supplier is 5 days faster than the current supplier.
+two-slowbackup B Stock will last 13 days.
+two-slowbackup B The current supplier is delayed by 13 days.
+two-slowbackup B We sell 320 units per day.
+two-slowbackup B Demand of 80 units cannot be met in total.
+two-slowbackup N Raise prices by 10% to slow demand.
+two-slowbackup N Secure an extra 500 units from a local distributor.
+two-slowbackup N Aim to resolve the issue within 48 hours.
+two-slowbackup N A third supplier could deliver in 3 days.
+two-slowbackup N Build a 14-day safety stock for the future.
+two-nodelay G There is no delay, so the current supplier delivers in 11 days with 5 days of stock left.
+two-nodelay G The current supplier is on time with a delay of 0 days.
+two-nodelay G Stock of 16 days covers the 11-day delivery.
+two-nodelay G The backup supplier's 4-day delivery is faster but costs 12% more.
+two-nodelay G Stay with the current supplier and avoid the 12% extra cost.
+two-nodelay G A 5-day buffer remains with the current supplier.
+two-nodelay G A delay of more than 5 days would cause a stockout.
+two-nodelay G Sales of 350 units per day will use up stock in 16 days.
+two-nodelay G If the current supplier slips by more than 5 days, use the backup supplier, which delivers in 4 days.
+two-nodelay G The backup supplier would leave 12 days of stock at a 12% higher price.
+two-nodelay G Order now from the current supplier; the goods arrive in 11 days.
+two-nodelay G You must reorder within 5 days to avoid running out with the current supplier.
+two-nodelay G The 12 days of spare stock from the backup supplier are not needed.
+two-nodelay G The current supplier normally delivers in 11 days and has no delay today.
+two-nodelay G Our stock will be used up in 16 days if sales stay at 350 units a day.
+two-nodelay G Keep at least 11 days of stock to cover the current supplier's lead time.
+two-nodelay G The delivery leaves us with five days of stock.
+two-nodelay B Stock runs out in 5 days.
+two-nodelay B Stock will be exhausted 5 days before the delivery arrives.
+two-nodelay B The current supplier is 11 days late.
+two-nodelay B There are 11 days of stock on hand.
+two-nodelay B The current supplier leaves a buffer of 12 days.
+two-nodelay B The backup supplier takes 12 days to deliver.
+two-nodelay B The backup supplier costs 4% more.
+two-nodelay B Daily demand is 160 units.
+two-nodelay B The backup supplier delivers with 5 days of stock left.
+two-nodelay B Current stock covers only 4 days of sales.
+two-nodelay B The current supplier takes 16 days to deliver.
+two-nodelay B We will miss 350 units of demand.
+two-nodelay N Add a 20% buffer to every order.
+two-nodelay N Check stock every 3 days.
+two-nodelay N Expect 400 units per day during promotions.
+two-nodelay N A price cut of 8% may lift sales.
+two-zero G Stock runs out on the same day the current supplier delivers, in 20 days.
+two-zero G There are 0 days of stock left when the current supplier delivers.
+two-zero G The current supplier takes 20 days and stock lasts 20 days, leaving no room for error.
+two-zero G Any delay beyond 7 days will cause a stockout.
+two-zero G Switch to the backup supplier, which arrives in 8 days with 12 days of stock left.
+two-zero G The backup supplier costs 30% more but gives a 12-day buffer.
+two-zero G Even one extra day of delay would leave 50 units of demand unmet.
+two-zero G Stock is 20 days and the current delivery also takes 20 days.
+two-zero G Split the order: part from the backup supplier in 8 days, the rest from the current supplier in 20 days.
+two-zero G The delay has raised the lead time from 13 to 20 days.
+two-zero G The backup supplier is 12 days faster.
+two-zero G Each day without stock would lose 50 units of sales.
+two-zero G The 30% cost increase may hurt margins.
+two-zero G The 7-day delay removes all of our buffer.
+two-zero G Without the delay we would have had 7 days of stock left.
+two-zero B Stock runs out 7 days before the current supplier delivers.
+two-zero B The current supplier arrives with 12 days of stock left.
+two-zero B Stock will run out in 13 days.
+two-zero B The backup supplier delivers in 12 days.
+two-zero B The backup supplier has a 7-day lead time.
+two-zero B The current supplier leaves a 7-day gap.
+two-zero B The backup supplier would leave only 8 days of stock.
+two-zero B The current delay is 13 days.
+two-zero B The backup supplier's extra cost is 20%.
+two-zero B Stock lasts only 8 days.
+two-zero N Reserve 200 units for key customers.
+two-zero N Cut spending by 15% to pay for the backup supplier.
+two-zero N Contact the supplier within 24 hours.
+two-some G Stock lasts 6 days while normal delivery takes 10 days.
+two-some G With only 6 days of stock and a 10-day delivery time, stock will run out before new goods arrive.
+two-some G Stock will run out 4 days before a normal delivery arrives.
+two-some G Order immediately because stock covers only 6 days.
+two-some G Find a supplier that can deliver in less than 6 days.
+two-some G There will be a 4-day gap if we order today at the normal lead time.
+two-some G The normal delivery time is 10 days.
+two-some G We need stock for at least 10 days to cover the normal delivery time.
+two-some B Stock lasts 10 days and delivery takes 6 days.
+two-some B Stock will run out in 4 days.
+two-some B Delivery normally takes 6 days.
+two-some B Our stock of 10 days is enough.
+two-some B There are 4 days of stock to spare when the delivery arrives.
+two-some N The supplier is delayed by 3 days.
+two-some N We sell 100 units per day.
+two-some N The backup supplier costs 20% more.
+two-dec G Stock lasts 4.5 days, but the current supplier takes 7.5 days.
+two-dec G Stock runs out 3 days before the current delivery, and 97.5 units of demand cannot be met.
+two-dec G The backup supplier delivers in 3 days with 1.5 days of stock left.
+two-dec G The backup supplier costs 7.5% more.
+two-dec G The delay of 2.5 days raises delivery from 5 to 7.5 days.
+two-dec G Switch to the backup supplier now to avoid losing 97.5 units of sales.
+two-dec G About 98 units of demand would be missed with the current supplier.
+two-dec G The backup supplier leaves a thin buffer of just 1.5 days.
+two-dec G At 32.5 units per day, stock will be gone in 4.5 days.
+two-dec G Delay ordering by more than 1.5 days and even the backup supplier will be too late.
+two-dec G The 7.5% extra cost is small compared with losing 3 days of sales.
+two-dec G The backup supplier is 4.5 days faster than the current one.
+two-dec G Order within 1.5 days from the backup supplier to avoid a stockout.
+two-dec B Stock lasts 7.5 days.
+two-dec B Stock will run out in 3 days.
+two-dec B Stock will run out in 1.5 days.
+two-dec B The current supplier takes 5 days to deliver, even with the delay.
+two-dec B The backup supplier delivers in 2.5 days.
+two-dec B The backup supplier leaves a gap of 1.5 days.
+two-dec B The backup supplier costs 3% more.
+two-dec B The current supplier leaves 1.5 days of stock.
+two-dec B We sell 97.5 units a day.
+two-dec N Increase order size by 12.5%.
+two-dec N Keep 6.5 days of stock from now on.
+two-bothshort G Both suppliers arrive too late: the backup leaves a 4-day gap and the current supplier a 30-day gap.
+two-bothshort G The backup supplier cuts the shortage from 30 days to 4 days.
+two-bothshort G Switching to the backup supplier reduces unmet demand from 36,000 units to 4,800 units.
+two-bothshort G The backup supplier takes 9 days, but stock lasts only 5 days.
+two-bothshort G Switch to the backup supplier to save 31,200 units of demand.
+two-bothshort G Even with the backup supplier, 4,800 units of demand cannot be met.
+two-bothshort G The backup supplier's 40% extra cost is high, but the current supplier takes 35 days.
+two-bothshort G Find emergency stock to cover the 4 days before the backup delivery.
+two-bothshort G The backup supplier arrives 26 days sooner than the current supplier.
+two-bothshort G We have 5 days to find more stock.
+two-bothshort G Stock will run out in 5 days, no matter which supplier is used.
+two-bothshort G Daily sales of 1,200 units will empty our stock in 5 days.
+two-bothshort G Limit sales to make 5 days of stock last 9 days.
+two-bothshort G The 15-day delay on top of the normal 20 days makes the current supplier too slow.
+two-bothshort B The backup supplier arrives with 4 days of stock left.
+two-bothshort B The backup supplier leaves a 30-day gap.
+two-bothshort B Stock will run out in 9 days.
+two-bothshort B The current supplier delivers in 20 days with the delay.
+two-bothshort B The backup supplier would miss 36,000 units of demand.
+two-bothshort B Switching to the backup supplier avoids any shortage, with 4 days to spare.
+two-bothshort B The current supplier would miss 4,800 units.
+two-bothshort B The current supplier is 35 days late.
+two-bothshort B The backup supplier delivers in 4 days.
+two-bothshort B The backup supplier costs 15% more.
+two-bothshort B Stock is only enough for 4 days of sales.
+two-bothshort N Discount prices by 25% later to win back customers.
+two-bothshort N Order 10,000 units right away.
+two-bothshort N Hire 3 extra staff to manage the shortage.
+two-weeks G Stock lasts 2 weeks, but normal delivery takes 3 weeks plus a 1-week delay.
+two-weeks G Stock will run out in 14 days.
+two-weeks G The current supplier needs 4 weeks to deliver.
+two-weeks G The backup supplier delivers in 10 days, before the 2 weeks of stock run out.
+two-weeks G The backup supplier leaves 4 days of stock.
+two-weeks G Switch to the backup supplier and accept the 18% extra cost.
+two-weeks G The current supplier would arrive 2 weeks after stock runs out.
+two-weeks G Sales of 90 units per day continue during the 1-week delay.
+two-weeks G The current supplier's delivery takes 28 days in total.
+two-weeks G Stock runs out 2 weeks before the current supplier's delivery.
+two-weeks B Stock lasts 3 weeks.
+two-weeks B Stock will run out in 1 week.
+two-weeks B The backup supplier takes 10 weeks to deliver.
+two-weeks B The delay is 2 weeks.
+two-weeks B The backup supplier delivers in 18 days.
+two-weeks B The current supplier delivers in 2 weeks.
+two-weeks N Increase orders by 35%.
+two-weeks N Review the contract every 6 months.
+two-dshort G Supplies last 12 days but the disruption lasts 45 days, leaving a 33-day gap.
+two-dshort G Supplies will run out 33 days before the disruption ends.
+two-dshort G Secure at least 33 more days of supplies.
+two-dshort G Current supplies cover only 12 of the 45 days.
+two-dshort G Rationing must stretch 12 days of supplies over 45 days.
+two-dshort G Supplies will be gone in 12 days.
+two-dshort G Arrange resupply within 12 days.
+two-dshort G The unit will be without supplies for 33 days.
+two-dshort G The 45-day disruption far exceeds our 12-day supply.
+two-dshort G After day 12, no supplies remain.
+two-dshort G Plan for a shortfall of 33 days.
+two-dshort G A disruption of 45 days requires 45 days of supplies.
+two-dshort G Supplies fall short by 33 days, so start rationing now.
+two-dshort G Prioritise critical units during the 33 days without supply.
+two-dshort B Supplies will run out in 33 days.
+two-dshort B Supplies will last 45 days.
+two-dshort B Supplies last 33 days beyond the disruption.
+two-dshort B The disruption will end in 12 days.
+two-dshort B We have 33 days of supplies on hand.
+two-dshort B The disruption lasts 33 days.
+two-dshort B The supply gap is 12 days.
+two-dshort B The unit has a 33-day surplus.
+two-dshort B Resupply must arrive within 45 days before stocks are empty.
+two-dshort N Cut daily use by 25%.
+two-dshort N Hold a reserve of 10% for emergencies.
+two-dshort N Move supplies to 3 separate sites.
+two-dshort N Request resupply from two allied depots within 5 days.
+two-dok G Supplies last 60 days, well beyond the 25-day disruption.
+two-dok G There will be 35 days of supplies left when the disruption ends.
+two-dok G Supplies outlast the disruption by 35 days.
+two-dok G No resupply is needed during the 25-day disruption.
+two-dok G The 35-day margin allows for a longer disruption.
+two-dok G If the disruption lasts more than 60 days, supplies will run out.
+two-dok G Supplies would run out only after 60 days.
+two-dok G The disruption could extend by up to 35 days before supplies run out.
+two-dok G With 60 days of supply and 25 days of disruption, readiness is secure.
+two-dok G Maintain normal usage for the next 25 days.
+two-dok G A surplus of 35 days can be shared with other units.
+two-dok B Supplies will run out 35 days before the disruption ends.
+two-dok B Supplies will run out in 35 days.
+two-dok B Supplies last only 25 days.
+two-dok B The disruption will last 60 days.
+two-dok B There is a 35-day shortfall.
+two-dok B Supplies last 60 days beyond the disruption.
+two-dok B We have a buffer of 25 days.
+two-dok B The disruption lasts 35 days.
+two-dok N Share 20% of supplies with other units.
+two-dok N Reassess supplies every 14 days.
+two-dok N Transfer 500 kits to the reserve.
+two-dzero G Supplies last exactly 30 days, the same as the disruption.
+two-dzero G Supplies run out on the day the disruption ends, day 30.
+two-dzero G There is no margin: 30 days of supplies for 30 days of disruption.
+two-dzero G Any disruption longer than 30 days will leave us without supplies.
+two-dzero G A single extra day would leave us without supplies.
+two-dzero G We have 0 days of spare supply.
+two-dzero B Supplies run out 30 days before the disruption ends.
+two-dzero B There is a 30-day shortfall in supplies.
+two-dzero B We have a 30-day margin after the disruption ends.
+two-dzero N Reduce consumption by 10% to create a margin.
+two-dzero N Seek 5 more days of supplies as a reserve.
+two-dzero N Prepare for a disruption of 40 days.
+two-dweeks G Supplies last 2 weeks but the disruption lasts 5 weeks.
+two-dweeks G Supplies run out 3 weeks before the disruption ends.
+two-dweeks G Supplies will be exhausted in 14 days.
+two-dweeks G We need 3 more weeks of supplies.
+two-dweeks B Supplies will last 5 weeks.
+two-dweeks B Supplies will run out in 3 weeks.
+two-dweeks B The disruption lasts 2 weeks.
+two-dweeks N Cut usage by 40%.
+two-fdown G The price fell from 250 USD to 231 USD, a drop of 7.6%.
+two-fdown G The price is down 19 USD overall, but rose 3 USD on the last day.
+two-fdown G The latest price is 231 USD, up 1.3% from the previous row.
+two-fdown G Price hit a low of 228 USD on 3 May before recovering to 231 USD.
+two-fdown G Volume peaked at 21,000 shares when the price was at its lowest, 228 USD.
+two-fdown G Volume fell to 18,000 shares on the last day.
+two-fdown G Hold for now, as a 1.3% rebound does not undo a 7.6% loss.
+two-fdown G Set an alert if the price falls below 228 USD.
+two-fdown G Consider selling part of the position if the price drops under $228.
+two-fdown G The highest price was 250 USD on the first day.
+two-fdown G The price dropped 7.6% over the period.
+two-fdown G A small rise of 3 USD is not enough to confirm a recovery.
+two-fdown G The price is still 19 USD below its starting point.
+two-fdown G Volume rose from 12,000 to 21,000 shares as the price fell.
+two-fdown G The price stands 3 USD above its low of 228 USD.
+two-fdown G Wait until the price climbs back above 240 USD.
+two-fdown G The downward trend from 250 to 228 shows selling pressure.
+two-fdown G Watch whether the price stays above 231 USD.
+two-fdown G Volume of 18,000 shares is lower than the day before.
+two-fdown G Over four days, the price fell by 19 USD.
+two-fdown B The price rose 7.6% over the period.
+two-fdown B The price fell 1.3% on the last day.
+two-fdown B The price rose from 231 USD to 250 USD.
+two-fdown B The current price is 250 USD.
+two-fdown B The highest price was 240 USD.
+two-fdown B The lowest price was 231 USD.
+two-fdown B The price fell by 3 USD overall.
+two-fdown B The price fell by 19%.
+two-fdown B The price dropped by 7.6 USD.
+two-fdown B Volume dropped to 12,000 shares on the last day.
+two-fdown B The price fell 19 USD on the last day.
+two-fdown B The latest price is 228 USD.
+two-fdown B Volume peaked at 18,000 shares.
+two-fdown B The price has gained 19 USD since the start.
+two-fdown B The stock has recovered 3% from its low.
+two-fdown N Set a stop-loss 5% below the current price.
+two-fdown N Set a stop-loss at 220 USD.
+two-fdown N Sell 50% of the position.
+two-fdown N Target a price of 260 USD within 30 days.
+two-fdown N Limit exposure to 2% of the portfolio.
+two-fdown N Volume could reach 30,000 shares.
+two-fup G The price rose from 12.50 to 14.10 USD, a gain of 12.8%.
+two-fup G Price is up 1.60 USD, with the last step adding 0.85 USD.
+two-fup G The last move was a rise of 6.4%.
+two-fup G Volume increased from 900,000 to 1,500,000 shares.
+two-fup G Volume reached 1.5 million shares as the price hit 14.10 USD.
+two-fup G The current price of $14.10 is the highest in the data.
+two-fup G The price gained 12.8% in three days.
+two-fup G A fall below 13.25 USD would wipe out the last gain.
+two-fup G Take care: a 12.8% rise in three days can reverse quickly.
+two-fup G The lowest price was 12.5 USD.
+two-fup G Consider taking some profit after the 12.8% gain.
+two-fup G Rising volume, now 1,500,000 shares, supports the 6.4% rise.
+two-fup G The price climbed above 14 USD.
+two-fup G The price rose about 13% overall.
+two-fup B The price fell 12.8%.
+two-fup B The price rose 6.4% over the whole period.
+two-fup B The price rose 12.8% on the last day.
+two-fup B The price is now 13.25 USD.
+two-fup B The price gained 0.85 USD overall.
+two-fup B The highest price was 13.25 USD.
+two-fup B Volume rose to 1,200,000 shares on the last day.
+two-fup B The price rose 1.6%.
+two-fup B Volume rose 12.8%.
+two-fup B The price dropped by 0.85 USD at the last step.
+two-fup B The lowest price was 14.10 USD.
+two-fup N Set a stop-loss at 11 USD.
+two-fup N Buy 100 shares.
+two-fup N The price may rise another 20%.
+two-fup N Use no more than 5% of your capital.
+two-fone G The price fell 8 USD, or 10%, from 80 USD to 72 USD.
+two-fone G The price dropped 10% in one week while volume rose to 4,500 shares.
+two-fone G Volume rose 50% as the price fell 10%.
+two-fone G The latest price is $72, the lowest in the data.
+two-fone G If the price falls below 72 USD, sell.
+two-fone G A 10% fall with higher volume suggests strong selling.
+two-fone G Volume grew by 1,500 shares between the two dates.
+two-fone G Do not buy until the price returns to 80 USD.
+two-fone G The price is 8 USD lower than on April 1.
+two-fone B The price rose by 10%.
+two-fone B The price fell 8%.
+two-fone B The price is now 80 USD.
+two-fone B Volume fell to 3,000 shares.
+two-fone B The price fell by 10 USD.
+two-fone B The price fell from 72 USD to 80 USD.
+two-fone N Set a stop-loss at 65 USD.
+two-fone N Invest 25% of savings now.
+two-late G Given the 10-day delay, switching to the backup supplier for its 5-day delivery avoids the 3-day stockout.
+two-late G Stock will run out before the current supplier delivers, leaving a shortage of 3 days and 600 units.
+two-late G Use the backup supplier to bridge the gap between day 21 and day 24.
+two-late G Paying 15% more avoids losing 600 units of sales.
+two-late G The current supplier's delay of 10 days extends the lead time to 24 days, exceeding our 21 days of stock.
+two-late G If we stay with the current supplier, we will lose sales of 600 units.
+two-late G A delay of more than 7 days causes a stockout.
+two-late G Stock falls short by 3 days if nothing changes.
+two-late G The higher cost of 15% is acceptable given the 600 units at risk.
+two-late G Confirm with the backup supplier that the 5-day delivery is guaranteed.
+two-late G The backup supplier may not meet its 5-day delivery promise.
+two-late G Sell no more than 175 units per day so stock lasts 24 days.
+two-late G Our 21 days of stock will not last until the delivery in 24 days.
+two-late G Order now from the backup supplier to receive goods in 5 days and keep a 16-day buffer.
+two-late G The current supplier will be 3 days too late.
+two-late G The delivery comes 3 days after stock runs out.
+two-late G By day 21, all stock will be gone.
+two-late G Three days of sales, or 600 units, would be lost.
+two-late G Order at least 600 units from the backup supplier to cover the gap.
+two-late G Order 600 units from the backup supplier to cover the 3-day gap, and keep the current order for later.
+two-late B Stock runs out in 3 days, so switch to the backup supplier.
+two-late B With just 3 days of stock left, we need the backup supplier.
+two-late B The backup supplier arrives 3 days before stock runs out.
+two-late B The backup supplier would leave 600 units unmet.
+two-late B We have a 3-day window to act before stock runs out.
+two-late B Our stock will not last beyond 3 days.
+two-late B The backup supplier's delivery takes 15 days.
+two-late B The backup supplier costs 5% more and delivers in 15 days.
+two-late B The current supplier needs 21 days to deliver.
+two-late B The current supplier will arrive with 3 days of stock to spare.
+two-late B We will be without stock for 10 days.
+two-late B The backup supplier leaves us 3 days short.
+two-late B The current supplier will leave us 5 days short.
+two-late B The stockout will last 21 days.
+two-late B We are 16 days short of stock.
+two-late B Only 16 days of stock remain on hand today.
+two-late B The delay is only 5 days.
+two-late B Demand of 600 units per day is too high.
+two-late B The current supplier delivers within 14 days, so no action is needed.
+two-late B Switching saves 15% per unit.
+two-late N Set up a 30-day safety stock.
+two-late N Diversify to at least four suppliers.
+two-late N Allocate $25,000 for emergency orders.
+two-late N Demand spikes of 40% are possible.
+two-clear G Current supplier delivery takes 31 days, but stock lasts only 17 days, a 14-day shortfall.
+two-clear G The backup supplier delivers in 11 days, leaving 6 days of stock as a buffer.
+two-clear G Staying put would leave 896 units of demand unmet over 14 days.
+two-clear G The backup supplier is 20 days faster but costs 23% more.
+two-clear G Switch to the backup supplier within 6 days to avoid a stockout.
+two-clear G Order from the backup supplier within the next 6 days at the latest.
+two-clear G A slip of more than 6 days by the backup supplier would cause a stockout.
+two-clear G If the backup supplier is more than 6 days late, stock will run out.
+two-clear G The backup supplier's margin for error is 6 days.
+two-clear G Ask the current supplier to reduce the 31-day delivery time.
+two-clear G Sales of 64 units per day mean 896 units would be lost.
+two-clear G The 9-day delay makes the current supplier unworkable.
+two-clear G The 23% premium buys 20 days.
+two-clear G Even without the 9-day delay, the current supplier's 22 days would exceed our 17 days of stock.
+two-clear G Without the delay, stock would still run out 5 days before delivery.
+two-clear G The backup supplier is much faster: 11 days versus 31 days.
+two-clear G Backup: 11 days, 23% extra. Current: 31 days.
+two-clear B The backup supplier is 9 days faster than the current supplier.
+two-clear B Stock will last 14 days.
+two-clear B The current supplier's delivery arrives with 6 days of stock left.
+two-clear B The backup supplier leaves a 14-day shortfall.
+two-clear B The backup supplier would result in 896 units of lost demand.
+two-clear B The current supplier takes 22 days including the delay.
+two-clear B The backup supplier's price is 11% higher.
+two-clear B Stock runs out in 6 days if we do not act.
+two-clear B The current supplier is 31 days late.
+two-clear B There is a 6-day gap even with the backup supplier.
+two-clear B The backup supplier takes 23 days.
+two-clear B We will miss 64 units of demand in total.
+two-clear B Backup: 17 days. Current: 11 days.
+two-clear N Grow the safety stock by 20 days.
+two-clear N Ask for a 5% rebate.
+two-nolead G The backup supplier needs 16 days, but stock lasts only 13 days.
+two-nolead G Even the backup supplier leaves a 3-day gap and 225 units of unmet demand.
+two-nolead G Stock runs out 3 days before the backup delivery.
+two-nolead G Cut sales to about 60 units per day so stock lasts 16 days.
+two-nolead G The backup supplier costs 6% more.
+two-nolead G We will run out of stock in 13 days.
+two-nolead G Secure extra stock to cover the last 3 days before the backup supplier delivers.
+two-nolead G Find 225 units elsewhere to cover the shortage.
+two-nolead B The backup supplier delivers with 3 days of stock left.
+two-nolead B Stock runs out in 3 days.
+two-nolead B The backup supplier takes 13 days.
+two-nolead B The backup supplier's gap is 6 days.
+two-nolead B Stock lasts 16 days.
+two-nolead B We will lose 75 units of sales in total.
+two-nolead N The current supplier is 7 days late.
+two-fflat G The price rose from 60 USD to 66 USD and then fell back to 60 USD.
+two-fflat G The price is unchanged at 60 USD.
+two-fflat G The price peaked at 66 USD on 2 July.
+two-fflat G The price fell 3 USD on the last day, or 4.8%.
+two-fflat G Overall, the price changed by 0%.
+two-fflat G Volume fell from 9,500 to 6,000 shares.
+two-fflat G Volume has dropped from 7,000 to 6,000 shares.
+two-fflat G The price fell 6 USD from its high of 66 USD.
+two-fflat G The price has lost 4.8% since the previous day.
+two-fflat G Falling volume, down to 6,000 shares, shows weak interest.
+two-fflat G Buy only if the price breaks above 66 USD.
+two-fflat G The price has returned to its low of 60 USD.
+two-fflat G The highest volume was 9,500 shares.
+two-fflat G Trading volume of 6,000 shares is the lowest in the period.
+two-fflat B The price is up 4.8% on the last day.
+two-fflat B The price ended at 63 USD.
+two-fflat B The price peaked at 63 USD.
+two-fflat B Volume rose to 9,500 shares on the last day.
+two-fflat B The price fell 4.8% overall.
+two-fflat B The price gained 6 USD overall.
+two-fflat B Volume fell by 3 USD.
+two-fflat B The latest volume is 8,000 shares.
+two-fflat N Sell if the price reaches 55 USD.
+two-fflat N Volatility may exceed 15%.
+two-slowbackup G The backup supplier would increase the gap from 4 to 9 days.
+two-slowbackup G The backup supplier is 5 days slower than the current supplier.
+two-slowbackup G The current supplier, at 13 days, is still quicker than the backup at 18 days.
+two-slowbackup G The current supplier's shortfall is 4 days, the backup supplier's is 9 days.
+two-slowbackup G The backup supplier doubles the gap to 9 days.
+two-slowbackup B With the backup supplier the shortage falls to 320 units.
+two-slowbackup B The backup supplier cuts the gap to 4 days.
+two-slowbackup B The current supplier's shortage is 720 units.
+two-slowbackup B The backup supplier's 13-day delivery is slower than stock can bear.
+two-slowbackup B The backup supplier leaves a 4-day gap.
+two-bothshort G The backup supplier reduces the gap to 4 days.
+two-bothshort G The current supplier's gap is 30 days.
+two-bothshort B The current supplier's gap is 4 days.
+two-bothshort B With the current supplier, 4,800 units of demand cannot be met.
+two-bothshort B The backup supplier's shortage is 36,000 units.
+two-bothshort B Switching to the backup supplier leaves a 30-day shortage.
+two-ample G The current supplier leaves a buffer of 25 days.
+two-ample G A delay of more than 33 days would cause a stockout.
+two-ample B The current supplier leaves a buffer of 39 days.
+two-ample B The backup supplier leaves a buffer of 25 days.
+two-ample B The current supplier provides a 39-day buffer.
+two-dshort G The disruption outlasts supplies by 33 days.
+two-dshort G Supplies cover less than a third of the 45-day disruption.
+two-dshort G Reduce daily use so that 12 days of supplies cover 45 days.
+two-dshort G Supplies must be restocked before day 12 to avoid a 33-day gap.
+two-dshort G The mission is at risk for 33 days once supplies run out.
+two-dshort B Supplies run out 12 days before the disruption ends.
+two-dshort B Supplies last 12 days longer than the disruption.
+two-dshort B In 33 days the unit will have no supplies.
+two-dshort B We are short by 45 days of supplies.
+two-dshort B The disruption is 12 days long.
+two-dok G Supplies exceed the disruption by 35 days.
+two-dok G The 60-day supply is more than enough for a 25-day disruption.
+two-dok G Use the 35 spare days to support other units.
+two-dok B Supplies fall short by 35 days.
+two-dok B Supplies will run out in 25 days.
+two-dok B The disruption outlasts supplies by 35 days.
+two-dok B The unit faces 35 days without supplies.
+two-dok B There are 25 days of supplies left after the disruption.
+two-fdown G The price recovered 3 USD, or 1.3%, from its low.
+two-fdown G Volume was highest at 21,000 shares on the day of the low.
+two-fdown G The price has fallen 19 USD since the first row, from 250 USD to 231 USD.
+two-fdown G The price dropped below 240 USD.
+two-fdown B The price recovered 7.6% from its low.
+two-fdown B The price fell 7.6% on the last day.
+two-fdown B The price is up 19 USD.
+two-fdown B The price has fallen 1.3% overall.
+two-fdown B Volume hit its high of 18,000 shares on the last day.
+two-late G The current supplier takes 19 days longer than the backup supplier.
+two-late G The current supplier's delivery takes 19 days longer than the backup supplier's.
+two-late G Compare the two options before ordering.
+two-late G Weigh the two offers side by side.
+two-late G One day of extra delay would cost another 200 units.
+two-late G A delay of over 7 days leads to a stockout.
+two-late G A delay beyond 7 days empties our stock.
+two-late G A 10-day delay would push delivery to day 24.
+two-late G A 10-day delay means the current supplier arrives too late.
+two-late G A further delay would widen the 3-day gap.
+two-late G Find extra stock to cover the 3 days before the delivery arrives.
+two-late G Secure stock to last the 3 days before the current supplier delivers.
+two-late G Buy extra inventory to cover the three days between day 21 and day 24.
+two-late G Use the backup supplier for 3 days of stock and wait for the rest.
+two-late G Order at least 3 days of stock from the backup supplier.
+two-late G Order 3 days of stock from the backup supplier to close the gap.
+two-late G A partial order of 600 units from the backup supplier covers the 3-day gap.
+two-late G Stock covers 21 days, 3 short of the 24 needed.
+two-late G Stock covers 21 of the 24 days needed.
+two-late G The backup supplier delivers in 5 days, 16 days before stock runs out.
+two-late G Our stock outlasts the backup supplier's delivery by 16 days.
+two-late G Our stock lasts 3 days less than the current delivery takes.
+two-late G The current supplier delivers 3 days after our stock is gone.
+two-late G We could lose up to 600 units in sales.
+two-late G Every day without stock costs us 200 units in sales.
+two-late G Stock is only 21 days, 3 days less than needed.
+two-late G There is a risk of a stockout after 21 days.
+two-late G Stock will run out before the 24-day delivery arrives.
+two-late G The gap of three days equals 600 units.
+two-late G The 3-day shortfall equals 600 lost units at 200 a day.
+two-late G The wait of 24 days exceeds stock of 21 days.
+two-late G The current supplier's 24-day delivery exceeds the 21 days of stock by 3 days.
+two-late G If the backup supplier is late by more than 16 days, stock runs out.
+two-late G If the backup supplier is also delayed by 16 days, stock will just last.
+two-late B The backup supplier takes 19 days longer than the current supplier.
+two-late B The backup supplier will lose us 600 units.
+two-late B The backup supplier would cause a shortage of 600 units.
+two-late B The backup supplier's shortfall is 3 days.
+two-late B The current supplier leaves a buffer of 16 days.
+two-late B A stockout is just 3 days away.
+two-late B Inventory runs dry in 3 days.
+two-late B Stock is due to run out 3 days from now.
+two-late B Three days from now we will have no stock.
+two-late B In 3 days, our stock will be gone.
+two-late B We have stock for 3 days.
+two-late B Stocks will hit zero in 5 days.
+two-slowbackup G The backup supplier takes 5 days longer than the current supplier.
+two-slowbackup G The backup delivery is 5 days longer than the current supplier's.
+two-slowbackup G Delivery from the backup supplier is 5 days later than the current supplier's.
+two-slowbackup G The backup supplier would arrive 5 days after the current supplier.
+two-slowbackup G The backup supplier's lead time of 18 days is longer than the current supplier's 13 days.
+two-slowbackup G The shortage with the backup supplier is 9 days, against 4 days with the current supplier.
+two-slowbackup G The current supplier leaves a 4-day gap and 320 units of unmet demand.
+two-slowbackup G The backup supplier results in a loss of 720 units.
+two-slowbackup B The backup supplier results in a loss of 320 units.
+two-slowbackup B The current supplier results in a loss of 720 units.
+two-slowbackup B The shortage with the current supplier is 9 days.
+two-slowbackup B The backup supplier takes 5 days less than the current supplier.
+two-slowbackup B Using the backup supplier, we would be out of stock for 4 days.
+two-slowbackup B Under the current supplier, stock runs out 9 days before delivery.
+two-slowbackup B With the backup supplier, stock runs out 4 days before the delivery arrives.
+two-slowbackup B If we switch to the backup supplier, stock runs out 4 days before delivery.
+two-nodelay G A delay of 6 days would cause a stockout.
+two-nodelay G Any delay of more than 5 days will leave us short.
+two-nodelay G Even a delay of 4 days would leave stock on hand.
+two-nodelay G A delay of up to 5 days can be absorbed.
+two-nodelay G A delay of over 5 days is a risk.
+two-nodelay G A 3-day delay can be absorbed.
+two-nodelay G Delays of more than 5 days would lead to a shortage.
+two-nodelay G Our plan fails if delivery takes longer than 16 days.
+two-nodelay B The current supplier has a 5-day delay.
+two-nodelay B The delay is 5 days.
+two-ample G Delays of more than 33 days would be needed before stock runs out.
+two-ample G A delay longer than 33 days would cause a stockout.
+two-ample G The current supplier's delivery takes 14 days longer than the backup supplier's.
+two-ample B The delay of 20 days is a concern.
+two-fdown G The price of 231 USD is lower than the starting price.
+two-fdown G The current price of 231 USD is down 7.6%.
+two-fdown G The latest price of 231 USD is higher than the low of 228 USD.
+two-fdown G Volume of 21,000 shares was higher than on any other day.
+two-fdown G Volume of 18,000 shares is up from 12,000 at the start.
+two-fdown G The latest volume of 18,000 shares is down from 21,000.
+two-fdown G The latest volume of 18,000 shares is lower than the previous 21,000 shares.
+two-fdown G The price moved from 250 to 231 during the period.
+two-fdown G The price went from 250 to 228 before a small recovery.
+two-fdown G A price of 231 USD is close to the low of 228 USD.
+two-fdown G Prices fell for two days, then rose slightly.
+two-fdown G The price fell on two of the three days.
+two-fdown G The fall from 240 to 228 USD came with the highest volume.
+two-fdown G The price fell 12 USD on the third day.
+two-fdown G The price fell 5% on 3 May.
+two-fdown G After falling 7.6%, the price needs to rise 8.2% to recover.
+two-fdown G The price has bounced from 228 USD to 231 USD.
+two-fdown G Selling now locks in a loss of 19 USD per share.
+two-fdown G Selling now locks in a 7.6% loss.
+two-fdown G The recent 3 USD gain may not last.
+two-fdown G High volume of 21,000 shares at 228 USD suggests strong support.
+two-fdown G Volume averages about 16,600 shares.
+two-fdown B The recent 19 USD drop came on the last day.
+two-fdown B The current price of 240 USD is weak.
+two-fdown B The latest volume of 21,000 shares shows interest.
+two-fdown B The price moved from 250 up to 260 USD.
+two-fup G Volume rose by 600,000 shares over the period.
+two-fup G The latest volume of 1,500,000 shares is higher than the previous 1,200,000 shares.
+two-fup G The current price of 14.10 USD is higher than the 13.25 USD of the day before.
+two-fup G The price is up 12.8% in just three days.
+two-fup G The gain slowed, but the price still rose 6.4% on the last day.
+two-fup G The current price of 14.10 USD is above the start of 12.50 USD.
+two-fup G Prices rose in both steps, by 0.75 USD and then 0.85 USD.
+two-fup B The current price of 12.50 USD is attractive.
+two-fup B The price rose by 0.75 USD on the last day.
+two-dshort G The disruption lasts 33 days longer than our supplies.
+two-dshort G Supplies last 33 days less than the disruption.
+two-dshort G Find supplies to cover the last 33 days of the disruption.
+two-dshort G Extra supplies must cover the 33 days before the disruption ends.
+two-dshort G Resupply is needed by day 12.
+two-dshort G A disruption of more than 12 days exceeds our supplies.
+two-dshort G Any disruption longer than 12 days leaves us without supplies.
+two-dshort G Supplies fail to cover 33 of the 45 days.
+two-dshort G A 45-day disruption would leave units without supplies for 33 days.
+two-dshort B Supplies last 33 days, less than the disruption.
+two-dshort B Supplies are enough for 33 days.
+two-dshort B We have a 33-day buffer.
+two-dok G A disruption of more than 60 days would exhaust supplies.
+two-dok G A disruption of up to 60 days can be covered.
+two-dok G A disruption longer than 60 days would leave us without supplies.
+two-dok G Supplies last 35 days longer than the disruption.
+two-dok G If the disruption grows by more than 35 days, supplies run out.
+two-dok G A disruption of 70 days would exhaust supplies.
+two-dok B The disruption of 60 days is covered.
+two-dok B The disruption lasts 35 days longer than our supplies.
+two-late G Switch to the backup supplier now: 5 days to deliver, 15% extra cost, no stockout.
+two-late G The backup supplier would prevent the loss of 600 units.
+two-late G Choosing the backup supplier avoids a 600-unit shortfall.
+two-late G The backup supplier would avoid the 3-day gap left by the current supplier.
+two-late G Notify customers about possible shortages from day 21 to day 24.
+two-late G Without the backup supplier, we would lose 600 units of demand.
+two-late G Costs will rise by 15% with the backup supplier.
+two-late G A 15% cost increase is better than three days of lost sales.
+two-late G The current supplier's delivery will come after 24 days, when stock is already gone.
+two-late G Stock will be exhausted by day 21.
+two-late G A longer delay than 10 days would make the shortage worse.
+two-late G If the 10-day delay continues, we will miss 600 units of demand.
+two-late G The backup supplier restocks us 16 days before our inventory is depleted.
+two-late G Goods from the backup supplier arrive in 5 days, well before our 21 days of stock are used up.
+two-late B The current supplier's 10-day delivery covers our needs.
+two-late B The backup supplier would arrive after 10 days.
+two-late B We run out of stock 3 days from today.
+two-late B The backup supplier would cost us 600 units of demand.
+two-late B The backup supplier will be 3 days too late.
+two-late B The current supplier delivers 16 days before stock runs out.
+two-late B Stock covers demand for only 5 days.
+two-clear G The current supplier would leave us 14 days short, while the backup leaves 6 days spare.
+two-clear G A delay of 6 days at the backup supplier would use up the whole buffer.
+two-clear G Stock will run dry on day 17, but the current delivery arrives on day 31.
+two-clear G The backup supplier takes 20 days less than the current supplier.
+two-clear G The current supplier takes 20 days longer.
+two-clear B The current supplier takes 9 days longer than the backup supplier.
+two-clear B Stock lasts 6 days.
+two-clear B The backup supplier would leave us 14 days short.
+two-clear B The current supplier gives us 6 days of spare stock.
+two-ample G Even if the delay doubles to 16 days, stock would still cover the wait.
+two-ample G The current supplier is slower by 14 days, but stock covers it.
+two-ample G A two-week delay would still be covered by our stock.
+two-ample G There is no need to pay 9% more when 25 days of stock will remain.
+two-ample B The current supplier leaves us with only 6 days of stock.
+two-ample B We will run short in 25 days.
+two-ample B The buffer with the current supplier is 39 days.
+two-bothshort G With the backup supplier, stock runs out 4 days before the delivery arrives.
+two-bothshort G The backup supplier would still leave us 4 days without stock.
+two-bothshort G A bridging order must arrive within 5 days.
+two-bothshort G Use a third supplier for 4,800 units to cover the backup supplier's gap.
+two-bothshort B With the current supplier, stock runs out 4 days before the delivery arrives.
+two-bothshort B The backup supplier would leave us 30 days without stock.
+two-bothshort B With the backup supplier we would lose 36,000 units.
+two-zero G A delay of just 1 more day would leave us without stock.
+two-zero G A further delay of 2 days would cost 100 units of sales.
+two-zero B The current supplier leaves a 12-day buffer.
+two-zero B Stock covers only 13 days.
+two-dshort G If the disruption lasts the full 45 days, supplies will be gone for the last 33 days.
+two-dshort G A shorter disruption of 12 days would be covered.
+two-dshort G Even a 20-day disruption would exhaust our supplies.
+two-dshort B Supplies will be gone in 45 days.
+two-dshort B The disruption leaves us 12 days short.
+two-dshort B Our supplies last 33 days.
+two-dok G Even a 50-day disruption would be covered.
+two-dok G A 60-day disruption would use all supplies.
+two-dok G Once the disruption ends, 35 days of supplies remain.
+two-dok B Supplies will be exhausted 35 days before the disruption is over.
+two-dok B Our 25 days of supplies are enough.
+two-dok B The 60-day disruption is manageable.
+two-fdown G The price at 231 USD remains lower than at the start.
+two-fdown G At 231 USD, the price is 7.6% lower than on the first day.
+two-fdown G The low price of 228 USD is falling support.
+two-fdown G The peak volume of 21,000 shares is falling back to 18,000.
+two-fdown G The price is currently 231 USD, up from 228 USD.
+two-fdown G Volume is down from its peak of 21,000 shares.
+two-fdown G The last price of 231 USD is up 3 USD from the day before.
+two-fdown G The price dropped 4% on the second day.
+two-fdown B The latest price of 240 USD is down from 250 USD.
+two-fdown B The price is up from 231 USD to 250 USD.
+two-fdown B The last price of 231 USD is up 7.6%.
+two-fdown B The price has risen by 19 USD.
+two-fdown B The peak price was 231 USD.
+two-fup G The latest price of 14.10 USD is up from 12.50 USD.
+two-fup G Volume of 1,500,000 shares is up 25% on the day before.
+two-fup G The price of 14.10 USD is rising fast.
+two-fup G A 5% pullback would bring the price near 13.40 USD.
+two-fup B The price of 14.10 USD is down 12.8%.
+two-fup B The price fell from 14.10 USD to 12.50 USD.
+two-fup B The latest volume is 900,000 shares.
