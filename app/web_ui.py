@@ -471,11 +471,13 @@ class PackInput(BaseModel):
     text: str = Field(default='', max_length=70_000)
     file: PackFile | None = None
     choice: str = Field(default='', max_length=200)
+    mode: Literal['', 'vote', 'what_if', 'plan'] = ''      # tapped on the card; empty: the daemon decides from the typed words
 
 
 class PackFields(BaseModel):
     model_config = ConfigDict(extra='forbid')
     fields: dict
+    tool: dict | None = None                               # what a What if or a plan adds to the fields; a vote has none
 
 
 @app.get('/api/packs')
@@ -496,7 +498,7 @@ def pack_input(payload: PackInput):
 
 @app.post('/api/packs/preview')
 def pack_preview(payload: PackFields):
-    return _job_exchange({'operation': 'pack_preview', 'fields': payload.fields})
+    return _job_exchange({'operation': 'pack_preview', **payload.model_dump()})
 
 
 class PackCorrection(PackFields):
@@ -518,7 +520,7 @@ class PackSubmit(PackFields):
 
 @app.post('/api/packs/runs', status_code=202)
 def submit_pack_run(payload: PackSubmit):
-    return _lead_exchange('pack_submit', payload.session_id, payload.incognito, fields=payload.fields,
+    return _lead_exchange('pack_submit', payload.session_id, payload.incognito, fields=payload.fields, tool=payload.tool,
                           text_sha256=payload.text_sha256, pack_sha256=payload.pack_sha256)
 
 

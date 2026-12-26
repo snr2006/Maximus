@@ -445,23 +445,23 @@ class SwarmJobs:
         session_id = job['session_id']
         try:
             import asyncio
-            from core import pack_runs
+            from core import pack_runs, pack_tools
             from core.pipeline import strategic_activity
             from core.swarm import publish
 
             def progress(state):
                 with self.lock:
-                    job['progress'].update({key: state[key] for key in ('completed', 'failed') if key in state})
+                    job['progress'].update({key: state[key] for key in ('stage', 'completed', 'failed', 'total') if key in state and (key != 'total' or 'stage' in state)})
                 publish(session_id, state)
             try:
                 events.emit(session_id, 'stage_update', stage='swarm', pack=job['request']['pack']['id'])
             except ValueError:
                 pass
             with strategic_activity():
-                document = asyncio.run(pack_runs.execute(job['request'], job['snapshot'], worker=self.pack_worker,
+                document = asyncio.run(pack_tools.run(job['request'], job['snapshot'], worker=self.pack_worker,
                     incognito=job['incognito'], cancelled=job['stop'].is_set, progress=progress))
             if document['status'] == 'complete' and not job['stop'].is_set():
-                chat = pack_runs.chat_summary(document)
+                chat = pack_tools.chat_summary(document)
                 if job['incognito']:
                     from utils import pack_ledger
                     pack_ledger.told.add(session_id)
@@ -480,7 +480,8 @@ class SwarmJobs:
                 document = dict(document, chat=chat)
             with self.lock:
                 stopped = job['stop'].is_set()
-                job.update(state='cancelled' if stopped else document['status'], report=None if stopped else document)
+                kept = document if not stopped or document.get('compare', 0) is None and document['finished'] else None      # one finished half of a What if is still shown
+                job.update(state='cancelled' if stopped else document['status'], report=kept)
         except (Exception, asyncio.CancelledError):
             # Neither inputs nor private exception details reach logs or other sessions.
             with self.lock:
@@ -641,18 +642,16 @@ def handle_pack(payload, *, ledger_path=None):
     if operation == 'pack_list':
         from core.swarm_packs import catalog
         return catalog()
-    from core import seed_input
+    from core import pack_tools, seed_input
     if operation == 'pack_read':
         return seed_input.prepare(seed_input.translate(payload.get('text'), payload.get('input_type'),
                                                        payload.get('pack'), payload.get('question', '')))
     if operation == 'pack_file':
-        from core import seed_files
-        return seed_files.read(payload)
+        return pack_tools.read(payload)
     if operation == 'pack_preview':
-        return seed_input.prepare(payload.get('fields'))
+        return pack_tools.preview(payload.get('fields'), payload.get('tool'))
     if operation == 'pack_correct':
-        from core import corrections
-        return corrections.read(payload)
+        return pack_tools.correct(payload)
     from core import pack_runs
     sid, private = payload.get('session_id'), payload.get('incognito', False)
     validate_session(sid, private)
@@ -671,10 +670,10 @@ def handle_pack(payload, *, ledger_path=None):
 
 def _submit_pack(payload, session_id, private):
     """Start exactly what the review card showed: the text is rebuilt here and must match what was approved."""
-    from core import seed_input
+    from core import pack_tools, seed_input
     from models.runtime import inspect_ollama_runtime
     from utils.seed_readers import SeedError
-    prepared = seed_input.prepare(payload.get('fields'))
+    prepared = pack_tools.preview(payload.get('fields'), payload.get('tool'))
     pack = seed_input.find_pack(prepared['fields']['pack'])
     if prepared['missing']:
         raise SeedError('Something is still missing: ' + prepared['missing'][0]['message'])

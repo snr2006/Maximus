@@ -22,15 +22,19 @@ POSITIONS = ('support', 'oppose', 'uncertain')
 MAX_LISTED = 50
 
 
-async def execute(prepared, pack, *, worker=None, incognito=False, cancelled=lambda: False, progress=lambda state: None):
-    """All 256 personas vote once on the approved text. ``worker`` is a test stand-in for the local model."""
+async def execute(prepared, pack, **options):
+    """All 256 personas vote once on the approved text."""
+    return document(await ask(prepared, pack, **options), prepared)
+
+
+async def ask(prepared, pack, *, worker=None, incognito=False, cancelled=lambda: False, progress=lambda state: None):
+    """The engine's own report of one vote. ``worker`` is a test stand-in for the local model."""
     from core.swarm import SwarmOrchestrator
     swarm = SwarmOrchestrator() if worker is None else SwarmOrchestrator(worker, concurrency=32)
     swarm.load_pack = lambda _: pack         # the reviewed snapshot, even if the file changes meanwhile
     with ballots.facts_first():              # only here: every other caller of run_pack keeps the original ballot
-        report = await swarm.run_pack(prepared['text'], pack.id, run_seed=int(prepared['fields']['seed']),
-                                      incognito=incognito, cancelled=cancelled, on_update=progress)
-    return document(report, prepared)
+        return await swarm.run_pack(prepared['text'], pack.id, run_seed=int(prepared['fields']['seed']),
+                                    incognito=incognito, cancelled=cancelled, on_update=progress)
 
 
 def document(report, prepared):
@@ -65,6 +69,18 @@ def shown(doc):
     return dict(doc, facts=facts, no_facts=why)
 
 
+def opening(title, about, doc):
+    """The first lines of every result in Chat: what ran, the quoted statement that marks it as data, and the warning."""
+    statement = doc['fields']['statement'].replace('“', '"').replace('”', '"')          # it cannot close its own quotes
+    warning = WARNINGS.get(doc['pack']['id'], 'This pack was not checked for accuracy.')
+    return [f'**{title}** ({about})', '', f'{pack_ledger.STATEMENT}“{statement}”', '',
+            f'Accuracy warning: These votes are experimental. {warning}', '']
+
+
+def fact_lines(doc):
+    return [f'- {fact["text"]} Working: {fact["formula"]}.' + (f' Assumes {fact["assumption"]}.' if fact['assumption'] else '') for fact in doc['facts']]
+
+
 def chat_summary(doc):
     """The only thing Chat receives: pack, the statement voted on, the pack's accuracy warning, calculated facts,
     metrics, values, vote counts and scores.
@@ -74,17 +90,11 @@ def chat_summary(doc):
     metrics, votes, scores = doc['data']['metrics'], doc['votes'], doc['scores']
     dated = any(row['timestamp'] for row in doc['data']['rows'])
     head = ['timestamp'] * dated + [f'{label(metric["name"])} ({metric["unit"]})' for metric in metrics]
-    statement = doc['fields']['statement'].replace('“', '"').replace('”', '"')          # it cannot close its own quotes
-    warning = WARNINGS.get(doc['pack']['id'], 'This pack was not checked for accuracy.')
-    warning = f'These votes are experimental. {warning}'
-    lines = [f'**Pack run: {doc["pack"]["name"]}** (simulated votes from {doc["personas"]} personas)', '',
-             f'{pack_ledger.STATEMENT}“{statement}”', '', f'Accuracy warning: {warning}', '']
+    lines = opening(f'Pack run: {doc["pack"]["name"]}', f'simulated votes from {doc["personas"]} personas', doc)
     if doc.get('facts'):
         lines += ['Calculated facts (worked out in code: the arithmetic is right if the data used below is right. Use these numbers; do not redo the maths, '
                   'and do not take a persona vote as proof of anything):', '']
-        lines += [f'- {fact["text"]} Working: {fact["formula"]}.' + (f' Assumes {fact["assumption"]}.' if fact['assumption'] else '')
-                  for fact in doc['facts']]
-        lines += ['']
+        lines += fact_lines(doc) + ['']
     lines += ['| Vote | Personas | Weighted score |', '|---|---|---|']
     lines += [f'| {position} | {votes[position]} | {scores[position]} |' for position in POSITIONS]
     if doc['invalid']:
@@ -131,7 +141,7 @@ def saved(session_id, path=None):
     """This chat's saved runs, newest first."""
     docs = [_verified(row) for row in _select(session_id, path, 'ORDER BY created DESC, rowid DESC LIMIT ?', MAX_LISTED)]
     return [{'run_id': doc['run_id'], 'created': doc['created'], 'pack': doc['pack']['name'], 'statement': doc['fields']['statement'],
-             'result': doc['result'], 'seed': doc['seed']} for doc in docs]
+             'result': doc['result'], 'seed': doc['seed'], **({'mode': doc['mode']} if 'mode' in doc else {})} for doc in docs]
 
 
 def delete(run_id, session_id, path=None):
