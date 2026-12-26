@@ -5,13 +5,21 @@ Each line of the tables is a sentence and what must be shown beside it: nothing 
 """
 import copy
 import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
 import time
 import unittest
 from unittest.mock import patch
 
-from core import pack_runs, plan_check
+from core import lead_persona, pack_runs, plan_check
+from core.ingestion import PROJECT_ROOT
 from core.live_replay import digest
 from tests import isolation
+from tests.test_lead_persona import Fixture, context
+from tests.test_seed_input import no_model, start_web
+from tests.test_suggest_plan import PlanBoundary as _PlanBoundary
 from tests.test_what_if import PRICES, read
 
 LATE = 'Stock: 21 days\nSales: 200 units/day\nNormal delivery time: 14 days\nDelay: 10 days\nBackup delivery time: 5 days\nBackup extra cost: 15%\nWhat should we do?'
@@ -85,6 +93,9 @@ SUPPLY = (
     ('The backup supplier takes 5 days compared to 24 days for the current supplier.', ''),
     ('The backup supplier is 19 days faster than the current supplier.', ''),
     ('The delay extends the delivery from 14 to 24 days.', ''),
+    ('Switch to the backup supplier, as it delivers in 5 days compared to 24 days from the current supplier.', ''),
+    ('This reduces the risk of running out of stock by 19 days.', ''),
+    ('Switch to the backup supplier, as it delivers in 9 days compared to 24 days from the current supplier.', 'wrong'),
     ('The backup supplier delivers in 24 days.', 'wrong'),
     ('The backup supplier delivers in 14 days.', 'wrong'),
     ('The current supplier delivers in 5 days.', 'wrong'),
@@ -140,6 +151,7 @@ DEFENSE = (
     ('The disruption lasts 30 days.', ''),
     ('Supply runs out 20 days before the disruption ends.', ''),
     ('There is a 20-day gap in supply.', ''),
+    ('The supply will last until 20 days before a 30-day disruption ends.', ''),
     ('Supplies run out in 10 days, 20 days before the disruption ends.', ''),
     ('Current supplies cover only 10 of the 30 days.', ''),
     ('Supplies will run out in 20 days.', 'wrong'),
@@ -172,6 +184,8 @@ FINANCE = (
     ('The price fell by $6 from $103 to $97.', ''),
     ('On 2 March 2026 the price was 103 USD.', ''),
     ('Volume rose to 8,800 shares.', ''),
+    ('The price fluctuated between $97 and $103 over three days.', ''),
+    ('The price shows a decline from the peak of $103 to $97.', ''),
     ('The price rose by 7%.', 'wrong'),
     ('The price rose by 3%.', 'unchecked'),                  # from the first row to the second it did
     ('The price has fallen by 12%.', 'wrong'),
@@ -197,7 +211,7 @@ UP = (
 
 
 def setUpModule():
-    isolation.module_setup('plancheck', chat=False)
+    isolation.module_setup('plancheck', chat=True)
 
 
 def tearDownModule():
@@ -350,6 +364,68 @@ class SavedPlanTests(unittest.TestCase):
         vote = {key: value for key, value in doc.items() if key not in ('mode', 'plan', 'tool')}
         self.assertNotIn('check', pack_runs.shown(vote))
         self.assertNotIn('check', pack_runs.shown(dict(vote, mode='what_if')))
+
+
+REAL = {'summary': SUPPLY[0][0] + ' ' + SUPPLY[2][0], 'actions': [SUPPLY[3][0], SUPPLY[4][0], SUPPLY[1][0], 'Conduct a risk assessment for supply chain dependencies.'], 'risks': [SUPPLY[5][0], SUPPLY[6][0]]}
+
+
+class RunTests(_PlanBoundary):
+    def everyone_agrees(self, proposal):
+        self.fixture = self.jobs.pack_worker = Fixture(stance=lambda persona, seed: 'support', proposal=proposal)
+
+    def test_the_real_plan_is_warned_about_although_all_reviewers_agree(self):
+        self.everyone_agrees(REAL)
+        doc = self.finished(self.start(self.card(LATE)))['result']
+        self.assertEqual((doc['votes']['agree'], doc['plan']), (255, REAL))
+        self.assertEqual([(note['kind'], note['number']) for note in notes(doc)], [('wrong', '3 days'), ('unknown', '10%')])
+        self.assertEqual(doc['check'], plan_check.check(doc))
+        for _, body in self.fixture.reviews():                  # the reviewers get what they always got
+            self.assertEqual(context(body)['proposal'], REAL)
+            self.assertNotIn('may be wrong', json.dumps(body))
+        message, = self.chat()
+        for words in ('3 days, leaving', 'may be wrong', 'not from your data'):
+            self.assertNotIn(words, message, 'Chat gets what it always got')
+
+    def test_a_plan_saved_before_the_check_existed_replays_with_its_votes_text_and_the_warnings(self):
+        self.everyone_agrees(REAL)
+        with patch.object(plan_check, 'check', side_effect=lambda doc: None):
+            old = self.finished(self.start(self.card(LATE)))['result']
+        self.assertIsNone(old['check'])
+        saved = self.path.read_bytes()
+        again = self.get('/api/packs/saved/' + old['run_id'], session_id=self.session).json()
+        self.assertEqual([again[key] for key in ('plan', 'votes', 'objections', 'text', 'result', 'facts', 'created')], [old[key] for key in ('plan', 'votes', 'objections', 'text', 'result', 'facts', 'created')])
+        self.assertIn('1 may be wrong and 1 is not from your data', again['check']['line'])
+        self.assertEqual(self.path.read_bytes(), saved, 'opening it writes nothing')
+
+    def test_incognito_gets_the_warnings_and_saves_nothing(self):
+        self.everyone_agrees(REAL)
+        doc = self.finished(self.start(self.card(LATE), session=self.private, incognito=True), self.private, True)['result']
+        self.assertIn('1 may be wrong', doc['check']['line'])
+        self.assertFalse(self.path.exists())
+
+
+class BrowserTests(_PlanBoundary):
+    start_web = start_web
+
+    def test_the_actual_page(self):
+        node = os.environ.get('MAXIMUS_TEST_NODE') or shutil.which('node') or str(Path.home() / '.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node')
+        self.assertTrue(Path(node).is_file(), 'The warnings check requires Node and Playwright')
+        shots = PROJECT_ROOT / 'build' / 'plan-check'           # kept (git-ignored) for review
+        shots.mkdir(parents=True, exist_ok=True)
+        drafts = [REAL, dict(REAL, summary='<b>Stock</b> lasts 21 days.', actions=['Order 600 units.'], risks=[]), dict(REAL, summary='Stock lasts 21 days.', actions=['Call the backup supplier.'], risks=[])]
+
+        class Drafts(Fixture):
+            async def __call__(self, body):
+                if body['format'] == lead_persona.PROPOSAL_SCHEMA:
+                    self.proposal = drafts.pop(0)
+                return await super().__call__(body)
+        self.jobs.pack_worker = Drafts(stance=lambda persona, seed: 'support')
+        env = dict(os.environ, MAXIMUS_PACK_BASE=self.start_web(), MAXIMUS_PACK_SESSION=self.session, MAXIMUS_PACK_SHOT=str(shots / 'MODE.png'), MAXIMUS_PACK_TEXT=LATE, TMPDIR=str(self.root))
+        env.setdefault('NODE_PATH', str(Path(node).resolve().parents[1] / 'node_modules'))
+        with no_model():
+            result = subprocess.run([node, str(PROJECT_ROOT / 'tests' / 'test_plan_check_browser.js')], capture_output=True, text=True, env=env, cwd=PROJECT_ROOT, timeout=240)
+        self.assertEqual(result.returncode, 0, (result.stdout + result.stderr)[-4000:])
+        self.assertIn('PASS plan check', result.stdout)
 
 
 if __name__ == '__main__':

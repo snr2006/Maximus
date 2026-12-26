@@ -235,6 +235,7 @@ class _Data:
             if 'extra' in certain and certain['extra'][0] == 'percent':
                 self._set('extra', 'backup', certain['extra'][1][-1], 'percent', certain['extra'][2][-1])
         self.prices = certain['price'][1] if self.pack == 'finance' and 'price' in certain and all(self.dates) else []
+        self.spans = []
         if self.prices and self.facts:
             for key, start in (('change', 0), ('last_change', -2)):
                 if fact := self.facts.get(key):
@@ -245,8 +246,9 @@ class _Data:
             for key in ('high', 'low'):
                 if fact := self.facts.get(key):
                     self._set(key, '', max(self.prices) if key == 'high' else min(self.prices), 'money', fact['text'])
-            spans = [len(self.prices), (self.dates[-1] - self.dates[0]).days, (self.dates[-1] - self.dates[0]).days + 1]
-            self.items += [_Known(Decimal(span), 'day', '') for span in spans]
+            whole = (self.dates[-1] - self.dates[0]).days
+            self.spans = [Decimal(span) for span in (len(self.prices), whole, whole + 1)]
+            self.items += [_Known(span, 'day', '') for span in self.spans]
 
     def has(self, number):
         """The figures and facts with this value in this unit. A number without a unit fits every unit."""
@@ -292,7 +294,9 @@ def _patterns(*lines):
 
 
 _LEFT = (
+    ('faster', rf'\b(?:reduc|increas|improv|shorten|extend|cut|lower|sav)\w*\s[^~#;,]{{0,60}}\bby\s+{_FILL}#'),            # a change, not the days themselves
     # days without stock
+    ('short', rf'\b{_STOCK}\b{_GAP}\b(?:until|till)\s+{_FILL}#\s+{_LATER}\s+(?:{_COMING}|{_THE_END})'),
     ('short', rf'(?:{_OUT}){_GAP}#\s+(?:\w+\s+)?{_LATER}\s+(?:{_COMING}|{_THE_END})'),
     ('short', rf'(?:{_OUT})[^#;]{{0,60}}#\s+(?:\w+\s+)?{_LATER}\s+(?:{_COMING}|{_THE_END})'),
     ('short', rf'#\s+(?:\w+\s+)?{_LATER}\s+(?:{_COMING}|{_THE_END})[^#;]{{0,60}}(?:{_OUT})'),
@@ -358,7 +362,7 @@ _UP = r'(?:r[oi]se[ns]?|rising|up|increas\w+|gain\w*|climb\w*|jump\w*|gr[oe]w\w*
 _DOWN = r'(?:f[ae]ll\w*|down|decreas\w+|declin\w+|drop\w*|los[ts]\w*|slip\w*|slid\w*|lower|plung\w+|downward\w*|dip\w*|depreciat\w+)'
 _MOVE = rf'(?:(?P<up>\b{_UP}\b)|(?P<down>\b{_DOWN}\b)|(?P<any>\b(?:chang\w+|mov\w+)\b))'
 _MOVED = (re.compile(rf'{_MOVE}\s+(?:(?:in|of)\s+(?:the\s+)?(?:share\s+|stock\s+)?price\s+)?(?:(?:by|of|is|was|a|an|the|about|around|nearly|almost|approximately|roughly|only|just|over|more|than|slightly|sharply)\s+){{0,4}}#(?!\s*%)'), re.compile(rf'#\s+(?:\w+\s+)?{_MOVE}'))
-_SAID = re.compile(r'\b(?:rose|risen|fell|fallen|gained|dropped|declined|climbed|jumped|increased|decreased|lost|grew|grown|surged|plunged|slipped|is|was|has|have|had|shows?|showed)\b')
+_SAID = re.compile(r'\b(?:rose|risen|fell|fallen|gained|dropped|declined|climbed|jumped|increased|decreased|lost|grew|grown|surged|plunged|slipped|is|was|has|have|had|shows?|showed|fluctuated|ranged|moved|volatile)\b')
 _LEVELS = _patterns(('high', rf'\b(?:highest|high|highs|peak\w*|maximum)\s+(?:\w+\s+){{0,2}}?{_FILL}#'), ('high', r'#\s+(?:high|peak|maximum)\b'), ('low', rf'\b(?:lowest|low|lows|minimum|bottom)\s+(?:\w+\s+){{0,2}}?{_FILL}#'), ('low', r'#\s+(?:low|minimum)\b'),
     ('now', rf'\b(?:current|latest|last|today[\'’]?s?|newest|present|recent|closing)\s+(?:\w+\s+)?price\s+{_FILL}#'), ('now', rf'\b(?:now|currently)\s+{_FILL}#'), ('now', rf'\bprice\s+(?:is|of|at|stands\s+at|is\s+now|is\s+currently)\s+{_FILL}#'), ('now', rf'{_MOVE}\s+(?:~\s+)?(?:\(\s*~\s*\)\s+)?to\s+{_FILL}#'))
 _ADVICE = re.compile(r'\b(?:stop\W?loss\w*|stop\s+order|target\w*|threshold|trigger\w*|alert\w*|limit\s+order|take\W?profit|entry|exit)\b')
@@ -398,8 +402,9 @@ def _who(masked):
     for text, sure in ((clause, True), (masked, False)):
         at, found = text.index('#'), named(text)
         before = [name for start, name in found if start < at]
+        found = [(start, name) for start, name in found if start < at or '~' not in text[at:start]]            # behind another number, it is that one's
         if found:
-            return (before or [found[0][1]])[-1], sure and len({name for _, name in found}) == 1
+            return (before or [found[0][1]])[-1], sure and bool(before) and len({name for _, name in found}) == 1
     return None, False
 
 
@@ -463,8 +468,10 @@ def _verdict(number, masked, claims, data):
         condition = inside or not _SAME_AS_NOW.search(masked)
     if claim.means == 'faster':                                # a difference of two facts, so it is recognised but never called wrong
         waits, lead = data.truth.get('wait', {}), data.truth.get('lead', {})
-        slow = [item['current'][0] for item in (waits, lead) if 'current' in item]
-        return ('', []) if 'backup' in waits and value in [item - waits['backup'][0] for item in slow] and not negative else otherwise
+        left = data.truth.get('left', {})
+        gains = [item['current'][0] - waits['backup'][0] for item in (waits, lead) if 'current' in item and 'backup' in waits]
+        gains += [left['backup'][0] - left['current'][0]] if len(left) == 2 else []
+        return ('', []) if value in gains and not (negative or target) else otherwise
     if claim.means == 'cheaper':
         truth = _candidates(_Claim('extra', None, False), data)
         words = re.search(rf'\b{_COST}\b|cheaper', masked)
@@ -520,6 +527,8 @@ def _price(number, masked, data, numbers, before):
     clause, value, truth = _clause(masked), number.value, data.truth
     known = data.has(number)
     otherwise = (UNSURE if known else UNKNOWN), [], None
+    if number.kind == 'day' and data.prices and value in data.spans and re.search(rf'\b(?:over|during|in|across|within|for)\s+(?:the\s+)?(?:(?:past|last|latest|first|these)\s+)?#', masked) and _SAID.search(masked) and not _IF.search(masked):
+        return '', [], None                                    # "over the last four days": the rows
     if not data.prices or not truth or number.kind not in ('money', 'percent', '') or value is None:
         return None
     if _ELSE.search(clause[:clause.index('#')]) and not re.search(r'\bprices?\b', clause):
@@ -532,6 +541,8 @@ def _price(number, masked, data, numbers, before):
     else:
         match = next((found for words in _MOVED if (found := words.search(clause))), None)
         moved = match and next(name for name, said in match.groupdict().items() if said)
+    if number.kind == 'money' and value == data.prices[-1] and not planned and re.search(rf'{_MOVE}[^#]*\bto\s+{_FILL}#', masked):
+        return '', [], None
     if moved and number.kind != '' or moved and re.search(r'\bby\s+#', clause):
         ending = '_percent' if number.kind == 'percent' else ''
         sign = -1 if moved == 'down' else 1
