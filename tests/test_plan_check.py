@@ -327,7 +327,8 @@ class SentenceTests(unittest.TestCase):
             ("The backup supplier's shortfall is 3 days.", 'wrong'), ('The backup supplier would cost us 600 units of demand.', 'unchecked'),
             ('The current supplier delivers 16 days before stock runs out.', 'wrong'), ('The current supplier takes 19 days longer than the backup supplier.', ''),
             ('The backup supplier delivers in 5 days, 16 days before stock runs out.', '')))
-        self.table(FALLING, 'finance', (('The price touched a 103 USD high.', ''), ('The price touched a 100 USD high.', 'wrong'), ('The price is near its 97 USD low.', ''), ('The price is near its 100 USD low.', 'wrong')))
+        self.table(FALLING, 'finance', (('The price touched a 103 USD high.', ''), ('The price touched a 100 USD high.', 'wrong'), ('The price is near its 97 USD low.', ''), ('The price is near its 100 USD low.', 'wrong'),
+            ('The price fell 5.8% from its peak of 103 USD to 97 USD.', ''), ('The price fell 3% from its peak of 103 USD to 97 USD.', 'unchecked'), ('The price fell 3% from 1 March 2026 to 3 March 2026.', '')))
 
     def test_sentences_the_model_wrote_for_other_figures(self):
         self.table('Stock: 42 days\nSales: 75 units/day\nNormal delivery time: 19 days\nDelay: 15 days\nBackup delivery time: 10 days\nBackup extra cost: 30%\nWhat should we do?', 'supply_chain', (

@@ -38,6 +38,21 @@ another lead is one tap or one typed line away ("let the climate analyst lead", 
 chat's other results, not in the Lead Persona ledger, so Delete removes it. **How good these plans are has not been measured**, and the
 card, the result and the chat message say so.
 
+**The number check** (`core/plan_check.py`, added later the same day; undo tag `before-plan-check`). When a plan is shown, plain code looks at
+every number in the summary, the actions and the risks. It asks what the sentence says the number *is* and compares that with the data and
+the calculated facts, so "in 3 days" does not pass because "3 days before the delivery" is a fact.
+
+| Shown under the sentence | When |
+|---|---|
+| nothing | it says the same as the data or a fact. Nothing calls it correct |
+| "This may be wrong", with the facts | the sentence plainly says something the data contradicts |
+| "This number is not from your data" | the value is nowhere in the data, the facts or the question |
+| "Not checked" | the value is there, but its meaning is not certain |
+
+One line at the top counts them and says that the agree votes do not prove the numbers. The plan's words stay as they are, the reviewers and
+Chat get what they always got, and the saved bytes do not change: the check is worked out again each time a result is opened, so plans saved
+before it existed have it too. A fault in the check shows "Not checked" and never costs a finished run.
+
 **Chat** gets the quoted decision or question, checked numbers and counts, and the warning. Reasons, objections and the plan stay in the result,
 because a model wrote them. As after a vote, Chat has no tools while such a message is in view.
 

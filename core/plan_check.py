@@ -657,6 +657,11 @@ def _series(number, masked, numbers, before, series, data):
             if not planned and way and not _span(masked) and a in rows and b in rows and way == _sign(b - a) and went:
                 return WRONG, went, None                       # both are prices of the user, but it went the other way
             return otherwise
+    if number.kind == 'percent' and re.search(r'#[^#~]*\bfrom\b[^#~]*~[^#~]*\bto\b[^#~]*~', masked):
+        first, second = numbers[[item is number for item in numbers].index(True) + 1:][:2]
+        a, b = first.value, second.value
+        if not {first.kind, second.kind} & {'date', 'percent'} and (not a or b is None or not _equal(abs(value), abs((b - a) / a * 100), number.places, 'percent')):
+            return otherwise                                   # "9.3% from its peak of 97 to 78": not the change between those two
     if number.kind == 'percent' or _BY.search(clause) or re.search(r'~\s*\(\s*#', masked) or not _OFF.search(clause) and (_THEN_MOVE.search(clause) and number.kind != 'percent'):
         return _moved(number, masked, clause, before, rows, facts or went, planned, otherwise)
     to = re.search(rf'\b(?:to|reach\w*|hit\w*)\s+{_LINK}#', clause)
