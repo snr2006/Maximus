@@ -19,6 +19,8 @@
 - **Real runs:** What if 88.5 min (0 to 225 of 256 support), plan 28 min (255 of 255 agree, with one wrong sentence in the plan). Details and limits
   are in [docs/search-bar-tools.md](search-bar-tools.md).
 - **Tests:** `tests/test_pack_modes.py`, `tests/test_what_if.py`, `tests/test_suggest_plan.py`, each of the last two with a browser test (pictures in `build/search-bar-tools/`).
+- **Clock-dependent test (older, open):** `test_unified_swarm_bridge` fails between 08:00 and 09:00 UTC, on the older code too. `embed()` in
+  `core/graph_memory.py` hashes the time stamp with the text, and "T08" cancels the word "inventory", so the memory search misses that note.
 - **Undo:** tag `before-search-bar-tools`.
 
 ### Daily figures and the "Full prediction (slow)" box (December 26, 2026)
@@ -5418,6 +5420,7 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
+- 2026-12-26 — What if and Suggest a plan from the search bar, chosen by the typed words and approved on the card. 1,233 tests.
 - 2026-12-26 — "a day" in every wording is read as daily, other periods are kept or asked about; "Full prediction (slow)" shows only for Chat. 1,148 tests.
 - 2026-12-25 — The monitor moved behind the Advanced row (closed on load, reports what it hides). 1,132 tests.
 - 2026-12-08 — Room runs 4 and 5 (MacBook Air speakers and microphone, AC). Run 4 passed the live double-talk part
