@@ -251,7 +251,7 @@ async def run(prepared, pack, *, worker=None, incognito=False, cancelled=lambda:
     def told(**state):
         if state['stage'] == 'drafting' or not state['reviewed']:
             progress({'state': 'running', 'stage': state['stage'], 'completed': 0, 'failed': 0, 'total': lead_persona.REVIEWERS})
-    report = await lead_persona.LeadSimulator(worker).run(
+    report = await lead_persona.LeadSimulator(worker, credibility_path=None if worker is None else False).run(
         request, pack, session_id='plan', incognito=incognito, cancelled=cancelled, progress=told, ledger=None,
         publish=lambda _, state: progress(dict(state, stage='reviewing', total=lead_persona.REVIEWERS)))
     return document(report, prepared)

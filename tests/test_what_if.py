@@ -19,7 +19,7 @@ from tests import isolation
 from tests.test_lead_persona import wait_for
 from tests.test_seed_input import RunBoundary, StatementIsDataTests as _Statement, ballot, facts_first_texts, no_model, start_web
 from tests.test_simple_input import HOSTILE, SWITCH
-from utils import pack_ledger
+from utils import ipc, pack_ledger
 from utils.seed_readers import SeedError
 
 NOW = 'Stock: 21 days\nSales: 200 units/day\nNormal delivery time: 14 days\nDelay: 0 days\nBackup delivery time: 5 days'
@@ -338,6 +338,21 @@ class WhatIfRunTests(WhatIfBoundary):
                 self.assertNotIn('run_id', doc)
         self.assertFalse(self.path.exists())
         self.assertEqual(self.chat(), [])
+
+    def test_the_app_can_see_that_a_run_is_going(self):
+        def running():
+            return json.loads(ipc.exchange(b'{"operation": "pack_active"}\n'))
+
+        async def slow(text):
+            await asyncio.sleep(60)
+        self.use(slow)
+        self.assertEqual(running(), {'running': 0})
+        job = self.start()
+        wait_for(lambda: self.heard, 'the first personas')
+        self.assertEqual(running(), {'running': 1})
+        self.cancel(job)
+        self.finished(job)
+        self.assertEqual(running(), {'running': 0})
 
     def test_a_cancelled_or_broken_first_half_never_starts_the_second(self):
         async def slow(text):

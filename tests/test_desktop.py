@@ -511,5 +511,27 @@ class DesktopLinksAndRuntimeTests(unittest.TestCase):
             desktop.self_test()
 
 
+class MayStopTests(unittest.TestCase):
+    """The question before "Restart Daemon" and "Quit Completely"."""
+
+    def ask(self, answer, choice=False, quitting=False):
+        window = Mock()
+        window.create_confirmation_dialog.return_value = choice
+        with patch("utils.ipc.exchange", **({"side_effect": answer} if isinstance(answer, Exception) else {"return_value": answer})) as sent:
+            allowed = desktop.may_stop(window, quitting)
+        self.assertEqual(json.loads(sent.call_args.args[0]), {"operation": "pack_active"})
+        return allowed, window.create_confirmation_dialog.call_args
+
+    def test_only_a_run_that_is_going_is_asked_about(self):
+        self.assertEqual(self.ask(b'{"running": 0}'), (True, None))
+        for error in (OSError("gone"), RuntimeError("late"), ):
+            self.assertEqual(self.ask(error), (True, None))
+        self.assertEqual(self.ask(b'not json'), (True, None))
+        for quitting, word in ((False, "Restarting"), (True, "Quitting")):
+            for choice in (False, True):
+                allowed, shown = self.ask(b'{"running": 1}', choice, quitting)
+                self.assertIs(allowed, choice)
+                self.assertIn(f"A run is still going. {word} cancels it.", shown.args[1])
+
 if __name__ == "__main__":
     unittest.main()

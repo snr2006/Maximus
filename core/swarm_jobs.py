@@ -495,6 +495,10 @@ class SwarmJobs:
                 pass
             events.JOB_ID.reset(marker)
 
+    def running(self):
+        with self.lock:
+            return sum(job['state'] in ('queued', 'running') for job in self.jobs.values())
+
     def close(self, timeout=3.):
         with self.lock:
             self.closed = True
@@ -627,7 +631,7 @@ def handle_lead(payload, *, ledger_path=None):
     return dict(public, simulation=json.loads(json.dumps(lead_persona.document(report, public), allow_nan=False)))
 
 
-PACK_OPERATIONS = ('pack_list', 'pack_read', 'pack_file', 'pack_preview', 'pack_correct', 'pack_submit', 'pack_status', 'pack_result', 'pack_cancel',
+PACK_OPERATIONS = ('pack_active', 'pack_list', 'pack_read', 'pack_file', 'pack_preview', 'pack_correct', 'pack_submit', 'pack_status', 'pack_result', 'pack_cancel',
                    'pack_saved', 'pack_replay', 'pack_delete')
 
 
@@ -639,6 +643,8 @@ def handle_pack(payload, *, ledger_path=None):
     operation = payload.get('operation')
     if operation not in PACK_OPERATIONS:
         raise ValueError('Unknown pack operation')
+    if operation == 'pack_active':                          # any kind of run, for the question before a restart or quit
+        return {'running': JOBS.running()}
     if operation == 'pack_list':
         from core.swarm_packs import catalog
         return catalog()

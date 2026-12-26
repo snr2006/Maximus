@@ -58,6 +58,7 @@ class DesktopController:
         self.refresh_signals = None
         self.page_bridge = None
         self.show_requested = None
+        self.may_stop = None          # asks the user first when a run would be cancelled; called on the worker
 
     def start(self):
         self.platform.dispatch(self._start)
@@ -145,6 +146,9 @@ class DesktopController:
         self.platform.status("Restarting daemon…" if not quit_after else "Quitting Maximus…")
 
         def work():
+            if self.may_stop is not None and not self.may_stop(quit_after):
+                self.platform.dispatch(self._service_declined)
+                return
             try:
                 operation()
                 error = None
@@ -154,6 +158,11 @@ class DesktopController:
             self.platform.dispatch(lambda: self._service_finished(error, quit_after))
 
         threading.Thread(target=work, name="maximus-service-control", daemon=True).start()
+
+    def _service_declined(self):
+        self.busy = False
+        if not self.stopped:
+            self.platform.status("Nothing was stopped")
 
     def _service_finished(self, error, quit_after):
         self.busy = False
