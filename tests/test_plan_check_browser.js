@@ -47,7 +47,7 @@ const UNKNOWN = 'This number is not from your data: “10%”.';
     for (const [width, height] of [[1280, 1000], [360, 560]]) {                  // the sentence and its warning, for the eye
       await page.setViewportSize({width, height});
       await page.locator('.pack-warn[data-kind="wrong"]').scrollIntoViewIfNeeded();
-      for (const theme of ['dark', 'light']) { await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme); await page.screenshot({path: SHOT.replace('MODE', `sentence-${theme}-${width}`)}); }
+      for (const theme of ['dark', 'light']) { await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme); await page.evaluate(() => Promise.allSettled(document.getAnimations().filter(item => item instanceof CSSTransition).map(item => item.finished))); await page.screenshot({path: SHOT.replace('MODE', `sentence-${theme}-${width}`)}); }
     }
     await page.setViewportSize({width: 1280, height: 1000});
     assert.ok(!/may be wrong|not from your data/.test(await text('#chat-log')), 'Chat is as before');

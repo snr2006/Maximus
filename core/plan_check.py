@@ -45,14 +45,15 @@ _NUMBER = re.compile(rf'(?P<money>[$€£¥₹]\s?|\b(?:USD|EUR|GBP|INR)\s)?(?P<
 _A_WEEK = re.compile(r'\b(?:in|within|for|only|after|lasts?)\s+(?P<one>a\s+(?:single\s+)?(?P<unit>day|week))\b(?!\s*-)', re.I)
 _VAGUE = re.compile(r'\b(?:half|halv(?:e|es|ing)|twice|doubl(?:e|es|ed|ing)(?![\s-]*check)|tripl(?:e|es|ed|ing)|(?:a|one|two|three)[\s-](?:third|quarter|fifth)s?\s+of|two-thirds|three-quarters|dozens|hundreds|thousands)\b', re.I)
 # Not a statement about anything: "24/7", the "2." of a list, "step 2".
-_NOT_A_FIGURE = re.compile(r'\b24\s*/\s*7\b|\A\s*\d{1,2}[.)]\s|\b(?:step|phase|option|stage|tier|priority|level|action|item|part)\s+(?:\d{1,2}|one|two|three|four)\b|\b(?:the|these|both|our)\s+two\s+suppliers\b', re.I)
+_NOT_A_FIGURE = re.compile(r'\b24\s*/\s*7\b|\A\s*\d{1,2}[.)]\s|\b(?:step|phase|option|stage|tier|priority|level|action|item|part)\s+(?:\d{1,2}|one|two|three|four)\b|\b(?:the|these|both|our)\s+two\s+suppliers\b|\bzero\b', re.I)
 _SMALL_WORDS = set('a an the to and or for by of in at on before after until till from with without if when while is are was were will would can could may might than as but so not per each every that this which who it we its our more less left late early earlier later faster sooner slower short ahead instead between versus vs due because then now only'.split())
 _BIG = {'k': 1000, 'thousand': 1000, 'm': 10 ** 6, 'million': 10 ** 6, 'bn': 10 ** 9, 'billion': 10 ** 9}
 _CURRENCY = {'$': 'USD', '€': 'EUR', '£': 'GBP', '¥': 'JPY', '₹': 'INR', 'dollar': 'USD', 'dollars': 'USD', 'us dollars': 'USD', 'us dollar': 'USD', 'euro': 'EUR', 'euros': 'EUR', 'pound': 'GBP', 'pounds': 'GBP', 'rupee': 'INR', 'rupees': 'INR'}
 _A_DAY = re.compile(r'\s*(?:/|\b(?:per|a|each|every)\b)\s*(?P<per>day|week|month|year)\b|\s+(?P<ly>daily|weekly|monthly)\b', re.I)
 
 # value: a Decimal, a date, or None for "half". kind: day, percent, money, count, rate (a day), date, vague, other, or '' for a bare number.
-_Number = namedtuple('_Number', 'start end value kind places quiet')
+# measure: written as "3-day". more: "3 more days". quiet: shown only when it is plainly wrong.
+_Number = namedtuple('_Number', 'start end value kind places quiet measure more')
 _Known = namedtuple('_Known', 'value kind text')                # one figure of the data, or one calculated fact
 _Claim = namedtuple('_Claim', 'means who sure')                 # what the sentence says the number is
 
@@ -81,7 +82,8 @@ def _numbers(text, nouns):
         return all(end <= first or start >= last for first, last in taken)
 
     def add(start, end, *rest, quiet=False):
-        found.append(_Number(start, end, *rest, quiet))
+        said = text[start:end].casefold()
+        found.append(_Number(start, end, *rest, quiet, bool(re.search(r'-\s?(?:day|week|unit)\Z', said)), bool(re.search(r'\b(?:more|additional|extra)\b', said))))
         taken.append((start, end))
     for match in _DATE.finditer(text):
         if free(*match.span()):
@@ -274,10 +276,10 @@ def _equal(said, value, places, kind):
 
 # ---- what the sentence says a number is. "#" is the number with its unit, "~" is any other number.
 
-_FILL = r'(?:(?:a|an|the|only|just|about|approximately|approx\.?|roughly|around|nearly|almost|another|at|least|most|more|than|less|fewer|over|under|up|to|full|total|of|estimated|mere|some|exactly|currently|now|also|still|be|is|are|was|will|would|can|could|by|merely|maximum|its|our|your|further|additional|expected|likely|remaining|current|approximate)\s+){0,6}'
+_FILL = r'(?:(?:a|an|the|only|just|about|approximately|approx\.?|roughly|around|nearly|almost|another|at|least|most|more|than|less|fewer|over|under|up|to|full|total|of|estimated|mere|some|exactly|currently|now|also|still|be|is|are|was|will|would|can|could|by|merely|maximum|its|our|your|further|additional|expected|likely|remaining|current|approximate|next)\s+){0,6}'
 _GAP = r'[^~#;,]{0,40}?'
 _STOCK = r'(?:stocks?|inventor(?:y|ies)|suppl(?:y|ies)|reserves?|provisions|stockpiles?)'
-_OUT = rf'(?:r[ua]n(?:s|ning)?\s+(?:out|dry|short)|deplet\w+|exhaust\w+|us(?:e|es|ed|ing)\s+up|stock[\s-]?outs?|out\s+of\s+{_STOCK}|(?:be|is|are)\s+gone|zero\s+stock)'
+_OUT = rf'(?:r[ua]n(?:s|ning)?\s+(?:out|dry|short)|deplet\w+|exhaust\w*|us(?:e|es|ed|ing)\s+up|stock[\s-]?outs?|out\s+of\s+{_STOCK}|(?:be|is|are)\s+gone|(?:drop|fall|go|get|hit|reach)\w*\s+(?:to\s+)?zero|zero\s+stock)'
 _NONE = rf'(?:without\s+(?:any\s+)?{_STOCK}|(?:with\s+)?no\s+{_STOCK}|out\s+of\s+{_STOCK})'
 _LACK = rf'(?:gap|shortfall|shortage|stock[\s-]?outs?|deficit|short(?!\s*-?\s*(?:term|er\b|en|list))\b|{_NONE})'
 _SPARE = r'(?:buffer|cushion|margin|surplus|to\s+spare|spare|headroom|leeway)'
@@ -295,7 +297,9 @@ def _patterns(*lines):
 
 _LEFT = (
     ('faster', rf'\b(?:reduc|increas|improv|shorten|extend|cut|lower|sav)\w*\s[^~#;,]{{0,60}}\bby\s+{_FILL}#'),            # a change, not the days themselves
+    ('stock', rf'(?:{_OUT}){_GAP}#\s+away\b'),
     # days without stock
+    ('short', rf'#\s+longer\s+than\s+(?:the\s+|our\s+)?{_STOCK}\b'), ('short', rf'\b(?:miss(?:es|ing|ed)?|los(?:e|es|ing|t)|unmet|cannot\s+be\s+met)\b[^#;,]*\b(?:over|for)\s+{_FILL}#'),
     ('short', rf'\b{_STOCK}\b{_GAP}\b(?:until|till)\s+{_FILL}#\s+{_LATER}\s+(?:{_COMING}|{_THE_END})'),
     ('short', rf'(?:{_OUT}){_GAP}#\s+(?:\w+\s+)?{_LATER}\s+(?:{_COMING}|{_THE_END})'),
     ('short', rf'(?:{_OUT})[^#;]{{0,60}}#\s+(?:\w+\s+)?{_LATER}\s+(?:{_COMING}|{_THE_END})'),
@@ -309,27 +313,29 @@ _LEFT = (
     ('spare', rf'#\s+(?:beyond|after|past|longer\s+than)\s+{_THE_END}'),
     ('spare', rf'#\s+(?:of\s+)?(?:\w+\s+){{0,2}}?{_SPARE}'), ('spare', rf'{_SPARE}\s+{_FILL}#'),
     ('spare', rf'#\s+(?:worth\s+)?(?:of\s+)?(?:{_STOCK}\s+)?(?:still\s+)?(?:left|remaining|available|on\s+hand)\s+(?:when|after|upon|once|on\s+arrival|by\s+the\s+time|at\s+(?:the\s+)?(?:deliver|arriv))'),
-    ('spare', rf'(?:deliver\w*|arriv\w*|shipment)\s+{_GAP}\bwith\s+{_FILL}#'), ('spare', rf'\bleav(?:es|ing|e)\s+(?:us\s+)?(?:with\s+)?{_FILL}#\s+(?:worth\s+)?of\s+{_STOCK}'))
+    ('spare', rf'(?:deliver\w*|arriv\w*|shipment)\s+{_GAP}\bwith\s+{_FILL}#'), ('spare', rf'(?:deliver\w*|arriv\w*)\b[^#;,]{{0,40}}\bwith\s+{_FILL}#\s+(?:worth\s+)?of\s+{_STOCK}'), ('spare', rf'\bleav(?:es|ing|e)\s+(?:us\s+)?(?:with\s+)?{_FILL}#\s+(?:worth\s+)?of\s+{_STOCK}'))
 _DAYS = {'supply_chain': _patterns(*_LEFT,
     ('faster', r'#\s+(?:faster|sooner|quicker|earlier|shorter|less)\b'), ('faster', rf'(?:faster|sooner|quicker|shorter|earlier|sav(?:es|ing|e))\s+{_FILL}#'),
-    ('stock', rf'(?:{_OUT})\s+{_FILL}(?:in|within|after|for)\s+{_FILL}#'), ('stock', rf'\b{_STOCK}\b{_GAP}\b(?:lasts?|lasting|covers?|holds?|suffices?|sufficient|enough|sustains?)\s+(?:for\s+)?{_FILL}#'),
+    ('delay', r'#\s+(?:\w+\s+)?(?:late\b|delay\w*|behind\b|overdue|slippage|slip\b)'), ('delay', rf'\bdelay\w*\s+(?:has\s+)?(?:adds?|added|adding)\s+{_FILL}#'),
+    ('stock', rf'(?:{_OUT})\s+(?:(?:the\s+|our\s+|all\s+)?{_STOCK}\s+)?{_FILL}(?:(?:begin|start|occur|happen|hit|come)\w*\s+)?(?:in|within|after|for|by\s+day|on\s+day)\s+{_FILL}#'), ('stock', rf'\b{_STOCK}\b{_GAP}\b(?:lasts?|lasting|covers?|holds?|suffices?|sufficient|enough|sustains?|supports?)\s+(?:operations\s+)?(?:for\s+)?{_FILL}#'),
     ('stock', rf'#\s+(?:worth\s+)?(?:of\s+)?(?:\w+\s+){{0,2}}?{_STOCK}\b(?!\s+(?:chain|disrupt))'), ('stock', rf'\b{_STOCK}(?:\s+(?:on\s+hand|levels?|cover(?:age)?|position|available|left|remaining|reserve))?\s+{_FILL}(?:for\s+)?{_FILL}#'),
-    ('stock', rf'#\s+(?:until|before|till)\s+(?:the\s+)?(?:(?:{_STOCK}|we)\s+)?(?:{_OUT})'),
-    ('delay', r'#\s+(?:\w+\s+)?(?:late\b|delay\w*|behind\b|overdue|slippage|slip\b)'), ('delay', rf'\b(?:delay\w*|late|slipp\w*|slips?|behind\s+schedule|overdue)\s+(?:(?:of|from|by)\s+(?:the\s+|our\s+)?(?:current\s+|existing\s+)?supplier\s+)?{_FILL}#'),
-    ('wait', rf'~\s+to\s+#\s+(?:\w+\s+)?{_WAIT}'), ('wait', rf'\b{_WAIT}{_GAP}\b(?:in|within|is|are|of|to|at|takes?|taking|after|for|by|be|reach(?:es)?|=)\s+{_FILL}#'), ('wait', rf'\b(?:takes?|taking|needs?|requires?)\s+{_FILL}#'),
+    ('stock', rf'#\s+(?:left\s+|remaining\s+)?(?:until|before|till)\s+(?:the\s+)?(?:(?:{_STOCK}|we)\s+)?(?:{_OUT})'),
+    ('delay', rf'\b(?:delay\w*|late|slipp\w*|slips?|behind\s+schedule|overdue)\s+(?:(?:of|from|by)\s+(?:the\s+|our\s+)?(?:current\s+|existing\s+)?supplier\s+)?{_FILL}#'),
+    ('wait', r'#\s+(?:that\s+)?(?:we|you)\s+(?:must|have\s+to|will|need\s+to)\s+wait'), ('wait', rf'~\s+to\s+#\s+(?:\w+\s+)?{_WAIT}'), ('wait', rf'\b{_WAIT}{_GAP}\b(?:in|within|is|are|of|to|at|takes?|taking|after|for|by|be|reach(?:es)?|=)\s+{_FILL}#'), ('wait', rf'\b(?:takes?|taking|needs?|requires?)\s+{_FILL}#'),
     ('wait', rf'#\s+(?:\w+\s+)?(?:{_WAIT}|wait\b|turnaround|to\s+(?:deliver|arrive|receive))'), ('wait', rf'\bdeliver\w*\s+{_FILL}#')),
     'defense': _patterns(*_LEFT,
     ('disruption', rf'(?:~|#)?\s*{_DISRUPTION}{_GAP}\b(?:lasts?|lasting|of|is|for|takes?|continues?|be|duration)\s+{_FILL}#'), ('disruption', rf'#\s+(?:long\s+)?(?:(?:of|for)\s+)?(?:the\s+|a\s+)?(?:\w+\s+)?{_DISRUPTION}\b(?!\s+(?:exercise|plan|risk))'),
     ('disruption', r'~\s+of\s+the\s+(?:full\s+)?#'),
-    ('stock', rf'(?:{_OUT})\s+{_FILL}(?:in|within|after|for)\s+{_FILL}#'), ('stock', rf'\b{_STOCK}\b{_GAP}\b(?:lasts?|lasting|covers?|holds?|suffices?|sufficient|enough|sustains?)\s+(?:for\s+)?{_FILL}#'),
+    ('stock', rf'(?:{_OUT})\s+(?:(?:the\s+|our\s+|all\s+)?{_STOCK}\s+)?{_FILL}(?:(?:begin|start|occur|happen|hit|come)\w*\s+)?(?:in|within|after|for|by\s+day|on\s+day)\s+{_FILL}#'), ('stock', rf'\b{_STOCK}\b{_GAP}\b(?:lasts?|lasting|covers?|holds?|suffices?|sufficient|enough|sustains?|supports?)\s+(?:operations\s+)?(?:for\s+)?{_FILL}#'),
     ('stock', rf'#\s+(?:worth\s+)?(?:of\s+)?(?:\w+\s+){{0,2}}?{_STOCK}\b(?!\s+(?:chain|disrupt))'), ('stock', rf'\b{_STOCK}(?:\s+(?:on\s+hand|levels?|cover(?:age)?|available|left|remaining))?\s+{_FILL}(?:for\s+)?{_FILL}#'))}
 _UNITS = _patterns(
+    ('missed', rf'{_LACK}\s+(?:will\s+|would\s+)?(?:costs?|means?|equals?|totals?|leads?\s+to)\s+{_FILL}#'), ('missed', rf'\bstock[\s-]?outs?\s+{_FILL}#'),
     ('sales', rf'(?:daily\s+(?:sales|demand)|(?:sales|demand)\s+(?:per|a)\s+day)\s+{_FILL}#'), ('sales', r'#\s+(?:of\s+|in\s+)?daily\s+(?:sales|demand)'),
     ('missed', r'#\s+(?:of\s+)?(?:\w+\s+)?(?:gap|shortfall|shortage|deficit|short\b|unmet|lost|missed|cannot|can\s?not|can[\'’]t|backlog)'), ('missed', r'#\s+of\s+(?:demand|sales|lost|unmet)'),
     ('missed', rf'\b(?:gap|shortfall|shortage|deficit|short|los(?:e|es|ing|s|t)|miss(?:es|ing|ed)?|unmet|unable\s+to\s+(?:meet|serve|fulfil\w*)|cannot\s+(?:meet|serve|fulfil\w*))\s+(?:(?:demand|sales)\s+)?{_FILL}#'))
 _COST = r'(?:costs?|costlier|expens\w+|pric\w+|premium|surcharge|mark-?up|charg\w+)'
 _CHEAPER = r'(?:cheaper|less|lower|savings?|reduction|discount)'
-_PERCENTS = _patterns(('cheaper', rf'#\s+(?:\w+\s+)?{_CHEAPER}'),
+_PERCENTS = _patterns(('cheaper', rf'\bsav(?:es|ing|e)\s+(?:us\s+)?{_FILL}#'),('cheaper', rf'#\s+(?:\w+\s+)?{_CHEAPER}'),
     ('extra', rf'\b{_COST}{_GAP}\s*\(?#'), ('extra', rf'#\s+(?:\w+\s+){{0,3}}?{_COST}'), ('extra', rf'\b(?:cost|price|pay|paying)\w*{_GAP}#\s+more'), ('extra', r'\bpay\w*\s+(?:\w+\s+){0,2}#\s+(?:more|extra)'))
 
 _CURRENT = r'(?:current|existing|present|original|primary|main|regular|usual|late|delayed|our)\s+(?:supplier|vendor|source)|current\s+(?:delivery|shipment|order)\b'
@@ -348,6 +354,7 @@ _HOLD = r'(?:maintain|keep|ensure|secure|hold|build|establish|provide|achieve|ha
 _ABOUT = r'(?:avoid\w*|prevent\w*|clos(?:e|ing)|bridg\w+|cover(?:ing)?|fill\w*|offset\w*|mitigat\w+|eliminat\w+|absorb\w*|handl\w+|address\w*|despite|given|due|because|since|as|before|accept\w*|account\w*|the|this|that|its|our|their|\w+[\'’]s)'
 _GOVERNS = re.compile(rf'(?P<target>(?:\A\W*(?:\w+ly\s+)?|\b(?:to|and|should|must|or|then)\s+(?:\w+ly\s+)?){_TARGET}\b)|(?P<hold>(?:\A\W*(?:\w+ly\s+)?|\b(?:to|and|should|must|or|then)\s+(?:\w+ly\s+)?){_HOLD}\b)|(?P<about>\b{_ABOUT}\b)')
 _SO_THAT = re.compile(rf'\b(?:to|by|of|at|for|up\s+to|at\s+least)\s+{_FILL}#')
+_NEED = re.compile(r'\b(?:need\w*|requir\w+|request\w*|want\w*|ask\w*)\b[^#]*#')
 _NOT = re.compile(r"\b(?:not|never|no\s+longer|nor|neither|cannot|unlikely)\b|n[’']t\b")
 _NOT_A_NOT = re.compile(rf'(?:cannot|can\s?not|can[’\']t|unable\s+to)\s+(?:be\s+)?(?:meet|met|serve\w*|fulfil\w*|cover\w*)|{_NONE}|not\s+only|if\s+(?:we|you)\s+do\s+not\s+\w+|(?:we|you)\s+cannot\s+\w+')
 _IF = re.compile(r'\b(?:if|unless|suppose|supposing|assuming|in\s+case|should\s+the|scenario|in\s+the\s+event)\b')
@@ -361,7 +368,7 @@ _NORMALLY = re.compile(r'\b(?:normal(?:ly)?|usual(?:ly)?|standard|typical(?:ly)?
 _UP = r'(?:r[oi]se[ns]?|rising|up|increas\w+|gain\w*|climb\w*|jump\w*|gr[oe]w\w*|surg\w+|higher|upward\w*|appreciat\w+)'
 _DOWN = r'(?:f[ae]ll\w*|down|decreas\w+|declin\w+|drop\w*|los[ts]\w*|slip\w*|slid\w*|lower|plung\w+|downward\w*|dip\w*|depreciat\w+)'
 _MOVE = rf'(?:(?P<up>\b{_UP}\b)|(?P<down>\b{_DOWN}\b)|(?P<any>\b(?:chang\w+|mov\w+)\b))'
-_MOVED = (re.compile(rf'{_MOVE}\s+(?:(?:in|of)\s+(?:the\s+)?(?:share\s+|stock\s+)?price\s+)?(?:(?:by|of|is|was|a|an|the|about|around|nearly|almost|approximately|roughly|only|just|over|more|than|slightly|sharply)\s+){{0,4}}#(?!\s*%)'), re.compile(rf'#\s+(?:\w+\s+)?{_MOVE}'))
+_MOVED = (re.compile(rf'{_MOVE}\s+(?:(?:in|of)\s+(?:the\s+)?(?:share\s+|stock\s+)?price\s+)?(?:(?:by|of|is|was|a|an|the|about|around|nearly|almost|approximately|roughly|only|just|over|more|than|slightly|sharply)\s+){{0,4}}#(?!\s*%)'), re.compile(rf'#\s+(?:(?!before|after|then|and|but|while)\w+\s+)?{_MOVE}'))
 _SAID = re.compile(r'\b(?:rose|risen|fell|fallen|gained|dropped|declined|climbed|jumped|increased|decreased|lost|grew|grown|surged|plunged|slipped|is|was|has|have|had|shows?|showed|fluctuated|ranged|moved|volatile)\b')
 _LEVELS = _patterns(('high', rf'\b(?:highest|high|highs|peak\w*|maximum)\s+(?:\w+\s+){{0,2}}?{_FILL}#'), ('high', r'#\s+(?:high|peak|maximum)\b'), ('low', rf'\b(?:lowest|low|lows|minimum|bottom)\s+(?:\w+\s+){{0,2}}?{_FILL}#'), ('low', r'#\s+(?:low|minimum)\b'),
     ('now', rf'\b(?:current|latest|last|today[\'’]?s?|newest|present|recent|closing)\s+(?:\w+\s+)?price\s+{_FILL}#'), ('now', rf'\b(?:now|currently)\s+{_FILL}#'), ('now', rf'\bprice\s+(?:is|of|at|stands\s+at|is\s+now|is\s+currently)\s+{_FILL}#'), ('now', rf'{_MOVE}\s+(?:~\s+)?(?:\(\s*~\s*\)\s+)?to\s+{_FILL}#'))
@@ -461,7 +468,10 @@ def _verdict(number, masked, claims, data):
     # "Increase stock to cover the 3-day gap" names a fact; "increase the buffer to 3 days" sets a target.
     target = bool(governs) and 'target' in governs and (governs[-1] == 'target' or bool(_SO_THAT.search(clause)) and not re.search(r'\b(?:the|this|that|its|our|their)\s+(?:\w+\s+)?#', clause) and governs[-1] != 'hold')
     hold = bool(governs) and governs[-1] == 'hold'
-    negative = bool(_NOT.search(_NOT_A_NOT.sub(' ', clause[:clause.index('#')])))
+    # "not enough for the 30-day disruption" says nothing against the 30 days; "will not last 24 days" does.
+    negative = bool(_NOT.search(_NOT_A_NOT.sub(' ', clause[:clause.index('#')]))) and (not number.measure or bool(re.search(r'\bnot\s+(?:a|an)\s+#', clause)))
+    if claim.means in ('stock', 'spare') and (number.more or _NEED.search(clause)):
+        hold = True                                            # "we need 20 more days of supplies" is not what there is
     condition = _IF.search(masked)
     if condition:
         inside = condition.start() < masked.index('#') and not re.search(r'[,;]|\bthen\b', masked[condition.end():masked.index('#')])
@@ -474,13 +484,13 @@ def _verdict(number, masked, claims, data):
         return ('', []) if value in gains and not (negative or target) else otherwise
     if claim.means == 'cheaper':
         truth = _candidates(_Claim('extra', None, False), data)
-        words = re.search(rf'\b{_COST}\b|cheaper', masked)
+        words = re.search(rf'\b{_COST}\b|cheaper|\bsav', masked)
         return (WRONG, [truth[0][1]]) if truth and words and truth[0][0] > 0 and claim.who in ('backup', None) and not (target or hold or negative or condition) else otherwise
     if claim.means == 'extra' and claim.who == 'current' and claim.sure and 'extra' in data.truth and not (target or negative or condition) and re.search(rf'costs?\s+{_FILL}#\s+(?:more|extra)', masked):
         return WRONG, [data.truth['extra']['backup'][1]]
     if claim.means == 'wait':
         waits, lead = data.truth.get('wait', {}), data.truth.get('lead', {}).get('current')
-        if claim.who == 'current' and lead and _NORMALLY.search(clause):
+        if claim.who in ('current', None) and lead and _NORMALLY.search(clause):
             return _compare(number, masked, [lead], data, target, hold, negative, condition, claim, otherwise)
         if claim.who == 'current' and lead and value == lead[0] and 'current' in waits and waits['current'][0] != value:
             return UNSURE, []                                  # its normal time, without saying that it is late now
@@ -499,13 +509,13 @@ def _verdict(number, masked, claims, data):
 def _compare(number, masked, truth, data, target, hold, negative, condition, claim, otherwise, others=()):
     bound, value = _BOUND.search(masked), number.value
     if any(value == true for true, _ in truth):
-        return otherwise if target or negative or bound and not re.search(r'at\s+least|at\s+most|up\s+to|\bthe\s+#', bound[0]) else ('', [])
+        return otherwise if target or negative or bound and not re.search(r'at\s+least|at\s+most|up\s+to|\bthe\s+#' + r'|over\s+#' * (claim.means == 'short'), bound[0]) else ('', [])
     if bound:                                                  # "more than 20 days" is true for 21, but 20 is not a figure of the user
         held = all(true > value if bound['more'] else true < value for true, _ in truth)
         if held:
             return otherwise
     if target or hold or negative or condition or _RANGE.search(masked):
-        return otherwise
+        return ('', []) if number.more and any(value == true for true, _ in _candidates(_Claim('short', None, False), data)) else otherwise
     if _ROUGH.search(masked) and any(abs(value - true) <= abs(true) * Decimal('.15') for true, _ in truth):
         return otherwise
     if any(value == true for other in others if other.means != claim.means for true, _ in _candidates(other, data)):
@@ -541,7 +551,7 @@ def _price(number, masked, data, numbers, before):
     else:
         match = next((found for words in _MOVED if (found := words.search(clause))), None)
         moved = match and next(name for name, said in match.groupdict().items() if said)
-    if number.kind == 'money' and value == data.prices[-1] and not planned and re.search(rf'{_MOVE}[^#]*\bto\s+{_FILL}#', masked):
+    if number.kind == 'money' and value == data.prices[-1] and not planned and (re.search(rf'{_MOVE}[^#]*\bto\s+{_FILL}#', masked) or re.search(rf'\b(?:clos\w+|end(?:s|ed)|stands?|stood)\s+{_FILL}#', masked)):
         return '', [], None
     if moved and number.kind != '' or moved and re.search(r'\bby\s+#', clause):
         ending = '_percent' if number.kind == 'percent' else ''
@@ -602,6 +612,9 @@ def _named(number, masked, data):
         words = re.escape(name).replace(r'\ ', r'\s+')
         if (number.kind and number.kind != kind) or not re.search(rf'\b{words}\b', clause):
             continue
+        pair = _FROM_TO.search(clause)
+        if pair and pair['a'] and number.value == values[0 if pair['a'] == '#' else -1] and len(values) > 1:
+            return '', []
         near = re.search(rf'\b{words}\b\s+(?:(?:rose|fell|dropped|increased|decreased|grew|has|have|had|risen|fallen|sharply)\s+){{0,2}}(?P<is>is|are|was|were|of|at|to|stands\s+at|=)?\s*{_FILL}#|#\s+(?:of\s+|in\s+)?{words}\b', clause)
         if not near:
             continue
@@ -644,6 +657,9 @@ def _judge(sentence, data):
         before = claim
         if claim and claim.means == 'dated':                   # the price on that day was compared, so the day was too
             results = [[item, '' if item.kind == 'date' else was, why] for item, was, why in results]
+    days = [item for item in results if item[0].kind == 'date']
+    if len(days) == 2 and data.dates[0] and all(_same_day(item[0].value, day) for item, day in zip(days, (data.dates[0], data.dates[-1]))):
+        days[0][1] = days[1][1] = ''                           # from the first row to the last
     dated = [item for item in results if item[0].kind == 'date']
     if len(dated) == 1 and len(numbers) == 2 and any(kind == '' and item.kind == 'money' for item, kind, _ in results):
         dated[0][1] = ''
@@ -656,6 +672,7 @@ def _judge(sentence, data):
 
 def _rate(number, masked, data):
     sales, otherwise = data.truth.get('sales', {}).get(''), ((UNSURE if data.has(number) else UNKNOWN), [])
+    masked = _NOT_A_NOT.sub(' ', masked)
     if not sales or re.search(r'\b(?:capacity|suppliers?|produc\w+|deliver\w*|order\w*|ship\w*)\b', _clause(masked)):
         return otherwise
     planned = _IF.search(masked) or _NOT.search(_clause(masked)) or _BOUND.search(masked) or _ROUGH.search(masked) or any(match.lastgroup == 'target' for match in _GOVERNS.finditer(_clause(masked).split('#')[0]))
