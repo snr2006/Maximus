@@ -5462,6 +5462,7 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
+- 2026-12-27 — "In simple words": a plain summary above every result and card. 1,315 tests.
 - 2026-12-26 — A suggested plan shows warnings beside numbers that are wrong, not from the data or not checked. 1,268 tests.
 - 2026-12-26 — Memory search finds a record whatever the hour it was stored; reads after a write are faster. 1,241 tests.
 - 2026-12-26 — What if and Suggest a plan from the search bar, chosen by the typed words and approved on the card. 1,233 tests.
