@@ -62,7 +62,7 @@ the model is never asked. `core/swarm_jobs.py` adds it each time something is sh
 | "Most personas (AI advisers) say ..." | one side has at least 60% of the usable answers, and more than half of all personas |
 | "The advisers are split" | the votes are closer than that, or the plain count and the weighted score name different winners |
 | "Only 40 of 256 ... gave a usable answer, so their votes say little" | fewer than half gave a usable answer |
-| "213 of 256 ... gave a usable answer: 128 say yes and 85 say no" | one side leads clearly, but has no more than half of all personas: only the counts, no winner |
+| "213 of 256 ... gave a usable answer on ... 128 say yes and 85 say no" | one side leads clearly, but has no more than half of all personas: only the counts, no winner |
 | "This goes against the facts: ... Trust the facts, not the votes." | the decision is, from start to end, one of the fixed sentences in `SAYS`, and the facts settle it. With a note, an unusual extra cost or a figure outside the facts it stays silent |
 | "Watch for: ..." | the limit is exact: stock less the normal delivery time gives the longest delay. Two changes at once, or prices, have no such limit, so there is no line |
 | "This run did not finish" or "You cancelled this run" | instead of everything else; no conclusion |

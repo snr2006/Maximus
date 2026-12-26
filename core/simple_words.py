@@ -465,12 +465,12 @@ def _tally(votes, statement):
 
 def _voted(doc, side_):
     votes, total, statement = doc['votes'], doc['personas'], doc['fields']['statement']
+    what = _decision(statement)
     if side_ in ('none', 'few'):
         return _few(votes, total)
     if side_ == 'part':
-        return f'{sum(votes.values())} of {total} {WHO} gave a usable answer: {_tally(votes, statement)}.'
+        return f'{sum(votes.values())} of {total} {WHO} gave a usable answer on {what}{_end(what)} {_tally(votes, statement)}.'
     if side_ == 'split':
-        what = _decision(statement)
         return f'The advisers are split on {what}{_end(what)} {_tally(votes, statement)}. The advisers are AI personas.'
     count = votes[{'yes': 'support', 'no': 'oppose', 'unsure': 'uncertain'}[side_]]
     who, share = (f'All {total} {WHO}', '') if count == total else (f'Most {WHO}', f' That is {count} of {total}.')
@@ -478,7 +478,6 @@ def _voted(doc, side_):
         return f'{who} are not sure.{share}'
     if action := _action(statement):
         return f'{who} say: {action[side_ == "no"]}{" now" if re.search(r"now$", _plain(statement)) else ""}.{share}'
-    what = _decision(statement)
     return f'{who} {AGREE[side_]} {what}{_end(what)}{share}'
 
 
@@ -492,8 +491,8 @@ def _what_if(doc):
     if few := next((half for half, said in halves if said in ('none', 'few')), None):
         return [*facts, _few(few['votes'], few['personas']), _two_limits(now, then)]
     if any(said == 'part' for _, said in halves):
-        tally = [_tally(half['votes'], half['fields']['statement']) for half in (now, then)]
-        return [*facts, f'Not all {now["personas"]} {WHO} gave a usable answer. For now, {tally[0]}. If {event}, {tally[1]}.', _two_limits(now, then)]
+        tally, what = [_tally(half['votes'], half['fields']['statement']) for half in (now, then)], _decision(doc['fields']['statement'])
+        return [*facts, f'Not all {now["personas"]} {WHO} gave a usable answer on {what}{_end(what)} For now, {tally[0]}. If {event}, {tally[1]}.', _two_limits(now, then)]
     wrong = [_wrong(half, said) for half, said in halves]
     both = wrong[0] if wrong[0] == wrong[1] else f'now, {wrong[0]}; if {event}, {wrong[1]}'
     against = f'Both answers go against the facts: {both}. {TRUST}' if all(wrong) else f'But for now, that goes against the facts: {wrong[0]}. {TRUST}' if wrong[0] else \

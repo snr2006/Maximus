@@ -357,10 +357,10 @@ class ReviewTests(unittest.TestCase):
 
     def test_most_means_more_than_half_of_all_of_them(self):
         """A clear lead among those who answered, but not half of all of them: only the counts are told."""
-        self.assertIn('130 of 256 personas (AI advisers) gave a usable answer: 78 say yes and 52 say no.', lines(vote(LATE + SWITCH, 78, 52, silent=126)))
-        self.assertIn('213 of 256 personas (AI advisers) gave a usable answer: 128 say yes and 85 say no.', lines(vote(LATE + SWITCH, 128, 85, silent=43)))
+        self.assertIn('130 of 256 personas (AI advisers) gave a usable answer on “Switch to the backup supplier now.” 78 say yes and 52 say no.', lines(vote(LATE + SWITCH, 78, 52, silent=126)))
+        self.assertIn('213 of 256 personas (AI advisers) gave a usable answer on “Switch to the backup supplier now.” 128 say yes and 85 say no.', lines(vote(LATE + SWITCH, 128, 85, silent=43)))
         self.assertIn('207 of 255 personas (AI advisers) gave a clear answer on the suggested plan below: 127 agree and 80 disagree.', lines(plan(PlanTests.ASKED, 127, 80, silent=48)))
-        self.assertIn('Not all 256 personas (AI advisers) gave a usable answer. For now, 40 say yes and 90 say no. If the delay happens, 65 say yes and 65 say no.', lines(both(WhatIfTests.ASKED, report(40, 90, silent=126), report(65, 65, silent=126))))
+        self.assertIn('Not all 256 personas (AI advisers) gave a usable answer on “Switch to the backup supplier now.” For now, 40 say yes and 90 say no. If the delay happens, 65 say yes and 65 say no.', lines(both(WhatIfTests.ASKED, report(40, 90, silent=126), report(65, 65, silent=126))))
         self.assertIn('Only 40 of 256 personas (AI advisers) gave a usable answer, so their votes say little.', lines(both(WhatIfTests.ASKED, report(10, 30, silent=216), report(20, 20, silent=216))))
         self.assertIn('Most personas', ' '.join(lines(vote(LATE + SWITCH, 150, 20, silent=86))))
 
