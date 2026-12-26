@@ -391,7 +391,7 @@ _STOP = re.compile(rf'[;,:]|\s[—–-]\s|\b(?:but|while|whereas|although|though
 _INSTEAD = re.compile(rf'(?:instead\s+of|versus|vs\.?|compared\s+(?:to|with)|rather\s+than|against|down\s+from|up\s+from)\s+(?:the\s+)?(?:(?:{_CURRENT}|{_BACKUP}|normal|usual|original|planned)\S*\s+)?{_FILL}#')
 
 _TARGET = (r'(?:increase|raise|boost|extend|expand|reduce|cut|lower|decrease|shorten|set|target|aim|limit|cap|add|order|allocate|reserve|ration|stretch|negotiate|speed|bring|move|adjust|grow|request|push|stockpile|plan|sell|buy|stop|exit|trim|hedge|use'
-           r'|review|wait|act|decide|procure|purchase|obtain|acquire|arrange|source|stock\s+up|replenish|import|deliver|make|place|agree|ask|restock|save|test|simulate|assess|evaluate|calculate|analy[sz]e)')
+           r'|share|send|give|release|transfer|donate|offer|lend|return|review|wait|act|decide|procure|purchase|obtain|acquire|arrange|source|stock\s+up|replenish|import|deliver|make|place|agree|ask|restock|save|test|simulate|assess|evaluate|calculate|analy[sz]e)')
 _HOLD = r'(?:maintain|keep|ensure|secure|hold|build|establish|provide|achieve|have|get|create|prepare|guarantee|find|seek|consider)'
 _ABOUT = r'(?:avoid\w*|prevent\w*|clos(?:e|ing)|bridg\w+|cover(?:ing)?|fill\w*|offset\w*|mitigat\w+|eliminat\w+|absorb\w*|handl\w+|address\w*|despite|given|due|as|before|accept\w*|account\w*|the|this|that|its|our|their|\w+[\'’]s)'
 _STARTS = r'(?:\A\W*(?:(?:\w+ly|then|also|please)\s+)*|\b(?:to|and|should|must|or|then)\s+(?:\w+ly\s+)?)'
@@ -561,7 +561,7 @@ def _verdict(number, masked, claims, data):
         return '', []                                          # "we need 3 more days of stock"
     if means.endswith('?') or target or negative or condition or wished or _RANGE.search(masked):
         return otherwise
-    if means in ('delay', 'disruption') and not re.search(r'\b(?:the|this|our)\s+(?:\w+\s+)?#', clause) and (bound or re.search(r'\b(?:would|could|can|may|might|any|even|is\s+a)\b', masked)):
+    if means in ('delay', 'disruption') and not re.search(r'\b(?:the|this|our)\s+(?:\w+\s+)?#', clause) and (bound or re.search(r'\b(?:would|could|can|may|might|any|even|is\s+a)\b', clause)):
         return otherwise                                       # "a delay of 6 days would ...": a case, not the delay there is
     if any(abs(value - true) <= abs(true) * Decimal('.15') for true, _ in truth) and _ROUGH.search(masked):
         return UNSURE, []
@@ -575,6 +575,8 @@ def _verdict(number, masked, claims, data):
     if means in ('stock', 'wait', 'disruption') and re.search(r'\bthe\s+(?:last|first|final|remaining)\s+#|\bbetween\s+#|#\s+between\b|#\s+(?:before|beyond|past|after|behind|ahead|above|below|more|longer|less|fewer|short|over|under|too|later|earlier)\b', masked):
         return UNSURE, []                                      # "lasts 8 days beyond ...": a difference that no pattern knew
     if means == 'stock' and re.search(rf'#\s+(?:worth\s+)?of\s+{_STOCK}\s+(?:left|remain\w*|available|still)', masked) and value in [true for true, _ in _left('spare', data).values()]:
+        return UNSURE, []
+    if means == 'stock' and re.search(r'\breserves?\b', clause) and value in [true for true, _ in _left('spare', data).values()]:
         return UNSURE, []
     if means == 'wait' and not claim.sure and any(value == item[0] for item in data.truth.get('wait', {}).values()):
         return UNSURE, []                                      # it fits the other supplier, and the sentence names both
@@ -610,13 +612,20 @@ _MOVES = re.compile(_MOVE)
 _BY = re.compile(rf'{_MOVE}\s+(?:(?:in|of)\s+(?:the\s+)?(?:share\s+|stock\s+)?(?:price|volume)s?\s+)?(?:(?:by|of|is|was|a|an|the|about|around|nearly|almost|approximately|roughly|only|just|over|under|more|less|(?<=more\s)than|(?<=less\s)than|at|least|slightly|sharply)\s+){{0,4}}#')
 _THEN_MOVE = re.compile(rf'#\s+(?:(?!before|after|then|and|but|while|below|above|to|on|in|is|are|was|were|has|had|have|remains?|stays?|shows?|suggests?|means?|with|of)\w+\s+)?{_MOVE}')
 _SAID = re.compile(r'\b(?:rose|risen|fell|fallen|gained|dropped|declined|climbed|jumped|increased|decreased|lost|grew|grown|surged|plunged|slipped|recovered|is|was|has|have|had|shows?|showed|fluctuated|ranged|moved|volatile|reached|closed)\b')
+_IN_ALL = r'(?:(?:in|over|during|for|of)\s+(?:the|this)\s+(?:\w+\s+)?(?:period|days|rows|data)\s+)?'
 _LEVELS = [(means, re.compile(words)) for means, words in (
-    ('high', rf'\b(?:highest|high|highs|peak\w*|maximum)\s+(?:(?!to\b|before\b|and\b|then\b)\w+\s+){{0,2}}?{_LINK}#'), ('high', r'#\s+(?:high|peak|maximum)\b'), ('low', rf'\b(?:lowest|low|lows|minimum|bottom)\s+(?:(?!to\b|before\b|and\b|then\b)\w+\s+){{0,2}}?{_LINK}#'), ('low', r'#\s+(?:low|minimum)\b'),
-    ('now', rf'\b(?:current|latest|last|today[\'’]?s?|newest|present|recent|closing)\s+(?:\w+\s+)?(?:price|volume)\s+{_LINK}#'), ('now', rf'\b(?:now|currently)\s+{_LINK}#'), ('now', rf'\b(?:price|volume)\s+(?:is|stands|sits)\s+(?:now\s+|currently\s+)?(?:at\s+)?#'),
+    ('high', rf'\b(?:highest|high|highs|peak\w*|maximum)\s+(?:(?!to\b|before\b|and\b|then\b)\w+\s+){{0,2}}?{_IN_ALL}{_LINK}#'), ('high', r'#\s+(?:high|peak|maximum)\b'), ('low', rf'\b(?:lowest|low|lows|minimum|bottom)\s+(?:(?!to\b|before\b|and\b|then\b)\w+\s+){{0,2}}?{_IN_ALL}{_LINK}#'), ('low', r'#\s+(?:low|minimum)\b'),
+    ('previous?', rf'\bprevious\s+(?:price|volume)\s+{_LINK}#'), ('now', rf'\b(?:current|latest|last|today[\'’]?s?|newest|present|recent|closing)\s+(?:\w+\s+)?(?:price|volume)\s+{_LINK}#'), ('now', rf'\b(?:now|currently)\s+{_LINK}#'), ('now', rf'\b(?:price|volume)\s+(?:is|stands|sits)\s+(?:now\s+|currently\s+)?(?:at\s+)?#'),
     ('now?', rf'\b(?:clos\w+|end(?:s|ed)|stands?|stood|trad\w+|price|volume)\s+{_LINK}#'), ('first?', rf'\b(?:start\w*|open\w*|first|initial\w*)\s+(?:\w+\s+)?{_LINK}#'))]
 _ADVICE = re.compile(r'\b(?:stop\W?loss\w*|stop\s+order|target\w*|threshold|trigger\w*|alert\w*|limit\s+order|take\W?profit|entry|exit|could|may|might|would|should|must|can|will|next|further)\b')
 _ELSE = re.compile(r'\b(?:interest|inflation|markets?|exposure|revenues?|costs?|liquidity|rates?|portfolio|position)\b')
 _OFF = re.compile(r'#\s+(?:below|above|under|over|off|away|from|short\s+of|less|more)\b')
+_WHOLE = re.compile(r'\bfirst\b[^#~]*\b(?:last|latest|newest|final)\b|\bsince\s+the\s+(?:first|start)|\b(?:over|during|across|in)\s+(?:the\s+)?(?:(?:whole|entire|full)\s+)?period\b')
+_LAST = re.compile(r'\b(?:last|latest|final)\s+(?:day|row|date|step|session)\b')
+
+
+def _span(masked):
+    return 'whole' if _WHOLE.search(masked) else 'last' if _LAST.search(masked) else ''
 
 
 def _sign(number):
@@ -642,10 +651,10 @@ def _series(number, masked, numbers, before, series, data):
                 return ('', [], None) if {a, b} == {min(rows), max(rows)} and not planned else otherwise
             word = [match.lastgroup for match in _MOVES.finditer(masked[:pair.start()])]
             way = {'up': 1, 'down': -1}.get(word[-1] if word else None, 0)
-            steps = [later - early for at, early in enumerate(rows) for later in rows[at + 1:] if (early, later) == (a, b)]
+            steps = [rows[y] - rows[x] for x in range(len(rows)) for y in range(x + 1, len(rows)) if (rows[x], rows[y]) == (a, b) and (not (span := _span(masked)) or (x, y) == (0 if span == 'whole' else len(rows) - 2, len(rows) - 1))]
             if steps and not planned:
                 return ('', [], None) if not way or way in map(_sign, steps) else (WRONG, went, None)
-            if not planned and way and a in rows and b in rows and way == _sign(b - a) and went:
+            if not planned and way and not _span(masked) and a in rows and b in rows and way == _sign(b - a) and went:
                 return WRONG, went, None                       # both are prices of the user, but it went the other way
             return otherwise
     if number.kind == 'percent' or _BY.search(clause) or re.search(r'~\s*\(\s*#', masked) or not _OFF.search(clause) and (_THEN_MOVE.search(clause) and number.kind != 'percent'):
@@ -663,10 +672,10 @@ def _series(number, masked, numbers, before, series, data):
         later = _MOVES.search(masked[here:])
         return (WRONG, went, None) if value not in rows and _SAID.search(masked) and not later and went and not _ROUGH.search(clause) else otherwise
     level = None if _OFF.search(clause) or re.search(r'\b(?:spread|difference|between|range)\b', clause) else next((means for means, found in _LEVELS if found.search(clause)), None)
-    if planned or not level:
+    if planned or not level or level == 'first?' and re.search(r'\b(?:high|low)\w*\b', clause):
         return otherwise
     true, text = {'high': (max(rows), f'Highest {name.lower()}: {phrase(show(max(rows)), unit)}.'), 'low': (min(rows), f'Lowest {name.lower()}: {phrase(show(min(rows)), unit)}.'),
-                  'first?': (rows[0], '')}.get(level, (rows[-1], f'Newest {name.lower()}: {phrase(show(rows[-1]), unit)}.'))
+                  'first?': (rows[0], ''), 'previous?': (rows[max(len(rows) - 2, 0)], '')}.get(level, (rows[-1], f'Newest {name.lower()}: {phrase(show(rows[-1]), unit)}.'))
     if value == true:
         return '', [], None
     return (WRONG, [text], None) if not level.endswith('?') and not _BOUND.search(masked) and not _ROUGH.search(masked) and not (level == 'now' and re.search(r'\bwas\b', clause) and known) else otherwise
@@ -691,6 +700,8 @@ def _moved(number, masked, clause, before, rows, facts, planned, otherwise):
         return true is not None and (not sign or _sign(true) in (sign, 0)) and _equal(abs(value), abs(true), number.places, 'percent' if percent else '')
     whole, last = change(rows[0], rows[-1]), change(rows[-2], rows[-1])
     recent, overall = re.search(r'\b(?:last|latest|recent\w*|yesterday|previous)\b', clause), re.search(r'\b(?:period|overall|total|since|first|entire|whole)\b', clause)
+    if _WHOLE.search(masked):
+        recent, overall = None, True
     bound = _BOUND.search(clause)
     if fits(whole) and not (recent and not overall and len(rows) > 2 and not fits(last)) or fits(last) and not (overall and not recent):
         return ('', [], _Claim('moved', way, True)) if not bound else otherwise
@@ -748,7 +759,7 @@ def _judge(sentence, data):
     numbers, notes, results, before = _numbers(sentence, data.nouns), [], [], None
     for at, number in enumerate(numbers):
         known, claim = (UNSURE if data.has(number) else UNKNOWN), None
-        if number.kind == 'other' and re.fullmatch(r'[\d.,]+', sentence[number.start:number.end]) and data.has(number._replace(kind='')):
+        if data.pack == 'finance' and number.kind == 'other' and re.fullmatch(r'[\d.,]+', sentence[number.start:number.end]) and data.has(number._replace(kind='')):
             number = numbers[at] = number._replace(kind='')
         if number.kind == 'date' or number.value is None:
             results.append([number, known if number.kind == 'date' else UNSURE, []])
@@ -784,6 +795,8 @@ def _dated(number, masked, numbers, before, data, known):
     clause = _clause(masked)
     if number.kind == 'day' and number.value in data.spans and re.search(r'\b(?:over|during|in|across|within|for)\s+(?:the\s+)?(?:(?:past|last|latest|first|these)\s+)?#', masked) and _SAID.search(masked) and not _IF.search(masked) and not _ADVICE.search(clause):
         return '', [], None                                    # "over the last four days": the rows
+    if number.kind == 'day' and number.value == 1 and re.search(r'\b(?:in|within)\s+(?:just\s+|only\s+)?#', masked):
+        return UNSURE, [], None                                # "in one day"
     series = _about(number, masked, data)
     if series is None:
         return known, [], None

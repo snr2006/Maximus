@@ -288,7 +288,7 @@ class SentenceTests(unittest.TestCase):
         self.table(RISING, 'finance', UP)
 
     def test_the_reviewers_sentences(self):
-        """Over 1,500 sentences by two reviewers. "Not checked" is allowed for both kinds; these are the two faults that are not."""
+        """Nearly 2,000 sentences by three reviewers. "Not checked" is allowed for both kinds; these are the two faults that are not."""
         figures, lines, name = {}, [], ''
         for line in (Path(__file__).parent / 'fixtures' / 'plan_sentences.txt').read_text().splitlines():
             if line.startswith('FIGURES '):
@@ -302,15 +302,15 @@ class SentenceTests(unittest.TestCase):
         found = {}
         for name, label, sentence in lines:
             kind = worst(docs[name], sentence)
-            found.setdefault((name.startswith('two-'), label), []).append(kind)
+            found.setdefault((name.partition('-')[0] if '-' in name else 'one', label), []).append(kind)
             with self.subTest(figures=name, sentence=sentence):
                 if label == 'G':
                     self.assertNotEqual(kind, 'wrong', 'a right sentence')
                 else:
                     self.assertNotEqual(kind, '', 'a wrong or unknown number without a note')
-        self.assertGreater(len(lines), 1500)
-        for second, wrong, silent in ((False, .75, .6), (True, .7, .45)):      # what each set gave, a little lower
-            bad, good = found[second, 'B'], found[second, 'G']
+        self.assertGreater(len(lines), 1900)
+        for reviewer, wrong, silent in (('one', .75, .6), ('two', .7, .45), ('three', .6, .5)):      # what each set gave, a little lower
+            bad, good = found[reviewer, 'B'], found[reviewer, 'G']
             self.assertGreater(bad.count('wrong') / len(bad), wrong, 'most wrong ones are called wrong')
             self.assertGreater(good.count('') / len(good), silent, 'many right ones have no note')
             self.assertLess(good.count('unknown') / len(good), .1, 'few right ones are "not from your data": sums the page does not show')
