@@ -10,7 +10,7 @@ import json
 import sqlite3
 import uuid
 
-from core import ballots
+from core import ballots, plan_check
 from core.calculator import headline, why_none
 from core.ingestion import PROJECT_ROOT, canonical, project_path
 from core.live_replay import digest
@@ -66,7 +66,10 @@ def shown(doc):
         return doc
     facts = [dict(fact, **dict(zip(('value', 'label'), headline(fact)))) for fact in doc['facts']]
     why = '' if facts else why_none(doc['pack']['id'], doc.get('skipped'), doc['fields'].get('removed'))
-    return dict(doc, facts=facts, no_facts=why)
+    seen = dict(doc, facts=facts, no_facts=why)
+    if doc.get('mode') == 'plan' and doc.get('plan'):        # worked out again each time, so an older saved plan is checked too
+        seen['check'] = plan_check.check(doc)
+    return seen
 
 
 def quoted(text):
