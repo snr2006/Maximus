@@ -273,6 +273,7 @@
     return [node('span', 'was ', 'sr-only'), node('del', was.old), node('span', ', now', 'sr-only'), ' ', now];
   }
   function showReview(body) {
+    summed.replaceChildren(...inSimpleWords(body.simple, 'pack-simple-card'));       // also after "Go back" from a question
     if (!listed) { listed = true; if (question.value === readText) write(''); showMode(); }        // from here the search bar takes corrections
     const left = new Map([...marks].filter(([key]) => mode() === 'what_if' || !key.startsWith('then:'))), facts = node('ul', null, 'pack-list');
     const crossed = key => { const was = left.get(key); left.delete(key); return was; };
@@ -408,7 +409,7 @@
       if (wrong.has(input.dataset.field)) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
     });
   }
-  function showProblem(message) { say(message, 'error'); $('pack-check')?.replaceChildren(node('h4', 'Needs fixing'), list([message])); ready(); }
+  function showProblem(message) { say(message, 'error'); summed.replaceChildren(); $('pack-check')?.replaceChildren(node('h4', 'Needs fixing'), list([message])); ready(); }
   const reasoned = fact => `${fact.formula}${fact.assumption ? ` · assumes ${fact.assumption}` : ''}`;
   function factList(body) {
     // Code did this arithmetic. Each result can be removed; editing an input recalculates it.
@@ -427,7 +428,6 @@
   function showPreview(body, quiet) {
     if (stateLine.dataset.kind === 'error' && !details.hidden) say('');
     preview = body.missing.length ? null : body;
-    summed.replaceChildren(...inSimpleWords(body.simple, 'pack-simple-card'));
     if (preview) showReview(body); else ask(body.asking, quiet);
     const box = details.querySelector('#pack-check'); box.replaceChildren(); mark(body.missing);
     if (body.facts.length || body.removed.length || body.skipped.length) box.append(factList(body));

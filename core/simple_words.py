@@ -13,6 +13,7 @@ from core import plain_words, what_if
 from core.calculator import NAMES, show
 from core.pack_runs import quoted
 from core.plain_words import label, phrase
+from core.seed_input import NUMBER_WORDS, ONLY_FIGURES
 
 LOG = logging.getLogger(__name__)
 TITLE = 'In simple words'
@@ -21,7 +22,9 @@ TRUST = 'Trust the facts, not the votes.'
 WHO = 'personas (AI advisers)'
 NO_ANSWER = 'So there is no answer here. You can run it again.'
 MAX_LINES = 4
+USUAL_COST = 35                       # percent; the labelled scenarios go no further
 CLEAR = Decimal('0.6')                # fewer than 60% of the usable answers on one side is called split
+SYMBOL = r'[$€£¥₹]'
 LONG = 90                             # a longer decision is not repeated
 
 
@@ -69,7 +72,7 @@ def _result(doc):
         return _what_if(doc)
     if status != 'complete':
         total = doc['reviewers'] if mode == 'plan' else doc['personas']
-        return [f'This run did not finish: {doc["unavailable"]} of {total} {WHO} could not be reached.', NO_ANSWER]
+        return [f'This run did not finish: {doc["unavailable"]} of {total} {WHO} did not answer.', NO_ANSWER]
     if mode == 'plan':
         return [*_facts(doc), _reviews(doc), _warned(doc) or _limit(doc)]
     votes = doc['votes']
@@ -131,7 +134,7 @@ def _moved(change):
     """ "went down from 100 to 97 USD", and how much that is."""
     first, last, percent, unit = change
     share = '' if percent is None else ' (less than 0.1%)' if not percent else f' ({_number(abs(percent))}%)'
-    return f'went {"up" if last > first else "down"} from {_number(first)} to {_money(last, unit)}', share
+    return f'went {"up" if last > first else "down"} from {_money(first, unit) if re.fullmatch(SYMBOL, unit) else _number(first)} to {_money(last, unit)}', share
 
 
 def _price(half):
@@ -159,9 +162,8 @@ def _facts(half):
         yield _supplies(half)
     if _change(half, 'change'):
         yield _over_time(half)
-        if last := _change(half, 'last_change'):
-            words, share = _moved(last)
-            yield f'In the latest change it stayed at {_money(last[1], last[3])}.' if last[0] == last[1] else f'The latest change was {words.removeprefix("went ").replace(" from", ", from")}{share}.'
+        if _change(half, 'last_change'):
+            yield _latest(half)
 
 
 def _supplies(half):
@@ -171,10 +173,16 @@ def _supplies(half):
         + (f"You'll run out {_days(-left)} before it ends." if left < 0 else f"You'll have {_days(left)} of supplies left when it ends."))
 
 
+def _latest(half):
+    first, last, _, unit = found = _change(half, 'last_change')
+    words, share = _moved(found)
+    return f'In the latest change it stayed at {_money(last, unit)}.' if first == last else f'The latest change was {words.removeprefix("went ").replace(" from", ", from")}{share}.'
+
+
 def _over_time(half):
     change = _change(half, 'change')
     words, share = _moved(change)
-    return f'The {_price(half)} is the same on your first and last date, {_money(change[1], change[3])}.' if change[0] == change[1] else f'From your first date to your last, the {_price(half)} {words}{share}.'
+    return f'The {_price(half)} is the same at the start and at the end of your data, {_money(change[1], change[3])}.' if change[0] == change[1] else f'Over the dates in your data, the {_price(half)} {words}{share}.'
 
 
 def _changes(doc):
@@ -188,10 +196,10 @@ def _changes(doc):
 
     def said(item):
         name = item['label'][:1].lower() + item['label'][1:]
-        plural = name in ('sales', 'supplies')
-        return f'{"" if name == "sales" else "the "}{name} {"are" if plural else "is"} {item["then"]}'
+        value = re.sub(rf'\A({SYMBOL}?)(\d+(?:\.\d+)?)(?![\d.,])', lambda match: match[1] + _number(match[2]), item['then'])
+        return f'{"" if name == "sales" else "the "}{name} {"are" if re.search("(?<!s)s$", name) else "is"} {value}'
     return {'late': late and then >= 0, 'now': now, 'then': then, 'said': ' and '.join(said(item) for item in told),
-            'event': ('the delay happens', 'If the delay happens') if late and then > max(now, 0) else ('that happens', 'With the change')}
+            'event': ('the delay happens', 'if the delay happens') if late and then > max(now, 0) else ('that happens', f'if {said(told[0])}' if len(told) == 1 else 'with the changes')}
 
 
 def _two_facts(now, then, change):
@@ -223,18 +231,25 @@ def _two_facts(now, then, change):
             return _over_time(half)
         first, last, _, unit = found = _change(half, 'change')
         words, share = _moved(found)
-        return f'{prompt}, it is the same on your first and last date, {_money(last, unit)}.' if first == last else f'{prompt}, it {words}{share}.'
-    ways = [(key, write) for key, write in (('current', stock), ('backup', backup), ('cover', supplies), ('change', price)) if _fact(now, key) and _fact(then, key)]
+        return f'{prompt}, it is the same at the start and at the end of your data, {_money(last, unit)}.' if first == last else f'{prompt}, it {words}{share}.'
+
+    def latest(half, prompt):
+        said = _latest(half)
+        return said if prompt == start else f'{prompt}, {said[:1].lower()}{said[1:]}'
+
+    def wait(half, prompt):
+        return f'{prompt}, the delivery {"from your current supplier " if "supplier" not in prompt else ""}takes {_days(_fact(half, "wait")["formula"].rsplit("= ", 1)[1])}.'
+    ways = [(key, write) for key, write in (('current', stock), ('backup', backup), ('cover', supplies), ('change', price), ('last_change', latest), ('wait', wait)) if _fact(now, key) or _fact(then, key)]
     if not ways:
         return []
 
     def told(half, key):
-        return [fact['text'] for fact in half['facts'] if fact['id'] in (key, key + '_units')]
+        return [(fact['text'], fact['formula']) for fact in half['facts'] if fact['id'] in (key, key + '_units')]
     key, write = next((way for way in ways if told(now, way[0]) != told(then, way[0])), ways[0])
     if told(now, key) != told(then, key):
-        return [write(now, start), write(then, after)]
+        return [write(half, prompt) for half, prompt in ((now, start), (then, after)) if _fact(half, key)]          # a half without this fact has no line
     same = [fact['text'] for fact in now['facts']] == [fact['text'] for fact in then['facts']]
-    return [write(now, start), f'{after}, {"these facts stay" if same else "the main facts stay"} the same.']
+    return [write(now, start)] + [f'{after}, these facts stay the same.'] * same
 
 
 # ---- the limit, only where the figures give an exact one
@@ -245,15 +260,16 @@ def _figure(half, role):
     return found[0] if len(found) == 1 else None
 
 
-def _limit(half):
-    """The point where the main fact turns over, with every other figure as it is."""
+def _limit(half, today=None):
+    """The point where the main fact turns over, with every other figure as it is. ``today`` is the half that holds today's delay."""
     if (supplies := _cover(half, 'cover')) and supplies[2] > 0:
         return f'Watch for: a disruption of more than {_days(supplies[0])}. Then you run out.'
     stock, backup = _cover(half, 'current'), _cover(half, 'backup')
     if stock and stock[2] > 0:
         delay = _figure(half, 'delay')
         most = delay + stock[2] if delay is not None else -1
-        now = f' in total ({_days(delay)} now)' if delay is not None and delay > 0 else ''
+        late = _figure(today or half, 'delay')
+        now = f' in total ({_days(late)} now)' if late is not None and late > 0 else ''
         return f'Watch for: a delay of more than {_days(most)}{now}. Then you run out.' if most > 0 else 'Watch for: any delay. Then you run out.' if most == 0 else ''
     return f'Watch for: a backup delivery that takes more than {_days(backup[0])}. Then you run out with that supplier too.' if stock and stock[2] < 0 and backup and backup[2] > 0 else ''
 
@@ -273,7 +289,7 @@ def _two_limits(now, then):
             return f'Watch for: a normal delivery time of more than {_days(most)}. Then you run out.' if most > 0 else ''
         _, need, _ = _cover(now, 'current' if role == 'stock' else 'cover')
         return f'Watch for: less than {_days(need)} of {"stock. Then you run out before the delivery arrives" if role == "stock" else "supplies. Then you run out before the disruption ends"}.' if need > 0 else ''
-    return _limit(lasts or now) or _limit(then)
+    return _limit(lasts or now, now) or _limit(then, now)
 
 
 # ---- what the facts say about the decision
@@ -324,10 +340,23 @@ def _so(half, key):
             return None
         return False if ours[2] > 0 else _above(backup[2] - ours[2]) if backup else None
     if key in ('rise', 'last'):
-        found = key == 'last' and _change(half, 'last_change') or _change(half, 'change')          # with two rows there is only one change
+        only = key == 'last' and len(half['data']['rows']) == 2 and 'last_change' not in (half['fields'].get('removed') or ())          # with two rows the one change is the latest
+        found = _change(half, 'last_change' if key == 'last' and not only else 'change')
         return _above(found[1] - found[0]) if found else None
     change, edge = _change(half, 'change'), _fact(half, key)
     return change[1] == Decimal(re.search(r': (-?[\d.]+) ', edge['text'])[1]) if change and edge else None
+
+
+def _only_time_counts(half):
+    """No figure is in use that the calculated facts leave out, except an extra cost like those in the labelled scenarios."""
+    for metric, value in zip(half['data']['metrics'], half['data']['rows'][-1]['values']):
+        name = metric['name'].casefold()
+        if name == 'backup_extra_cost':
+            if metric['unit'].casefold() not in ('percent', '%') or not 0 <= Decimal(value) <= USUAL_COST:
+                return False
+        elif not any(name in names for names in NAMES.values()):
+            return False
+    return True
 
 
 def _settled(half):
@@ -335,8 +364,8 @@ def _settled(half):
     said = _plain(half['fields']['statement'])
     for key, yes, words in SAYS.get(half['pack']['id'], ()):
         if re.fullmatch(words, said):
-            if key in ('switch', 'more') and half['fields'].get('brief'):
-                return None                                    # a note can change what is sensible
+            if key in ('switch', 'more') and (half['fields'].get('brief') or not _only_time_counts(half)):
+                return None                                    # a note, the price or another figure can change what is sensible
             so = _so(half, key)
             return None if so is None else (key, 'support' if so == yes else 'oppose')
     return None
@@ -355,7 +384,8 @@ def _wrong(half, said):
     key = settled[0]
     if key == 'switch':
         ours, backup = _cover(half, 'current'), _cover(half, 'backup')
-        return 'you have enough stock without switching' if ours[2] > 0 else 'you run out with your current supplier, but not with the backup supplier' if backup[2] >= 0 \
+        return 'you have enough stock without switching' if ours[2] > 0 else 'you run out with your current supplier, but not with the backup supplier' if backup[2] > 0 \
+            else 'with the backup supplier you run out only on the day it arrives' if not backup[2] \
             else f'with the backup supplier you run out for {"a shorter time" if backup[2] > ours[2] else "even longer"}'
     so = _so(half, key)
     if key == 'rise':
@@ -377,6 +407,7 @@ ACTIONS = tuple((re.compile(words), *said) for words, *said in (
     (r'order from both suppliers(?: now)?', 'order from both suppliers', "don't order from both suppliers", 'order from both', "don't order from both"),
     (r'buy(?: now)?', 'buy', "don't buy", 'buy', "don't buy"), (r'sell(?: now)?', 'sell', "don't sell", 'sell', "don't sell"),
     (r'wait and do nothing(?: for now)?', 'wait', "don't wait", 'wait', "don't wait"),
+    (r'(?:the|our) supplies will last until the disruption ends', 'your supplies will last until the disruption ends', 'your supplies will not last until the disruption ends', 'they will', "they won't"),
     (r'ask for more supplies(?: now)?', 'ask for more supplies', "don't ask for more supplies", 'ask for more', "don't ask for more")))
 
 
@@ -386,9 +417,9 @@ def _side_of(votes, total, result=None):
     usable = sum(counts.values())
     if not usable:
         return 'none'
-    if 2 * usable < total:
-        return 'few'
     top = max(counts, key=counts.get)
+    if 2 * usable < total or usable < total and Decimal(counts[top]) >= CLEAR * usable and 2 * counts[top] <= total:
+        return 'few'                                           # "most" is more than half of all of them
     if Decimal(counts[top]) < CLEAR * usable or result is not None and result != {'yes': 'support', 'no': 'oppose', 'unsure': 'uncertain'}[top]:
         return 'split'
     return top
@@ -401,6 +432,11 @@ def _few(votes, total, what='gave a usable answer, so their votes'):
 
 def _decision(statement):
     return quoted(statement) if len(statement) <= LONG else 'your decision'
+
+
+def _end(what):
+    """A full stop, unless the quoted words bring their own."""
+    return '' if re.search(r'[.!?]”\Z', what) else '.'
 
 
 def _action(statement):
@@ -419,7 +455,7 @@ def _voted(doc, side_):
         return _few(votes, total)
     if side_ == 'split':
         what, words = _decision(statement), ('say yes', 'say no') if _action(statement) else ('agree', 'disagree')
-        return f'The advisers are split on {what}{" " if what[-1] == "”" else ". "}{_counted(((votes["support"], words[0], True), (votes["oppose"], words[1], True), (votes["uncertain"], "are not sure", False)))}. They are AI personas.'
+        return f'The advisers are split on {what}{_end(what)} {_counted(((votes["support"], words[0], True), (votes["oppose"], words[1], True), (votes["uncertain"], "are not sure", False)))}. The advisers are AI personas.'
     count = votes[{'yes': 'support', 'no': 'oppose', 'unsure': 'uncertain'}[side_]]
     who, share = (f'All {total} {WHO}', '') if count == total else (f'Most {WHO}', f' That is {count} of {total}.')
     if side_ == 'unsure':
@@ -427,7 +463,7 @@ def _voted(doc, side_):
     if action := _action(statement):
         return f'{who} say: {action[side_ == "no"]}{" now" if re.search(r"now$", _plain(statement)) else ""}.{share}'
     what = _decision(statement)
-    return f'{who} {AGREE[side_]} {what}{"" if what[-1] == "”" else "."}{share}'
+    return f'{who} {AGREE[side_]} {what}{_end(what)}{share}'
 
 
 def _what_if(doc):
@@ -439,8 +475,8 @@ def _what_if(doc):
     if few := next((half for half, said in halves if said in ('none', 'few')), None):
         return [*facts, _few(few['votes'], few['personas']), _two_limits(now, then)]
     wrong = [_wrong(half, said) for half, said in halves]
-    against = f'Both answers go against the facts above. {TRUST}' if all(wrong) else f'Their answer for now goes against the facts: {wrong[0]}. {TRUST}' if wrong[0] else \
-        f'{change["event"][1]}, their answer goes against the facts: {wrong[1]}. {TRUST}' if wrong[1] else ''
+    against = f'Both answers go against the facts: now, {wrong[0]}; {change["event"][1]}, {wrong[1]}. {TRUST}' if all(wrong) else f'But for now, that goes against the facts: {wrong[0]}. {TRUST}' if wrong[0] else \
+        f'But {change["event"][1]}, that goes against the facts: {wrong[1]}. {TRUST}' if wrong[1] else ''
     return [*facts, _both_voted(doc['fields']['statement'], *(said for _, said in halves), change['event'][0]), against or _two_limits(now, then)]
 
 
@@ -451,9 +487,11 @@ def _both_voted(statement, now, then, event):
         return 'are not sure' if answer == 'unsure' else f'say: {action[answer == "no"]}' if action else f'{AGREE[answer]} {what}'
     clear = [answer in ('yes', 'no') for answer in (now, then)]
     if now == then:
-        return 'The advisers are split both times. They are AI personas.' if now == 'split' else f'Most {WHO} are not sure, both times.' if now == 'unsure' \
-            else f'Most {WHO} say the same both times: {action[now == "no"]}.' if action else f'Most {WHO} {AGREE[now].split()[0]} both times with {what}' + ('' if what[-1] == '”' else '.')
+        return 'The advisers are split both times. The advisers are AI personas.' if now == 'split' else f'Most {WHO} are not sure, both times.' if now == 'unsure' \
+            else f'Most {WHO} say the same both times: {action[now == "no"]}.' if action else f'Most {WHO} {AGREE[now].split()[0]} both times with {what}{_end(what)}'
     if all(clear):
+        if action and action[2] == 'they will':                 # what will happen, not what to do
+            return f'Most {WHO} say: {action[now == "no"]}, but {action[2 + (then == "no")]} if {event}.'
         return f'Most {WHO} say: {action[now == "no"]} now, but {"do " if then == "yes" and not action[2].startswith("don") else ""}{action[2 + (then == "no")]} if {event}.' if action \
             else f'Most {WHO} {AGREE[now]} {what} now, but {AGREE[then].split()[0]} if {event}.'
     first = 'The advisers are split for now.' if now == 'split' else f'For now, most {WHO} {says(now)}.'
@@ -469,7 +507,7 @@ def _reviews(doc):
     if said in ('none', 'few') or not doc['enough']:
         return _few(votes, total, 'gave a clear answer, so their reviews')
     if said == 'split':
-        return f'The advisers are split on the suggested plan below: {_counted(((votes["support"], "agree", True), (votes["oppose"], "disagree", True), (votes["uncertain"], "are not sure", False)))}. They are AI personas.'
+        return f'The advisers are split on the suggested plan below: {_counted(((votes["support"], "agree", True), (votes["oppose"], "disagree", True), (votes["uncertain"], "are not sure", False)))}. The advisers are AI personas.'
     count = votes[{'yes': 'support', 'no': 'oppose', 'unsure': 'uncertain'}[said]]
     words = {'yes': 'agree with the suggested plan below', 'no': 'disagree with the suggested plan below', 'unsure': 'are not sure about the suggested plan below'}[said]
     return f'All {total} {WHO} {words}.' if count == total else f'Most {WHO} {words}. That is {count} of {total}.'
@@ -485,9 +523,6 @@ def _warned(doc):
 
 # ---- what was not used
 
-_A_NUMBER = re.compile(r'\d|\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\w+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|million|dozen|half|double)\b', re.I)
-
-
 def _not_used(body):
     """{'note', 'items'}: the note only when each number that was typed was used, and every other item by name."""
     items = [item['item'] for item in body['left_out']]
@@ -497,8 +532,9 @@ def _not_used(body):
 
     def no_number(item):
         passage = re.fullmatch(r'Passage \d+: "(.*)"', item, re.S)
-        return item.startswith(('Suggested metric ', 'Calculated fact: ')) or plan and item.startswith('The decision “') or passage and len(passage[1]) < 120 and not _A_NUMBER.search(passage[1])
-    if not all(no_number(item) for item in others):
+        return item.startswith(('Suggested metric ', 'Calculated fact: ')) or plan and item.startswith('The decision “') or passage and len(passage[1]) < 120 and not NUMBER_WORDS.search(passage[1]) and not re.search(r'\d', passage[1])
+    known = next(item['reason'] for item in body['left_out'] if item['item'] == plain_words.SENTENCES) == ONLY_FIGURES         # its words were searched for numbers
+    if not known or not all(no_number(item) for item in others):
         return {'note': '', 'items': [plain_words.unused(item) for item in items]}
     used = ['numbers'] + ['decision'] * (not plan) + ['question'] * bool(plan or body['fields']['question'])
     return {'note': f'Your {", ".join(used[:-1])} and {used[-1]} were used. The rest of your text was not.', 'items': others}

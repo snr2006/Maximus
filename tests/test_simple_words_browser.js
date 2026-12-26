@@ -56,6 +56,14 @@ const WATCH = 'Watch for: a backup delivery that takes more than 21 days. Then y
     await typed(DATA + SWITCH);
     assert.ok(await page.evaluate(() => document.querySelector('.pack-simple').getBoundingClientRect().top >= document.getElementById('pack-panel').getBoundingClientRect().top), 'the box is not scrolled away');
     await page.setViewportSize({width: 1280, height: 1000});
+    // A correction that needs a question takes the box away, and "Go back" brings it back.
+    await send('make it 12');
+    await page.getByRole('button', {name: 'Go back'}).waitFor();
+    assert.equal(await page.locator('.pack-simple').count(), 0);
+    await page.getByRole('button', {name: 'Go back'}).click();
+    await says('#pack-card h3', 'Is this right?');
+    assert.deepEqual(await box('#pack-card'), [[TITLE, ...FACTS, WATCH]]);
+    assert.equal(await page.locator('#pack-card h3[aria-describedby="pack-simple-card"]').count(), 1);
     // A correction updates it, and an open question takes it away.
     await send('the delay is 0 days');
     await says('#pack-card .pack-simple', "You'll have 7 days of stock left when it arrives.");
