@@ -42,7 +42,8 @@ A real What if on the same data took 88 minutes. With no delay all 256 personas 
 ![A What if result: both votes side by side, and why personas switched](docs/images/what-if.png)
 
 A real plan took 28 minutes. All 255 reviewers agreed with it, although one sentence was wrong: it said the stock runs out "in 3 days", but it lasts
-21 days, 3 days too few for the delivery. So check a plan against the calculated facts, which are shown above it.
+21 days, 3 days too few for the delivery. Maximus now checks every number in a plan with plain code and shows "This may be wrong", "This number is not
+from your data" or "Not checked" under the sentence. It does not catch everything, so still compare a plan with the calculated facts above it.
 
 ## How good are the votes?
 
@@ -99,7 +100,7 @@ search bar  ->  read the format  ->  find the figures  ->  calculate facts  ->  
 | Folder | What is in it |
 |---|---|
 | `app/` | terminal, web page and native window |
-| `core/` | packs, calculator, votes, replay, backtests, What if and plans |
+| `core/` | packs, calculator, votes, replay, backtests, What if, plans and the check of a plan's numbers |
 | `memory/`, `models/` | SQLite storage, Ollama client |
 | `utils/` | file readers, confirmation gate, Mac actions, sandbox |
 | `ui/` | the page, in plain JavaScript, CSS and Three.js |
@@ -136,7 +137,7 @@ open /Applications/Maximus.app
 
 ## Tests
 
-1,241 automated tests pass on my Mac (December 26, 2026). They use stand-ins for the model and for Mac actions, so they never take
+1,268 automated tests pass on my Mac (December 26, 2026). They use stand-ins for the model and for Mac actions, so they never take
 over the desktop. The browser tests also need Playwright and Chrome: set
 `NODE_PATH` to the folder that contains Playwright, and `MAXIMUS_TEST_CHROME` if Google Chrome is not in `/Applications`. Without
 them those tests fail. Start Maximus once before the first test run: a few tests need its chat database to exist.
