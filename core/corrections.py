@@ -124,6 +124,23 @@ class _Said(Exception):
     """A plain answer; nothing changes."""
 
 
+def applied(fields, edits):
+    """The fields after these edits, as the page makes them."""
+    fields = deepcopy(fields)
+    for edit in edits:
+        *path, last = [int(part) if part.isdigit() else part for part in edit['field'].split('.')]
+        place = fields
+        for part in path:
+            place = place[part]
+        place[last] = deepcopy(edit['value'])
+    return fields
+
+
+def plain_reason(text):
+    """An answer without "Nothing was changed.", for a card that says so in another way; the general help says nothing."""
+    return '' if text == HELP else text.removesuffix(NOTHING).strip()
+
+
 def _answer(text):
     return {'kind': 'answer', 'text': text}
 
@@ -265,13 +282,7 @@ class _Message:
         edits = [edit for step in steps for edit in step['edits']]
         added = [step for step in steps if step.get('add')]
         if added:                              # a new figure moves the others, so the lists are sent whole
-            fields = deepcopy(self.fields)
-            for edit in edits:
-                *path, last = [int(part) if part.isdigit() else part for part in edit['field'].split('.')]
-                place = fields
-                for part in path:
-                    place = place[part]
-                place[last] = edit['value']
+            fields = applied(self.fields, edits)
             known = translator.KNOWN[self.pack]
             for step in added:
                 name, unit, value = step['add']

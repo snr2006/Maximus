@@ -290,18 +290,19 @@ def _numbers(rows):
     return ('row ' if len(rows) == 1 else 'rows ') + shown + (f' and {len(rows) - 8} more' if len(rows) > 8 else '')
 
 
-def prepare(fields):
+def prepare(fields, asked=None, limit=TEXT_LIMIT):
     """Validate the fields and build the exact text. ``missing`` is empty only when a run may start.
 
-    ``plain`` and ``fact`` are the short list the user checks; ``asking`` is the one question to put to them first."""
-    result = _prepare(fields)
+    ``plain`` and ``fact`` are the short list the user checks; ``asking`` is the one question to put to them first.
+    A suggested plan answers a question (``asked``) instead of voting on a statement, and drops no row by itself."""
+    result = _prepare(fields, asked, limit)
     ready = not result['missing']
     return dict(result, asking=plain_words.asking(result['fields'], result['missing']), plain=plain_words.summary(result) if ready else [],
                 fact=plain_words.important(result['facts']) if ready else None,
                 suggested=plain_words.suggestions(result['fields']['pack'], result['fields']['question']))
 
 
-def _prepare(fields):
+def _prepare(fields, asked=None, limit=TEXT_LIMIT):
     fields = _shape(fields)
     pack = find_pack(fields['pack'])
     for row in fields['rows']:             # "65 days" typed as an answer: the number, and its unit if that is what was asked for
@@ -313,7 +314,9 @@ def _prepare(fields):
 
     def ask(field, message):
         missing.append({'field': field, 'message': message})
-    if not fields['statement']:
+    if asked is not None:
+        pass
+    elif not fields['statement']:
         ask('statement', 'Write the statement personas will vote on, for example: Switch to the backup supplier now.')
     elif fields['statement'].endswith('?'):
         ask('statement', 'Personas can only support or oppose, so write a statement instead of a question.')
@@ -371,7 +374,7 @@ def _prepare(fields):
         if wrong:
             ask(f'rows.{wrong[0] - 1}.values.{index}', f'"{name}" is not a plain number in {_numbers(wrong)}. Write it like 1234.5.')
 
-    result = {'fields': fields, 'missing': missing, 'text': None, 'text_sha256': None, 'bytes': None, 'limit': TEXT_LIMIT,
+    result = {'fields': fields, 'missing': missing, 'text': None, 'text_sha256': None, 'bytes': None, 'limit': limit,
               'used': used, 'left_out': left_out, 'example': None, 'facts': [], 'removed': [], 'skipped': [],
               'pack': {'id': pack.id, 'name': pack.name, 'sha256': pack.sha256, 'personas': len(pack.agents)},
               'warning': WARNINGS.get(pack.id, '')}
@@ -387,7 +390,12 @@ def _prepare(fields):
     result.update(facts=facts, removed=removed, skipped=skipped)
     left_out += [{'item': f'Calculated fact: {fact["text"]}', 'reason': 'you removed it'} for fact in removed]
     kept = len(rows)
-    while kept and _size(_compose(fields, chosen, rows[-kept:], len(rows), facts)) > TEXT_LIMIT:
+    if asked is not None:
+        size = _size(_compose(fields, chosen, rows, len(rows), facts, asked))
+        if size > limit:
+            ask('brief', f'The text is {size} bytes, and a plan can use at most {limit}.')
+            return dict(result, bytes=size)
+    while asked is None and kept and _size(_compose(fields, chosen, rows[-kept:], len(rows), facts)) > TEXT_LIMIT:
         kept -= 1
     if not kept:
         over = _size(_compose(fields, chosen, rows[-1:], len(rows), facts)) - TEXT_LIMIT
@@ -396,8 +404,8 @@ def _prepare(fields):
     for number, row, _, _ in rows[:-kept]:
         left_out.append({'item': f'Row {number}' + (f' ({row["timestamp"]})' if row['timestamp'] else ''),
                          'reason': f'no room: the engine reads at most {TEXT_LIMIT} bytes, so the newest rows are kept'})
-    text = _compose(fields, chosen, rows[-kept:], len(rows), facts)
-    used += ['Statement'] + ['Question'] * bool(fields['question']) + ['Brief'] * bool(fields['brief'])
+    text = _compose(fields, chosen, rows[-kept:], len(rows), facts, asked)
+    used += ['Statement' if asked is None else 'The question for the plan'] + ['Question'] * bool(fields['question']) + ['Brief'] * bool(fields['brief'])
     used += [f'Row {number}: ' + ', '.join(([row['timestamp']] if row['timestamp'] else [])
              + [f'{fields["metrics"][index]["name"]} {row["values"][index]} {fields["metrics"][index]["unit"]}' for index in chosen])
              for number, row, _, _ in rows[-kept:]]
@@ -444,9 +452,9 @@ def _line(pack, metric, value):
     return f'- {metric["name"]}: {value} {metric["unit"]}'
 
 
-def _compose(fields, chosen, rows, total, facts):
+def _compose(fields, chosen, rows, total, facts, asked=None):
     metrics = fields['metrics']
-    lines = ['Statement to vote on: ' + fields['statement']]
+    lines = ['Statement to vote on: ' + fields['statement'] if asked is None else 'Question to answer with a plan: ' + asked]
     if fields['question']:
         lines.append('Question: ' + fields['question'])
     if fields['brief']:

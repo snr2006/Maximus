@@ -1,7 +1,7 @@
 # One search bar for every format
 
 Built 2026-12-24 on branch `simple-input`. Pick a pack, put the data in the normal search bar, press Send, check one short
-list, and run. With Chat selected nothing changed.
+list, and run. With Chat selected nothing changed. The same search bar also does What if and Suggest a plan: [search-bar-tools.md](search-bar-tools.md).
 
 ## What happens to the data
 

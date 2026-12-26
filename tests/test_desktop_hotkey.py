@@ -238,6 +238,24 @@ class DesktopControllerTests(unittest.TestCase):
         self.assertIs(self.controller.on_closing(), True)
         self.services.restart_daemon.assert_not_called()
 
+    def test_a_run_that_would_be_cancelled_is_asked_about_first(self):
+        for method, operation, quitting in ((self.controller.restart_daemon, self.services.restart_daemon, False), (self.controller.quit_completely, self.services.stop_all, True)):
+            with self.subTest(operation=method.__name__):
+                self.controller.may_stop = Mock(return_value=False)
+                method()
+                self.controller.may_stop.assert_not_called()                 # never on the Cocoa thread, which shows the question
+                ControlledWorker.instances[-1].finish()
+                self.platform.flush()
+                self.controller.may_stop.assert_called_once_with(quitting)
+                operation.assert_not_called()
+                self.assertEqual((self.controller.busy, self.controller.quitting, self.controller.stopped), (False, False, False))
+                self.window.destroy.assert_not_called()
+                self.controller.may_stop.return_value = True
+                method()
+                ControlledWorker.instances[-1].finish()
+                self.platform.flush()
+                operation.assert_called_once_with()
+
     def test_restart_and_quit_failures_leave_window_alive_and_retryable(self):
         for method, operation in (
             (self.controller.restart_daemon, self.services.restart_daemon),

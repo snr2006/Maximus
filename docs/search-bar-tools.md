@@ -1,0 +1,76 @@
+# Vote, What if and Suggest a plan from the search bar
+
+Built 2026-12-26 on branch `search-bar-tools` (undo tag `before-search-bar-tools`). With a pack selected, the user just types. Plain
+code (`core/pack_modes.py`) works out from the typed words which of three things is wanted. With Chat selected nothing changed.
+
+| | Words such as | What runs | About |
+|---|---|---|---|
+| **Vote** (default) | "Switch to the backup supplier now." | 256 personas vote once | 40 min |
+| **What if** | "... What if the supplier is 10 days late?" | the same vote twice: today, and with the change | 90 min |
+| **Suggest a plan** | "... What should I do?" | one lead persona writes a plan, 255 review it | 35 min |
+
+## How it is chosen
+
+- Only words typed in the search bar choose. A file, a long paste (it becomes a file chip), a typed table and words in quotes never do.
+- Words that fit more than one, or that only hint at one ("Suppose ...", "What if we switch?", "What should I do if ...?"), are asked
+  about on the card. The card always says what will run and for how long, with all three one tap away. Typing "just vote", "what if ..."
+  or "what should we do?" on the open card changes it too; "undo" takes it back. Questions about the card ("How do I change the stock?") only get an answer. Nothing runs before "Yes, run it".
+- The tests hold about 130 wordings (`tests/test_pack_modes.py`).
+
+## How it is built
+
+`core/pack_tools.py` is the one entrance. A vote goes straight on to the code it always used and sends, saves and replays the same
+bytes. For the other two, a small `tool` part travels beside the vote's fields; the page sends both back and the daemon checks both
+again each time. The approved fingerprint covers both, so nothing else than the card can run.
+
+**What if** (`core/what_if.py`). The state is today's fields plus a list of changes (figure, row, value); the second half is always built
+from both, so a correction to today reaches both. The change is read by `core/corrections.py`, the code that reads typed corrections. A
+missing "now" value, a change without a number, another unit, "about 10" and several changes are asked about. A typed correction to the
+changed figure is asked about unless it says which side ("12, not 10"). Both halves use one pack snapshot, one seed and the facts-first
+vote. "Changed their vote" counts personas with a usable answer both times whose answer differs; the reasons are their own words from the
+What if half. When only one half finishes, that half is shown alone, nothing is compared and nothing is saved.
+
+**Suggest a plan** (`core/suggest_plan.py`). The question, the figures and the calculated facts are the brief of the Lead Persona engine
+(`core/lead_persona.py`, not edited; it works with the three shipped packs only). The engine shortens a brief over 1,200 bytes for its
+reviewers without saying so, so that is the limit here: over it the card says so and offers what to leave out. The lead comes from a fixed
+table: words of the question first ("costs" gives procurement, "flood" gives climate), then the pack's usual lead. The card gives the reason, and
+another lead is one tap or one typed line away ("let the climate analyst lead", a focus, or a persona ID). The result is saved with the
+chat's other results, not in the Lead Persona ledger, so Delete removes it. **How good these plans are has not been measured**, and the
+card, the result and the chat message say so.
+
+**Chat** gets the quoted decision or question, checked numbers and counts, and the warning. Reasons, objections and the plan stay in the result,
+because a model wrote them. As after a vote, Chat has no tools while such a message is in view.
+
+**Leaving.** The page asks before every way out of a running chat, as before. "Restart Daemon", "Quit Completely" and Cmd+Q in the Mac app
+now ask too while any run is going.
+
+## One real run of each (December 26, 2026)
+
+Local model, all 256 personas, the example in the README, a temporary store. Nothing was tuned before or after. Other light work ran on the Mac at the same time.
+
+| | What if the supplier is 10 days late? | What should we do? |
+|---|---|---|
+| Reading the text | 57 s | 45 s |
+| Run | 88.5 min (44 min for each half) | 28 min |
+| Failed answers | 0 of 512 | 0 of 255 |
+| Result | Now: 0 support, 256 oppose. What if: 225 support, 31 oppose. 225 personas switched | 255 agree, 0 disagree, no objections |
+
+The What if label was 80 minutes before this run and is 90 since. The answers follow the calculated facts: 7 days of stock to spare today,
+3 days without stock with the delay. Three things were not good:
+
+- **A wrong reason:** 11 of the 31 that still opposed wrote "Current supplier will deliver before stock runs out". The facts say the opposite.
+- **A wrong sentence in the plan:** "stock will run out in 3 days". The fact is 21 days, which is 3 days before the delivery. All 255 reviewers
+  agreed with it, so agreement does not show that a plan is right. The calculated facts stand above the plan for this reason.
+- **A number from nowhere:** the plan says to raise the buffer "by 10%". Nothing in the data gives that number.
+
+## Known limits
+
+- A short paste (up to 1,500 characters and 12 lines) lands in the bar like typed words, so it counts as typed. Nothing runs from it either.
+- "Drops 10%" with several rows changes one row, which the user picks.
+- The change for a What if cannot be a table; the app says so. With a number or "doubles" between "What if" and the table ("What if in 2027 the figures are:") the table is
+  read as today's data; the card shows it that way. "We have only 5 days of stock once sales increase" is read as today too. A list of up to 8 lines under "What if:" works.
+- A sentence behind a What if ("Then sales fall to 100") counts as a further change and is asked about. With "we", "our" or "now" in it, and without a word such as "then", "would" or "in that case", it is mostly read as today's data ("And we have 5 days of stock").
+- A number in the question that is no figure of the pack ("in the next 30 days") is listed under "Left out".
+- One change is read from one sentence; "What if" with words instead of digits ("ten days") gets a question.
+- Only the figures reach the personas, as with a vote. Other facts go in the note under Details, and that note counts towards a plan's limit.
+- The lead rule looks at the question only, not at the data.

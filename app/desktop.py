@@ -311,6 +311,17 @@ def run_desktop(port: int = DEFAULT_PORT) -> None:
         instance.close()
 
 
+def may_stop(window, quitting: bool) -> bool:
+    """Ask before stopping the services while a run is going. Called on a worker thread, never on Cocoa's."""
+    from utils.ipc import exchange
+    try:
+        running = json.loads(exchange(b'{"operation": "pack_active"}\n', response_timeout=3)).get("running", 0)
+    except (OSError, RuntimeError, ValueError, AttributeError):
+        return True  # The service is not answering, so it has no run to lose and may need this restart.
+    return not running or bool(window.create_confirmation_dialog(
+        "Maximus", f"A run is still going. {'Quitting' if quitting else 'Restarting'} cancels it. Go on anyway?"))
+
+
 def _run_desktop(port, instance):
     root = configure_runtime()
     from utils.logging_config import setup_service_logging
@@ -358,6 +369,7 @@ def _run_desktop(port, instance):
         controller.refresh_signals = shutdown.install
         controller.page_bridge = PageBridge(links, lambda: backend.url)
         controller.show_requested = instance.show_requested
+        controller.may_stop = lambda quitting: may_stop(window, quitting)
         links._controller = controller
         window.events.closing += controller.on_closing
         # Cocoa emits before_show synchronously after assigning window.native.

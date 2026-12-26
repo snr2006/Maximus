@@ -20,12 +20,29 @@ CSV, JSON, Excel (.xlsx), Word (.docx) or PDF.
 **2. Check one short list.** Something wrong? Type the correction, such as "The delay is 11 days, not 15". The old value is
 crossed out and the facts are worked out again. If a correction is unclear, Maximus asks which value you mean. It does not guess.
 
-**3. Press "Yes, run it".** The 256 personas vote in about 40 minutes, longer for big tables; stay in that chat until they finish. Read the calculated facts first and the votes second.
+**3. Press "Yes, run it".** What runs depends on your words. The card says which one it is and how long it takes, and one tap changes it.
+
+| You type | Maximus does | About |
+|---|---|---|
+| "Switch to the backup supplier now." | **Vote:** 256 personas support or oppose it | 40 min |
+| "... What if the supplier is 10 days late?" | **What if:** the same vote twice, for now and with your change, side by side | 90 min |
+| "... What should we do?" | **Suggest a plan:** one persona writes a plan, the other 255 agree or disagree | 35 min |
+
+If your words are unclear, the card asks. How good the suggested plans are has not been measured, and the app says so.
+
+For a vote, the 256 personas vote in about 40 minutes, longer for big tables; stay in that chat until they finish. Read the calculated facts first and the votes second.
 
 ![The result of an example run, with the calculated facts above the votes](docs/images/result.png)
 
 In this real run the personas got it right, but not all of them: stock runs out 7 days before the current delivery, and still 60 of
 256 opposed switching.
+
+A real What if on the same data took 88 minutes. With no delay all 256 personas opposed switching; with a delay of 10 days 225 supported it.
+
+![A What if result: both votes side by side, and why personas switched](docs/images/what-if.png)
+
+A real plan took 28 minutes. All 255 reviewers agreed with it, although one sentence was wrong: it said the stock runs out "in 3 days", but it lasts
+21 days, 3 days too few for the delivery. So check a plan against the calculated facts, which are shown above it.
 
 ## How good are the votes?
 
@@ -82,7 +99,7 @@ search bar  ->  read the format  ->  find the figures  ->  calculate facts  ->  
 | Folder | What is in it |
 |---|---|
 | `app/` | terminal, web page and native window |
-| `core/` | packs, calculator, votes, replay, backtests |
+| `core/` | packs, calculator, votes, replay, backtests, What if and plans |
 | `memory/`, `models/` | SQLite storage, Ollama client |
 | `utils/` | file readers, confirmation gate, Mac actions, sandbox |
 | `ui/` | the page, in plain JavaScript, CSS and Three.js |
@@ -119,7 +136,7 @@ open /Applications/Maximus.app
 
 ## Tests
 
-1,148 automated tests pass on my Mac (December 26, 2026). They use stand-ins for the model and for Mac actions, so they never take
+1,233 automated tests pass on my Mac (December 26, 2026). They use stand-ins for the model and for Mac actions, so they never take
 over the desktop. The browser tests also need Playwright and Chrome: set
 `NODE_PATH` to the folder that contains Playwright, and `MAXIMUS_TEST_CHROME` if Google Chrome is not in `/Applications`. Without
 them those tests fail. Start Maximus once before the first test run: a few tests need its chat database to exist.

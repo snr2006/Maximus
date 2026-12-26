@@ -712,3 +712,28 @@ main:not(.pack-open):has(.pack-panel:not([hidden])) > .replay-panel { flex-shrin
 .pack-card input[aria-invalid="true"], .pack-card textarea[aria-invalid="true"] { border: 1px dashed var(--danger-text); }
 .pack-card input[type="checkbox"] { width: 15px; height: 15px; margin: 0; accent-color: var(--accent); vertical-align: middle; }
 .pack-text { margin: 0; padding: 8px 10px; border-left: 2px solid var(--accent); background: var(--surface); color: var(--text); font: 11px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Which of the three will run (a vote, a What if, a plan), and the two halves of a What if side by side. */
+.pack-doing { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--line-soft); }
+.pack-doing strong { color: var(--text); font-weight: 600; }
+.pack-modes { display: flex; flex-wrap: wrap; gap: 6px; }
+.pack-modes button { min-height: 32px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--text); font-size: 12px; }
+.pack-modes button:enabled:hover { background: var(--surface-hover); border-color: var(--accent); }
+.pack-modes button[aria-pressed="true"] { border-color: var(--accent); background: var(--surface); box-shadow: inset 0 -2px 0 var(--accent); font-weight: 600; }
+.pack-modes button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pack-modes button:disabled { opacity: .6; }
+.pack-modes small { color: var(--muted); font-weight: 400; }
+.pack-two { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 14px; }
+.pack-two th, .pack-two td { padding: 5px 8px; border-bottom: 1px solid var(--line-soft); text-align: left; vertical-align: top; font-weight: 400; overflow-wrap: anywhere; }
+.pack-two thead th { color: var(--muted); font-size: 12px; font-weight: 600; }
+.pack-two tbody th { padding-left: 0; color: var(--muted); }
+.pack-two strong { color: var(--text); font-weight: 600; }
+.pack-two .is-changed td:last-child { border-left: 2px solid var(--accent); background: var(--surface); }
+.pack-two small { color: var(--text); font: 600 10px var(--mono); text-transform: uppercase; }
+.pack-halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pack-halves section { display: grid; align-content: start; gap: 8px; min-width: 0; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 8px; }
+.pack-halves h4 { margin: 0; color: var(--muted); font-size: 12px; font-weight: 600; }
+.pack-halves .pack-list { font-size: 13px; overflow-wrap: anywhere; }
+.pack-halves .pack-tally { overflow-wrap: anywhere; }
+@media (max-width: 650px) { .pack-two th, .pack-two td { padding: 5px 6px; } .pack-halves { gap: 8px; } .pack-halves section { padding: 8px; } }
+.pack-plan { display: grid; gap: 8px; }
+.pack-plan .pack-fact span:last-child:not(.sr-only) { color: var(--muted); }
