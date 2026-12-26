@@ -158,7 +158,12 @@ class VoteTests(unittest.TestCase):
                 self.assertNotIn(TRUST, ' '.join(lines(vote(text, *reversed(votes), pack=pack))))
 
     def test_a_delay_that_is_there_already_is_named_beside_the_limit(self):
-        self.assertEqual(lines(vote(LATE.replace('Stock: 21', 'Stock: 60') + SWITCH, 43, 213))[-1], 'Watch for: a delay of more than 46 days (it is 10 days now). Then you run out of stock.')
+        self.assertEqual(lines(vote(LATE.replace('Stock: 21', 'Stock: 60') + SWITCH, 43, 213))[-1], 'Watch for: the delay getting more than 36 days longer. Then you run out of stock.', 'the 36 days that are left, not the 46 days in all: readers got that wrong')
+        spare = LATE.replace('Stock: 21', 'Stock: 60')
+        sales = lines(both(f'{spare}{SWITCH} What if sales are 400 a day?', (6, 250), (6, 250)))
+        self.assertEqual(sales[-1], 'Watch for: the delay getting more than 36 days longer. Then you run out of stock.')
+        later = lines(both(f'{spare}{SWITCH} What if the supplier is 20 days late?', (6, 250), (6, 250)))
+        self.assertEqual(later[-1], 'Watch for: a delay of more than 46 days (it is 10 days now). Then you run out of stock.', 'the lines above name the whole delay')
 
     def test_what_code_cannot_judge_is_never_called_against_the_facts(self):
         for text, pack in (('Buy now.\n' + PRICES, 'finance'), ('Sell now.\n' + PRICES, 'finance'), (LATE + 'Order from both suppliers now.', 'supply_chain'), (LATE + 'Switch to the backup supplier if the delay grows.', 'supply_chain'),

@@ -267,7 +267,7 @@ def _figure(half, role):
 
 
 def _limit(half, today=None):
-    """The point where the main fact turns over, with every other figure as it is. ``today`` is the half that holds today's delay."""
+    """The point where the main fact turns over, with every other figure as it is. ``today`` is the half that holds today's delay, when the delay is what changes."""
     if (supplies := _cover(half, 'cover')) and supplies[2] > 0:
         return f'Watch for: a disruption of more than {_days(supplies[0])}. Then you run out of supplies.'
     stock, backup = _cover(half, 'current'), _cover(half, 'backup')
@@ -275,6 +275,8 @@ def _limit(half, today=None):
         delay = _figure(half, 'delay')
         most = delay + stock[2] if delay is not None else -1
         late = _figure(today or half, 'delay')
+        if today is None and late is not None and late > 0:
+            return f'Watch for: the delay getting more than {_days(stock[2])} longer. Then you run out of stock.'
         now = f' (it is {_days(late)} now)' if late is not None and late > 0 else ''
         return f'Watch for: a delay of more than {_days(most)}{now}. Then you run out of stock.' if most > 0 else 'Watch for: any delay. Then you run out of stock.' if most == 0 else ''
     return f'Watch for: a backup delivery that takes more than {_days(backup[0])}. Then you run out of stock with that supplier too.' if stock and stock[2] < 0 and backup and backup[2] > 0 else ''
@@ -295,7 +297,8 @@ def _two_limits(now, then):
             return f'Watch for: a normal delivery time of more than {_days(most)}. Then you run out of stock.' if most > 0 else ''
         _, need, _ = _cover(now, 'current' if role == 'stock' else 'cover')
         return f'Watch for: less than {_days(need)} of {"stock. Then you run out before the delivery arrives" if role == "stock" else "supplies. Then you run out before the disruption ends"}.' if need > 0 else ''
-    return _limit(lasts or now, now) or _limit(then, now)
+    today = now if role == 'delay' else None
+    return _limit(lasts or now, today) or _limit(then, today)
 
 
 # ---- what the facts say about the decision
