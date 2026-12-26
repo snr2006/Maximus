@@ -185,8 +185,12 @@ def _over_time(half):
     return f'The {_price(half)} is the same at the start and at the end of your data, {_money(change[1], change[3])}.' if change[0] == change[1] else f'Over the dates in your data, the {_price(half)} {words}{share}.'
 
 
+def _is(name):
+    return 'are' if re.search(r'(?<![siu])(?<!\bga)s\Z', name, re.I) else 'is'
+
+
 def _changes(doc):
-    """What the What if changes: {'names', 'said', 'now', 'then'}. ``said`` is "the disruption is 60 days"."""
+    """What the What if changes: ``said`` is "the disruption is 60 days", ``after`` starts the line with the change and ``event`` points back at it."""
     found = doc['tool']['changes']
     told = doc['changes'] if 'changes' in doc else what_if.summary(doc, found)
     many = sum(row['use'] for row in doc['fields']['rows']) > 1
@@ -197,8 +201,10 @@ def _changes(doc):
     def said(item):
         name = item['label'][:1].lower() + item['label'][1:]
         value = re.sub(rf'\A({SYMBOL}?)(\d+(?:\.\d+)?)(?![\d.,])', lambda match: match[1] + _number(match[2]), item['then'])
-        return f'{"" if name == "sales" else "the "}{name} {"are" if re.search("(?<!s)s$", name) else "is"} {value}'
-    return {'late': late and then >= 0, 'now': now, 'then': then, 'said': ' and '.join(said(item) for item in told),
+        return f'{"" if name == "sales" else "the "}{name} {_is(name)} {value}'
+    words = ' and '.join(said(item) for item in told)
+    after = 'If ' + (words if not late or then < 0 else 'your current supplier is ' + (f'{_days(then)} late' if then else 'on time'))
+    return {'late': late and then >= 0, 'now': now, 'then': then, 'said': words, 'after': after,
             'event': ('the delay happens', 'if the delay happens') if late and then > max(now, 0) else ('that happens', f'if {said(told[0])}' if len(told) == 1 else 'with the changes')}
 
 
@@ -206,7 +212,7 @@ def _two_facts(now, then, change):
     """The fact that the change moves, for now and with the change."""
     on_time = change['late'] and change['now'] == 0
     start = 'If your current supplier is on time' if on_time else 'As things are now'
-    after = 'If ' + (change['said'] if not change['late'] else 'your current supplier is ' + (f'{_days(change["then"])} late' if change['then'] else 'on time'))
+    after = change['after']
 
     def stock(half, prompt):
         _, _, left = _cover(half, 'current')
@@ -263,15 +269,15 @@ def _figure(half, role):
 def _limit(half, today=None):
     """The point where the main fact turns over, with every other figure as it is. ``today`` is the half that holds today's delay."""
     if (supplies := _cover(half, 'cover')) and supplies[2] > 0:
-        return f'Watch for: a disruption of more than {_days(supplies[0])}. Then you run out.'
+        return f'Watch for: a disruption of more than {_days(supplies[0])}. Then you run out of supplies.'
     stock, backup = _cover(half, 'current'), _cover(half, 'backup')
     if stock and stock[2] > 0:
         delay = _figure(half, 'delay')
         most = delay + stock[2] if delay is not None else -1
         late = _figure(today or half, 'delay')
-        now = f' in total ({_days(late)} now)' if late is not None and late > 0 else ''
-        return f'Watch for: a delay of more than {_days(most)}{now}. Then you run out.' if most > 0 else 'Watch for: any delay. Then you run out.' if most == 0 else ''
-    return f'Watch for: a backup delivery that takes more than {_days(backup[0])}. Then you run out with that supplier too.' if stock and stock[2] < 0 and backup and backup[2] > 0 else ''
+        now = f' (it is {_days(late)} now)' if late is not None and late > 0 else ''
+        return f'Watch for: a delay of more than {_days(most)}{now}. Then you run out of stock.' if most > 0 else 'Watch for: any delay. Then you run out of stock.' if most == 0 else ''
+    return f'Watch for: a backup delivery that takes more than {_days(backup[0])}. Then you run out of stock with that supplier too.' if stock and stock[2] < 0 and backup and backup[2] > 0 else ''
 
 
 def _two_limits(now, then):
@@ -286,7 +292,7 @@ def _two_limits(now, then):
             return ''
         if role == 'lead':
             most = _figure(now, 'stock') - _figure(now, 'delay')
-            return f'Watch for: a normal delivery time of more than {_days(most)}. Then you run out.' if most > 0 else ''
+            return f'Watch for: a normal delivery time of more than {_days(most)}. Then you run out of stock.' if most > 0 else ''
         _, need, _ = _cover(now, 'current' if role == 'stock' else 'cover')
         return f'Watch for: less than {_days(need)} of {"stock. Then you run out before the delivery arrives" if role == "stock" else "supplies. Then you run out before the disruption ends"}.' if need > 0 else ''
     return _limit(lasts or now, now) or _limit(then, now)
@@ -340,7 +346,8 @@ def _so(half, key):
             return None
         return False if ours[2] > 0 else _above(backup[2] - ours[2]) if backup else None
     if key in ('rise', 'last'):
-        only = key == 'last' and len(half['data']['rows']) == 2 and 'last_change' not in (half['fields'].get('removed') or ())          # with two rows the one change is the latest
+        rows = _fact(half, 'high') if key == 'last' and 'last_change' not in (half['fields'].get('removed') or ()) else None
+        only = rows and not _fact(half, 'last_change') and rows['formula'] == 'largest of 2 rows'         # then the one change is the latest. ``data`` can hold fewer rows than were counted
         found = _change(half, 'last_change' if key == 'last' and not only else 'change')
         return _above(found[1] - found[0]) if found else None
     change, edge = _change(half, 'change'), _fact(half, key)
@@ -348,13 +355,13 @@ def _so(half, key):
 
 
 def _only_time_counts(half):
-    """No figure is in use that the calculated facts leave out, except an extra cost like those in the labelled scenarios."""
+    """No figure is in use that the facts about stock and supplies leave out, except an extra cost like those in the labelled scenarios."""
     for metric, value in zip(half['data']['metrics'], half['data']['rows'][-1]['values']):
         name = metric['name'].casefold()
         if name == 'backup_extra_cost':
             if metric['unit'].casefold() not in ('percent', '%') or not 0 <= Decimal(value) <= USUAL_COST:
                 return False
-        elif not any(name in names for names in NAMES.values()):
+        elif not any(name in names for role, names in NAMES.items() if role != 'price'):
             return False
     return True
 
@@ -412,14 +419,16 @@ ACTIONS = tuple((re.compile(words), *said) for words, *said in (
 
 
 def _side_of(votes, total, result=None):
-    """'yes', 'no', 'unsure', 'split', 'few' or 'none', from the plain counts."""
+    """'yes', 'no', 'unsure', 'split', 'part', 'few' or 'none', from the plain counts."""
     counts = {'yes': votes['support'], 'no': votes['oppose'], 'unsure': votes['uncertain']}
     usable = sum(counts.values())
     if not usable:
         return 'none'
     top = max(counts, key=counts.get)
-    if 2 * usable < total or usable < total and Decimal(counts[top]) >= CLEAR * usable and 2 * counts[top] <= total:
-        return 'few'                                           # "most" is more than half of all of them
+    if 2 * usable < total:
+        return 'few'
+    if usable < total and Decimal(counts[top]) >= CLEAR * usable and 2 * counts[top] <= total:
+        return 'part'                                          # "most" is more than half of all of them, so only the counts are told
     if Decimal(counts[top]) < CLEAR * usable or result is not None and result != {'yes': 'support', 'no': 'oppose', 'unsure': 'uncertain'}[top]:
         return 'split'
     return top
@@ -449,13 +458,20 @@ def _counted(names):
     return ', '.join(said[:-1]) + ' and ' + said[-1]
 
 
+def _tally(votes, statement):
+    words = ('say yes', 'say no') if _action(statement) else ('agree', 'disagree')
+    return _counted(((votes['support'], words[0], True), (votes['oppose'], words[1], True), (votes['uncertain'], 'are not sure', False)))
+
+
 def _voted(doc, side_):
     votes, total, statement = doc['votes'], doc['personas'], doc['fields']['statement']
     if side_ in ('none', 'few'):
         return _few(votes, total)
+    if side_ == 'part':
+        return f'{sum(votes.values())} of {total} {WHO} gave a usable answer: {_tally(votes, statement)}.'
     if side_ == 'split':
-        what, words = _decision(statement), ('say yes', 'say no') if _action(statement) else ('agree', 'disagree')
-        return f'The advisers are split on {what}{_end(what)} {_counted(((votes["support"], words[0], True), (votes["oppose"], words[1], True), (votes["uncertain"], "are not sure", False)))}. The advisers are AI personas.'
+        what = _decision(statement)
+        return f'The advisers are split on {what}{_end(what)} {_tally(votes, statement)}. The advisers are AI personas.'
     count = votes[{'yes': 'support', 'no': 'oppose', 'unsure': 'uncertain'}[side_]]
     who, share = (f'All {total} {WHO}', '') if count == total else (f'Most {WHO}', f' That is {count} of {total}.')
     if side_ == 'unsure':
@@ -472,12 +488,17 @@ def _what_if(doc):
     now, then, change = doc['now'], doc['then'], _changes(doc)
     halves = [(half, _side_of(half['votes'], half['personas'], half['result'])) for half in (now, then)]
     facts = _two_facts(now, then, change)
+    event = change['event'][0] if any(line.startswith(change['after']) for line in facts) else change['said']          # "that" needs a line that says what
     if few := next((half for half, said in halves if said in ('none', 'few')), None):
         return [*facts, _few(few['votes'], few['personas']), _two_limits(now, then)]
+    if any(said == 'part' for _, said in halves):
+        tally = [_tally(half['votes'], half['fields']['statement']) for half in (now, then)]
+        return [*facts, f'Not all {now["personas"]} {WHO} gave a usable answer. For now, {tally[0]}. If {event}, {tally[1]}.', _two_limits(now, then)]
     wrong = [_wrong(half, said) for half, said in halves]
-    against = f'Both answers go against the facts: now, {wrong[0]}; {change["event"][1]}, {wrong[1]}. {TRUST}' if all(wrong) else f'But for now, that goes against the facts: {wrong[0]}. {TRUST}' if wrong[0] else \
+    both = wrong[0] if wrong[0] == wrong[1] else f'now, {wrong[0]}; if {event}, {wrong[1]}'
+    against = f'Both answers go against the facts: {both}. {TRUST}' if all(wrong) else f'But for now, that goes against the facts: {wrong[0]}. {TRUST}' if wrong[0] else \
         f'But {change["event"][1]}, that goes against the facts: {wrong[1]}. {TRUST}' if wrong[1] else ''
-    return [*facts, _both_voted(doc['fields']['statement'], *(said for _, said in halves), change['event'][0]), against or _two_limits(now, then)]
+    return [*facts, _both_voted(doc['fields']['statement'], *(said for _, said in halves), event), against or _two_limits(now, then)]
 
 
 def _both_voted(statement, now, then, event):
@@ -506,8 +527,11 @@ def _reviews(doc):
     said = _side_of(votes, total)
     if said in ('none', 'few') or not doc['enough']:
         return _few(votes, total, 'gave a clear answer, so their reviews')
+    counts = _counted(((votes['support'], 'agree', True), (votes['oppose'], 'disagree', True), (votes['uncertain'], 'are not sure', False)))
+    if said == 'part':
+        return f'{sum(votes.values())} of {total} {WHO} gave a clear answer on the suggested plan below: {counts}.'
     if said == 'split':
-        return f'The advisers are split on the suggested plan below: {_counted(((votes["support"], "agree", True), (votes["oppose"], "disagree", True), (votes["uncertain"], "are not sure", False)))}. The advisers are AI personas.'
+        return f'The advisers are split on the suggested plan below: {counts}. The advisers are AI personas.'
     count = votes[{'yes': 'support', 'no': 'oppose', 'unsure': 'uncertain'}[said]]
     words = {'yes': 'agree with the suggested plan below', 'no': 'disagree with the suggested plan below', 'unsure': 'are not sure about the suggested plan below'}[said]
     return f'All {total} {WHO} {words}.' if count == total else f'Most {WHO} {words}. That is {count} of {total}.'

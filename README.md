@@ -30,16 +30,17 @@ crossed out and the facts are worked out again. If a correction is unclear, Maxi
 
 If your words are unclear, the card asks. How good the suggested plans are has not been measured, and the app says so.
 
-For a vote, the 256 personas vote in about 40 minutes, longer for big tables; stay in that chat until they finish. Read the calculated facts first and the votes second.
+For a vote, the 256 personas vote in about 40 minutes, longer for big tables; stay in that chat until they finish. Every result starts with a box called
+**In simple words**: at most four plain lines with the facts, what the personas say and, if the figures give an exact limit, what to watch for. Plain code writes it, not the model.
 
-![The result of an example run, with the calculated facts above the votes](docs/images/result.png)
+![The result of an example run, with the plain summary at the top](docs/images/result.png)
 
 In this real run the personas got it right, but not all of them: stock runs out 7 days before the current delivery, and still 60 of
 256 opposed switching.
 
 A real What if on the same data took 88 minutes. With no delay all 256 personas opposed switching; with a delay of 10 days 225 supported it.
 
-![A What if result: both votes side by side, and why personas switched](docs/images/what-if.png)
+![A What if result: the plain summary, then both votes side by side](docs/images/what-if.png)
 
 A real plan took 28 minutes. All 255 reviewers agreed with it, although one sentence was wrong: it said the stock runs out "in 3 days", but it lasts
 21 days, 3 days too few for the delivery. Maximus now checks every number in a plan with plain code and shows "This may be wrong", "This number is not
@@ -100,7 +101,7 @@ search bar  ->  read the format  ->  find the figures  ->  calculate facts  ->  
 | Folder | What is in it |
 |---|---|
 | `app/` | terminal, web page and native window |
-| `core/` | packs, calculator, votes, replay, backtests, What if, plans and the check of a plan's numbers |
+| `core/` | packs, calculator, votes, replay, backtests, What if, plans, the check of a plan's numbers and the plain summary |
 | `memory/`, `models/` | SQLite storage, Ollama client |
 | `utils/` | file readers, confirmation gate, Mac actions, sandbox |
 | `ui/` | the page, in plain JavaScript, CSS and Three.js |
