@@ -78,7 +78,25 @@ The What if label was 80 minutes before this run and is 90 since. The answers fo
   agreed with it, so agreement does not show that a plan is right. The calculated facts stand above the plan for this reason.
 - **A number from nowhere:** the plan says to raise the buffer "by 10%". Nothing in the data gives that number.
 
+### The number check on real plans (December 26, 2026)
+
+- **The plan above:** "in 3 days" gets "This may be wrong" with both facts, "10%" gets "This number is not from your data", and nothing else gets a note.
+- **One new real run** (12 days of stock, 350 units a day, a supplier 9 days late; 31 min; 222 agree, 33 disagree, 0 failed). The plan names two
+  numbers, "within 4 days" and "by 20%". Both match the data, so there is no warning. This run therefore did not test the warnings.
+- **60 practice plans** written by the model for other figures, 36 of them used while the check was written: 5 contain a number with the wrong meaning
+  (the same "in N days" confusion), and all 5 are marked. No right number in them is called wrong.
+- **A blind test:** a reviewer wrote 300 ordinary sentences before reading the code. 1 of 146 right ones was called wrong, and 8 of 100 wrong ones had no
+  note (all finance, about the wrong days). 68 of the 100 were called wrong, the others "Not checked" or "not from your data". Those faults are fixed since, so there is no fair
+  figure for the code as it is now. Three reviewers' 1,943 sentences are in `tests/fixtures/plan_sentences.txt`.
+
 ## Known limits
+
+- The number check reads fixed wordings in English. About 4 in 10 right sentences get "Not checked", mostly conditions, advice and finance. A mistake in unusual words
+  can also be only "Not checked", or can get no note.
+- It checks numbers only. "We have enough supplies for the 45-day disruption" names the right number and a wrong conclusion: no note.
+- A right sum that the page does not show ("save 31,200 units") can get "This number is not from your data".
+- Other units stay unread: "half of the stock" is "Not checked", and 3 hours or 3 warehouses are "not from your data".
+- The chat message about a plan does not repeat the warnings; they stand in the result.
 
 - A short paste (up to 1,500 characters and 12 lines) lands in the bar like typed words, so it counts as typed. Nothing runs from it either.
 - "Drops 10%" with several rows changes one row, which the user picks.

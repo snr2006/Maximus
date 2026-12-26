@@ -26,6 +26,19 @@
   only 837 and 870 below 1,000). This does not depend on the time.
 - **Tests:** `tests/test_memory_clock.py` (every hour of a month, 308 other dates, 30 words, old archives, two connections, past dates).
 
+### Warnings about wrong numbers in a suggested plan (December 26, 2026)
+
+- **What it does:** `core/plan_check.py` looks at every number in a plan with plain code, never the model. It compares what the sentence says the number is with the
+  data and the calculated facts: "This may be wrong" (with the facts), "This number is not from your data", "Not checked", or no note. Nothing is called correct.
+- **Where:** `core/pack_runs.py` adds the check whenever a plan is shown, so old plans have it too. Saved bytes, votes and the plan's words do not change.
+  `ui/static/pack.js` puts each note under its sentence and one line at the top. `core/swarm.py`, `core/backtest.py`, `core/ballots.py`, `core/lead_persona.py`, personas, scoring and models are untouched.
+- **Rule for changes:** a right sentence must never be called wrong. When in doubt, "Not checked". New wordings go into the tables or
+  `tests/fixtures/plan_sentences.txt` first (1,943 sentences, most by three independent reviewers).
+- **Measured:** both mistakes of the first real plan are found. Blind test before the last fixes: 1 of 146 right sentences called wrong, 8 of 100 wrong ones without a note.
+  Details and limits are in [docs/search-bar-tools.md](search-bar-tools.md).
+- **Tests:** `tests/test_plan_check.py` with a browser test (pictures in `build/plan-check/`).
+- **Undo:** tag `before-plan-check`.
+
 ### What if and Suggest a plan from the search bar (December 26, 2026)
 
 - **What it does:** with a pack selected, the typed words choose between Vote (default), What if and Suggest a plan. `core/pack_modes.py`
@@ -5437,6 +5450,7 @@ MAXIMUS/                        # workspace root
 
 ## Changelog
 
+- 2026-12-26 — A suggested plan shows warnings beside numbers that are wrong, not from the data or not checked. 1,268 tests.
 - 2026-12-26 — Memory search finds a record whatever the hour it was stored; reads after a write are faster. 1,241 tests.
 - 2026-12-26 — What if and Suggest a plan from the search bar, chosen by the typed words and approved on the card. 1,233 tests.
 - 2026-12-26 — "a day" in every wording is read as daily, other periods are kept or asked about; "Full prediction (slow)" shows only for Chat. 1,148 tests.
