@@ -20,10 +20,22 @@ MAX_VERSIONS = 50000
 CONTEXT_BYTES = 2048
 VECTOR_DIMENSIONS = 32
 MAX_CACHED_CONTEXTS = 32
+CLOCK = re.compile(r'\d{4}-\d\d-\d\d[t ]\d\d:\d\d(?::\d\d(?:[.,]\d+)?)?(?:z|[+-]\d\d:?\d\d)?', re.I)
 
 
 class GraphContextError(ValueError):
     pass
+
+
+def vectors_of(text):
+    """The search vectors of a record or question: the whole text, and its words without time stamps.
+
+    A hashed stamp can cancel a word: "26T08" hid "inventory" in every note stored on the 26th of a month from 08:00 to
+    09:00 UTC. The first vector still ranks, so evidence reaches a decision in the order it always did; the second finds
+    what the first misses.
+    """
+    whole, words = embed(text), CLOCK.sub(' ', text)
+    return whole, whole if words == text else embed(words)
 
 
 def _locked(function):
@@ -132,13 +144,15 @@ class GraphMemory:
                 );
             ''')
             self.vectors = VectorIndex(self._conn, lock=self._lock)
-            # Migrate older archives once, preserving each version's availability.
+            # Index older archives once, preserving each version's availability. This only adds rows: the vectors an
+            # earlier version stored are rewritten with the same values, and an interrupted run continues next time.
             for revision, identity, observed, available, payload, deleted in self._conn.execute('''SELECT revision,identity,
                     observed_us,available_us,payload,deleted FROM graph_versions WHERE kind='node'
-                    AND revision NOT IN (SELECT version FROM graph_vectors) ORDER BY revision''').fetchall():
+                    AND -revision NOT IN (SELECT version FROM graph_vectors WHERE is_active=2) ORDER BY revision''').fetchall():
                 from datetime import datetime, timezone
                 instant = datetime.fromtimestamp(available / 1e6, timezone.utc).isoformat()
-                self.vectors.upsert(identity, embed(payload), instant, version=revision, active=not deleted, observed_us=observed)
+                vector, words = vectors_of(payload)
+                self.vectors.upsert(identity, vector, instant, version=revision, active=not deleted, observed_us=observed, words=words)
         except BaseException:
             self.close()
             raise
@@ -175,7 +189,8 @@ class GraphMemory:
             (kind, identity, observed_us, available_us, payload, deleted) VALUES(?,?,?,?,?,?)''',
             (kind, identity, observed, available, encoded, int(deleted)))
         if kind == 'node':
-            self.vectors.upsert(identity, embed(encoded), available_at, version=cursor.lastrowid, active=not deleted, observed_us=observed)
+            vector, words = vectors_of(encoded)
+            self.vectors.upsert(identity, vector, available_at, version=cursor.lastrowid, active=not deleted, observed_us=observed, words=words)
         self._conn.execute('DELETE FROM graph_context_cache')
 
     def upsert_node(self, identity, properties, *, observed_at, available_at):
@@ -469,18 +484,20 @@ class GraphMemory:
     @_locked
     def search(self, query, as_of, top_k=8):
         cutoff = timestamp(as_of)[1]
-        q = embed(query)
+        q, q_words = vectors_of(query)
         pending = {key: record for kind,key in self._pending if kind=='node'
                    and (record := self._overlay(kind,key,cutoff)) is not None}
-        hits = self.vectors.search(q, top_k, .01, as_of, exclude=pending)
+        hits = self.vectors.search(q, top_k, .01, as_of, exclude=pending, words=q_words)
         for identity, record in pending.items():
             if not record['deleted']:
                 # Embedded once per queued version, not once per query: re-embedding every pending record
                 # dominated retrieval while the write queue was deep (146 ms at 2,047 pending).
-                vector = record.get('vector')
-                if vector is None:
-                    vector = record['vector'] = embed(canonical(record['payload']))
+                if 'vectors' not in record:
+                    record['vectors'] = vectors_of(canonical(record['payload']))
+                vector, words = record['vectors']
                 score = math.fsum(a*b for a,b in zip(q, vector))
+                if score < .01:
+                    score = math.fsum(a*b for a,b in zip(q_words, words))
                 if score >= .01:
                     hits.append({'node_id': identity,'score': score,'updated_at': record['available_us']})
         return sorted(hits, key=lambda v: (-v['score'],v['node_id']))[:top_k]
